@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
-import { Box, ButtonBase, CircularProgress, Typography } from '@mui/material'
+import { Box, ButtonBase, CircularProgress, Typography, useTheme } from '@mui/material'
+import { onLamp } from './feel'
 import CheckRoundedIcon from '@mui/icons-material/CheckRounded'
 import CloseRoundedIcon from '@mui/icons-material/CloseRounded'
 import PriorityHighRoundedIcon from '@mui/icons-material/PriorityHighRounded'
@@ -17,8 +18,10 @@ import { PANEL_SX } from './tokens'
  *   preflight will connect on its own).
  * - `error`: something failed and says why.
  * - `busy`: in progress (connecting, running).
+ * - `fail`: a test verdict, red as FAIL is everywhere else. Not `block`: a
+ *   failed DUT is a result, not a setup problem that stops Run.
  */
-export type CheckState = 'ok' | 'block' | 'warn' | 'todo' | 'error' | 'busy'
+export type CheckState = 'ok' | 'block' | 'warn' | 'todo' | 'error' | 'busy' | 'fail'
 
 /** The word each mark stands for, for assistive tech and the tooltip. A mark
  *  is never the only carrier: the label and summary beside it say it too. */
@@ -29,6 +32,7 @@ const STATE_WORD: Record<CheckState, string> = {
   todo: 'Not done yet',
   error: 'Error',
   busy: 'In progress',
+  fail: 'Failed',
 }
 
 /**
@@ -39,6 +43,7 @@ const STATE_WORD: Record<CheckState, string> = {
  * - blocking: a filled disc with "!";
  * - check: an open ring with "!";
  * - error: an open ring with a cross;
+ * - failed: a filled red disc with a cross;
  * - not done yet: an empty ring;
  * - in progress: a spinner.
  *
@@ -47,16 +52,18 @@ const STATE_WORD: Record<CheckState, string> = {
  */
 export function CheckMark({ state, size = 24 }: { state: CheckState; size?: number }) {
   const p = useAppPalette()
+  const mode = useTheme().palette.mode
   const glyph = Math.round(size * 0.66)
   const ring = {
     ok: p.data.ok,
     block: p.data.warn,
     warn: p.data.warn,
     error: p.data.bad,
+    fail: p.data.bad,
     todo: p.sidebar.textDim,
     busy: p.sidebar.textDim,
   }[state]
-  const filled = state === 'ok' || state === 'block'
+  const filled = state === 'ok' || state === 'block' || state === 'fail'
   return (
     <Box
       component="span"
@@ -67,14 +74,16 @@ export function CheckMark({ state, size = 24 }: { state: CheckState; size?: numb
         display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
         border: `2px solid ${ring}`,
         bgcolor: filled ? ring : 'transparent',
-        // The same near-black-on-bright rule as the action fills: white on
-        // these lamp colours does not clear 4.5:1 in Mid and Dark.
-        color: filled ? p.actions.connect.fg : ring,
+        // Near-black on the bright Mid/Dark lamps, white on Light's deeper
+        // ones. It read `actions.connect.fg`, which was near-black once but is
+        // white since the accent fill changed: white on Mid's green is about
+        // 2:1, and the tick that tells done from blocked nearly vanished.
+        color: filled ? onLamp(mode) : ring,
       }}
     >
       {state === 'ok' && <CheckRoundedIcon sx={{ fontSize: glyph }} />}
       {(state === 'block' || state === 'warn') && <PriorityHighRoundedIcon sx={{ fontSize: glyph }} />}
-      {state === 'error' && <CloseRoundedIcon sx={{ fontSize: glyph }} />}
+      {(state === 'error' || state === 'fail') && <CloseRoundedIcon sx={{ fontSize: glyph }} />}
       {state === 'busy' && <CircularProgress size={size - 8} thickness={5} sx={{ color: ring }} />}
     </Box>
   )

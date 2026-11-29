@@ -25,9 +25,9 @@ describe('specChannels', () => {
 
 describe('rowIssues', () => {
   it('names each bad field', () => {
-    expect(rowIssues(row({ channel: '40' }), 'channel').channel).toMatch(/0–39/)
-    expect(rowIssues(row({ channel: '2403' }), 'mhz').channel).toMatch(/2402–2480/)
-    expect(rowIssues(row({ power: '5' }), 'channel').power).toMatch(/6–31/)
+    expect(rowIssues(row({ channel: '40' }), 'channel').channel).toMatch(/0 to 39/)
+    expect(rowIssues(row({ channel: '2403' }), 'mhz').channel).toMatch(/2402 to 2480/)
+    expect(rowIssues(row({ power: '5' }), 'channel').power).toMatch(/6 to 31/)
     expect(rowIssues(row({ power: '' }), 'channel').power).toMatch(/Enter/)
     expect(rowIssues(row({ minDbm: '5', maxDbm: '3' }), 'channel').limits).toMatch(/above/)
     expect(rowIssues(row({ minDbm: 'x' }), 'channel').limits).toMatch(/dBm/)

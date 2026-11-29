@@ -352,6 +352,8 @@ export function FullRunPage() {
             blockedBy={active.length === 0 ? 'a step' : 'settings'}
             onRun={() => void run.start()}
             onStop={run.stop}
+            starting={run.starting}
+            stopping={run.stopping}
           />
         }
       />
@@ -367,7 +369,7 @@ export function FullRunPage() {
               : `${recables.length} pause${recables.length === 1 ? '' : 's'}`}
           />
           <CheckStep
-            state={running ? 'busy' : !ranAny ? 'todo' : fails ? 'block' : 'ok'}
+            state={running ? 'busy' : !ranAny ? 'todo' : fails ? 'fail' : 'ok'}
             label="Results"
             summary={running
               ? (
@@ -375,8 +377,11 @@ export function FullRunPage() {
                   Step {(run.live?.index ?? 0) + 1} of {active.length} ·{' '}
                   <RunTiming
                     running={running}
-                    completed={run.live?.index ?? 0}
-                    total={active.length}
+                    // Weighted by each step's estimate, not counted in steps:
+                    // a 30 s BLE step then a 25 min LTE sweep read "~30 s
+                    // left" once the first was done.
+                    completed={active.slice(0, run.live?.index ?? 0).reduce((a, x) => a + x.estimateMs, 0)}
+                    total={totalMs}
                     plannedTotalMs={totalMs}
                     sx={{ display: 'inline' }}
                   />

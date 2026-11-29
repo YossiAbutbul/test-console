@@ -155,8 +155,8 @@ def build_sheets(prod: Product) -> ReportSheets:
         facts.append(("Notes", prod.notes))
     facts += [
         ("Runs", str(len(entries))),
-        ("Units", ", ".join(macs) or "—"),
-        ("Period", (dates[0] if dates[0] == dates[-1] else f"{dates[0]} – {dates[-1]}") if dates else "—"),
+        ("Units", ", ".join(macs) or wbk.BLANK),
+        ("Period", (dates[0] if dates[0] == dates[-1] else f"{dates[0]} to {dates[-1]}") if dates else wbk.BLANK),
     ]
     sheet_of = {e.id: s.name for s in sheets for e in groups[s.test]}
     summary_rows: list[list[Cell]] = [
@@ -212,7 +212,7 @@ def build_xlsx(prod: Product, app_version: str) -> bytes:
     wb = Workbook()
     ws = wb.active
     ws.title = SUMMARY_SHEET
-    ws.cell(row=1, column=1, value=f"{rs.product} — test report").font = TITLE_FONT
+    ws.cell(row=1, column=1, value=f"{rs.product} test report").font = TITLE_FONT
     facts = rs.facts + [("App version", app_version)]
     for i, (k, v) in enumerate(facts, start=2):
         ws.cell(row=i, column=1, value=k).font = wbk.HEADER_FONT

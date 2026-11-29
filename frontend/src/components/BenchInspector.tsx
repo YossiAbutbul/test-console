@@ -159,7 +159,7 @@ function PathLossGroup() {
           onClick={() => setGuideOpen((v) => !v)}
           aria-expanded={guideOpen}
           sx={(t) => ({
-            fontSize: 12, fontWeight: 500, color: 'primary.main', borderRadius: '6px',
+            fontSize: 12, fontWeight: 500, color: 'secondary.main', borderRadius: '6px',
             px: 0.5, mr: -0.5, gap: 0.4, display: 'inline-flex', alignItems: 'center',
             '&:hover': { textDecoration: 'underline' },
             '&:focus-visible': { boxShadow: focusRingOf(t) },

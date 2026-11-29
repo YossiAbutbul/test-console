@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react'
 import { useTxBelief } from '../lib/txState'
 import {
   Box, Button, CircularProgress, Divider, Stack, Tabs, Tooltip,
@@ -103,8 +104,22 @@ export function RunControls({
   // The key keeps its width, so a blocker too long for it is named in the
   // tooltip and on the page's check course rather than squeezed onto it.
   const blockedLabel = blocker && blocker.length <= 11 ? `Needs ${blocker}` : 'Not ready'
+  // Run disables itself the moment it is pressed, and the browser then drops
+  // focus to the page: a keyboard operator who pressed Run had no key in
+  // hand for Stop, and a screen reader went back to the top. When the run
+  // starts from Run, focus goes to Stop.
+  const runRef = useRef<HTMLButtonElement | null>(null)
+  const stopRef = useRef<HTMLButtonElement | null>(null)
+  const runHadFocus = useRef(false)
+  useEffect(() => {
+    if (running && runHadFocus.current) stopRef.current?.focus()
+    if (running) runHadFocus.current = false
+  }, [running])
   const primary = (
     <Button
+      ref={runRef}
+      onFocus={() => { runHadFocus.current = true }}
+      onBlur={() => { if (!starting) runHadFocus.current = false }}
       variant="contained"
       startIcon={
         starting
@@ -122,6 +137,7 @@ export function RunControls({
     <Stack direction="row" spacing={1} alignItems="center">
       {children}
       <Button
+        ref={stopRef}
         variant="outlined"
         startIcon={stopping ? <KeySpinner /> : <StopRoundedIcon />}
         disabled={!running || stopping}

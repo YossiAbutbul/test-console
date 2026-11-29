@@ -71,10 +71,10 @@ export function InstrumentBar({
   const chip = connected
     ? { label: liveLabel ?? 'Connected', tone: liveTone }
     : status === 'connecting'
-      ? { label: 'Connecting', tone: 'busy' as const }
+      ? { label: 'Connecting…', tone: 'busy' as const }
       : status === 'error'
-        ? { label: failure?.title ?? 'Connect failed', tone: 'error' as const }
-        : { label: 'Disconnected', tone: 'off' as const }
+        ? { label: failure?.title ?? 'Error', tone: 'error' as const }
+        : { label: 'Not connected', tone: 'off' as const }
 
   const line = connected ? detail : status === 'error' && failure ? failure.hint : summary
 
@@ -118,7 +118,7 @@ export function InstrumentBar({
               fontFamily: (status === 'error' && failure) || !line ? 'inherit' : MONO,
             }}
           >
-            {line || (connected ? '' : 'Not configured — open Config')}
+            {line || (connected ? '' : 'Not set up. Open Config to enter the address.')}
           </Typography>
         </Box>
         {config && (
@@ -169,7 +169,7 @@ export function InstrumentBar({
               {config}
               {connected && (
                 <Typography sx={{ ...TEXT.micro, color: 'text.secondary' }}>
-                  Connected — disconnect to change these.
+                  Connected. Disconnect to change these.
                 </Typography>
               )}
             </Stack>

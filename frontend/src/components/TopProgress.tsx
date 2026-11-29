@@ -29,6 +29,14 @@ export function TopProgress({ pct = 0, indeterminate = false, hidden = false, co
   if (!slot || !active) return null
   return createPortal(
     <Box
+      // A progress bar to assistive tech too: it was only a 2 px line, so a
+      // screen reader had no way to hear how far a run had got.
+      role="progressbar"
+      aria-label="Run progress"
+      aria-valuemin={0}
+      aria-valuemax={100}
+      aria-valuenow={indeterminate ? undefined : Math.round(Math.max(0, Math.min(100, pct)))}
+      aria-hidden={hidden || undefined}
       sx={{
         position: 'absolute',
         bottom: 0,

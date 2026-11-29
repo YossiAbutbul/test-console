@@ -159,7 +159,7 @@ export const modulatedTest: SweepTest<ModulatedRaw, ModulatedSettings, PlanPoint
   }),
   plan: (s) => s.rows.flatMap(rowPoints),
   problem: (s) => {
-    if (s.rows.some(rowInvalid)) return 'a row has a bad datarate or tolerance'
+    if (s.rows.some(rowInvalid)) return 'a row has a bad SF, bit rate or tolerance'
     if (!powerSourceValid(s.powerSrc)) return 'spectrum analyzer settings must be positive numbers'
     return null
   },

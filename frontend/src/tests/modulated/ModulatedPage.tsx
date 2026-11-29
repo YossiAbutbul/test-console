@@ -75,14 +75,14 @@ export function ModulatedPage({ protocol, group, active }: TestPageProps) {
     title: `${protocol} TX modulated automation results`,
     rows: (modulatedPageSnapshot.automation?.results ?? []).map((r, i) => ({
       '#': i + 1,
-      'Freq (MHz)': r.freq_mhz,
-      'Set (dBm)': r.set_power_dbm,
+      'Freq [MHz]': r.freq_mhz,
+      'Set [dBm]': r.set_power_dbm,
       Modem: r.modem,
       BW: r.bandwidth,
       DR: r.datarate,
-      'Measured (dBm)': r.measured_dbm,
-      'CC (mA)': mA(r.current_a),
-      'V (V)': r.voltage_v,
+      'Measured [dBm]': r.measured_dbm,
+      'Current [mA]': mA(r.current_a),
+      'V [V]': r.voltage_v,
       Verdict: r.verdict,
       Status: statusOf(r),
     })),
@@ -95,12 +95,12 @@ export function ModulatedPage({ protocol, group, active }: TestPageProps) {
   const send = useMutation({
     mutationFn: async () => {
       if (!hasBackend) {
-        log('DUT', `${protocol} Modulated: no backend wired yet`, 'warn')
+        log('DUT', `${protocol} Modulated: not available for this radio yet`, 'warn')
         return null
       }
       // Connect before keying the PA — see PowerPage.send.
       if (!(await preflight.run())) {
-        log('DUT', 'Send cancelled — instruments not ready', 'warn')
+        log('DUT', 'Send cancelled: instruments not connected. Connect them, or choose Send anyway.', 'warn')
         return null
       }
       return device.loraModulated({
@@ -169,6 +169,8 @@ export function ModulatedPage({ protocol, group, active }: TestPageProps) {
               progress={autoCtl.progress}
               onRun={autoCtl.onRun}
               onStop={autoCtl.onStop}
+              starting={autoCtl.starting}
+              stopping={autoCtl.stopping}
             />
           ) : null
         }
@@ -238,8 +240,8 @@ export function ModulatedPage({ protocol, group, active }: TestPageProps) {
               </LabeledField>
 
               <LabeledField
-                label="Datarate"
-                hint={`${DR_MIN}–${DR_MAX}`}
+                label="SF"
+                hint={`${DR_MIN} to ${DR_MAX}`}
                 type="number"
                 value={datarate}
                 inputProps={{ min: DR_MIN, max: DR_MAX, step: 1 }}

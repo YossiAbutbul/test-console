@@ -159,7 +159,7 @@ def _read_power_dbm(freq_hz: int | None, allow_no_signal: bool = False) -> float
     # Still nothing after the retries: the DUT is not transmitting yet, or the
     # RF path is broken. Either way it is not a −997 dBm measurement.
     raise RuntimeError(
-        f"no signal at power sensor ({last:.1f} dBm) — check the RF path, "
+        f"no signal at power sensor ({last:.1f} dBm): check the RF path, "
         "or increase the settle time so the PA is keyed before the read"
     )
 

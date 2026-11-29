@@ -99,6 +99,50 @@ describe('LoRa CW automation panel', () => {
     expect(seq.bodies).toHaveLength(1)
   }, 20000)
 
+  it('reports a run the backend lost (restarted mid-run) instead of going quiet', async () => {
+    const seq = fakeSequence({ measure, stepwise: true })
+    let restarted = false
+    const idle = {
+      state: 'idle', started_at: null, steps: [], current: null, notes: [], prompt: null,
+      bench: null, error: null, ended: null,
+    }
+    installFakeBackend({
+      ...seq.routes,
+      'GET /sequence/status': (c) => (restarted ? idle : seq.routes['GET /sequence/status'](c)),
+    })
+    const { getAllByText } = render()
+    await waitFor(() => expect(controls?.canRun).toBe(true))
+    act(() => controls!.onRun())
+    await waitFor(() => expect(controls?.running).toBe(true))
+
+    restarted = true
+    await waitFor(() => expect(controls?.running).toBe(false), { timeout: 8000 })
+    await waitFor(() => expect(getAllByText(/the run was lost/i).length).toBeGreaterThan(0), { timeout: 8000 })
+  }, 20000)
+
+  it('asks before a run replaces unsaved results, and Undo brings back a Clear', async () => {
+    const seq = fakeSequence({ measure })
+    installFakeBackend(seq.routes)
+    const { getByRole, findByRole, queryByRole } = render()
+    await waitFor(() => expect(controls?.canRun).toBe(true))
+    act(() => controls!.onRun())
+    await waitFor(() => expect(powerPageSnapshot.automation?.results).toHaveLength(2), { timeout: 8000 })
+    await waitFor(() => expect(controls?.running).toBe(false), { timeout: 8000 })
+
+    // A second Run over results nobody exported: asked, and nothing starts.
+    act(() => controls!.onRun())
+    await findByRole('button', { name: 'Keep them' })
+    act(() => getByRole('button', { name: 'Keep them' }).click())
+    expect(seq.bodies).toHaveLength(1)
+    await waitFor(() => expect(queryByRole('button', { name: 'Keep them' })).toBeNull())
+
+    // Clear, then Undo.
+    act(() => getByRole('button', { name: 'Clear' }).click())
+    await waitFor(() => expect(powerPageSnapshot.automation?.results).toHaveLength(0))
+    act(() => getByRole('button', { name: 'Undo' }).click())
+    await waitFor(() => expect(powerPageSnapshot.automation?.results).toHaveLength(2))
+  }, 20000)
+
   it('holds Run off while another run has the rig', async () => {
     installFakeBackend({ ...fakeSequence().routes, 'GET /runs/active': () => ({ run: 'Load Pull' }) })
     render()

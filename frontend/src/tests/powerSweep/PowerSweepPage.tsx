@@ -272,7 +272,7 @@ export function PowerSweepPage({ protocol, group, active }: TestPageProps) {
   const run = useMutation({
     mutationFn: (over: RunOverride | void) => {
       if (!hasBackend) {
-        reporter.note(`${protocol} Mode Sweep: no backend wired yet`, 'warn')
+        reporter.note(`${protocol} Mode Sweep: not available for this radio yet`, 'warn')
         return Promise.resolve(null)
       }
       const ps = instruments['power-sensor']
@@ -314,8 +314,8 @@ export function PowerSweepPage({ protocol, group, active }: TestPageProps) {
       }
       if (!loss.calibrated) {
         reporter.note(
-          `path loss not calibrated at ${freqMhz} MHz - using the default `
-          + `${pathLossDb} dB. Measured power will be off by the difference.`,
+          `path loss not calibrated at ${freqMhz} MHz, so the default `
+          + `${pathLossDb} dB is used. Measured power will be off by the difference.`,
           'warn',
         )
       }
@@ -391,7 +391,7 @@ export function PowerSweepPage({ protocol, group, active }: TestPageProps) {
       'sweep-imported',
       'info',
       active && imported
-        ? `${imported.name}: ${imported.rows.length} imported rows, not a run of this backend`
+        ? `${imported.name}: ${imported.rows.length} rows imported from a file, not a run made here`
         : null,
       'Viewing a file',
     )
@@ -419,7 +419,7 @@ export function PowerSweepPage({ protocol, group, active }: TestPageProps) {
 
   const onRun = async () => {
     if (hasBackend && !(await preflight.run())) {
-      reporter.note('cancelled — instruments not ready', 'warn')
+      reporter.note('Run cancelled: instruments not connected', 'warn')
       return
     }
     run.mutate()
@@ -431,7 +431,7 @@ export function PowerSweepPage({ protocol, group, active }: TestPageProps) {
   ) => {
     setRemeasureAnchor(null)
     if (hasBackend && !(await preflight.run())) {
-      reporter.note('cancelled — instruments not ready', 'warn')
+      reporter.note('Run cancelled: instruments not connected', 'warn')
       return
     }
     reporter.note(
@@ -500,12 +500,12 @@ export function PowerSweepPage({ protocol, group, active }: TestPageProps) {
         // amps, the column the operator reads is milliamps.
     rows: rows.map((r) => ({
       '#': r.idx + 1,
-      'Power Set (dBm)': r.power_dbm_setting,
-      'PA DC': r.pa_duty_cycle,
-      'HP Max': r.hp_max,
-      'Measured (dBm)': r.tx_power_dbm,
-      'CC (mA)': mA(r.current_a),
-      'V (V)': r.voltage_v,
+      'Power Set [dBm]': r.power_dbm_setting,
+      'PA duty cycle': r.pa_duty_cycle,
+      'HP max': r.hp_max,
+      'Measured [dBm]': r.tx_power_dbm,
+      'Current [mA]': mA(r.current_a),
+      'V [V]': r.voltage_v,
       Status: statusOf(r),
     })),
   }))
@@ -702,8 +702,8 @@ export function PowerSweepPage({ protocol, group, active }: TestPageProps) {
                     }}>
                       {([
                         ['Power', spanLabel(b.powerLo, b.powerHi), 'dBm'],
-                        ['PA DC', spanLabel(b.dutyLo, b.dutyHi), ''],
-                        ['HP Max', spanLabel(b.hpLo, b.hpHi), ''],
+                        ['PA duty cycle', spanLabel(b.dutyLo, b.dutyHi), ''],
+                        ['HP max', spanLabel(b.hpLo, b.hpHi), ''],
                         // Only a range with its own mode shows one; the rest
                         // run at the PA mode in the settings.
                         ...(b.paMode != null
@@ -808,7 +808,7 @@ export function PowerSweepPage({ protocol, group, active }: TestPageProps) {
                 inputProps={{ min: MIN_SETTLE_MS, step: 50 }}
               />
               <LabeledField
-                label="PA Mode"
+                label="PA mode"
                 select
                 value={paMode}
                 onChange={(e) => setPaMode(Number(e.target.value))}

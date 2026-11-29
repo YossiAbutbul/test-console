@@ -276,7 +276,7 @@ def _describe_values(values: list[int]) -> str:
     ordered = sorted(values)
     contiguous = ordered == list(range(ordered[0], ordered[-1] + 1))
     if contiguous and len(ordered) > 2:
-        return f"{ordered[0]}–{ordered[-1]} ({len(ordered)} values)"
+        return f"{ordered[0]} to {ordered[-1]} ({len(ordered)} values)"
     return ", ".join(str(v) for v in ordered)
 
 
@@ -320,7 +320,7 @@ def _write_run_sheet(
         # One configuration per block: listing them would be a row each, and
         # the reason for the set is the range they were picked by.
         entries += [
-            ("Remeasure of", rm.source or "—"),
+            ("Remeasure of", rm.source or wbk.BLANK),
             ("Measured power tabs", f"{rm.from_dbm} to {rm.to_dbm} dBm"),
             ("Configurations", len(blocks)),
         ]
@@ -359,8 +359,8 @@ def _write_run_sheet(
     )
     if rig.spectrum_idn or rig.spectrum_address:
         entries += [
-            ("Spectrum analyzer", rig.spectrum_idn or "—"),
-            ("Spectrum address", rig.spectrum_address or "—"),
+            ("Spectrum analyzer", rig.spectrum_idn or wbk.BLANK),
+            ("Spectrum address", rig.spectrum_address or wbk.BLANK),
         ]
     entries += wbk.export_entries(rig.operator, rig.notes)
     _write_run_entries(ws, entries)

@@ -373,7 +373,7 @@ export function SmithChartModal({
       ctx.textBaseline = 'middle'
       const y = S + LEGEND_H / 2
       ctx.fillStyle = ink
-      ctx.fillText(byAtt ? 'Att (dB)' : M.label, 8, y)
+      ctx.fillText(byAtt ? 'Att [dB]' : M.label, 8, y)
       const ramp = (lo: number, hi: number) => {
         const l = M.fmt(lo)
         const h = M.fmt(hi)
@@ -721,7 +721,7 @@ export function SmithChartModal({
                   </Stack>
                 ) : metricDomain == null ? (
                   <Typography sx={{ fontSize: 12, color: 'text.disabled' }}>
-                    {metric === 'eff' ? 'not computable — needs power and current' : 'no power readings'}
+                    {metric === 'eff' ? 'not computable: needs power and current' : 'no power readings'}
                   </Typography>
                 ) : metricFlat ? (
                   <Typography sx={{ fontSize: 12, fontFamily: MONO, color: 'text.secondary' }}>

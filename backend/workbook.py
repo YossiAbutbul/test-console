@@ -33,6 +33,11 @@ BAD_FONT = Font(color="9C0006")
 #: Two decimals is the operator's explicit requirement for every reading.
 DECIMAL_FORMAT = "0.00"
 INTEGER_FORMAT = "0"
+
+#: What a cell with no value holds: nothing, so it reads as blank in Excel and
+#: comes back as None. The console shows a missing value the same way (`DASH`
+#: in frontend/src/lib/format.ts); a dash here was one more mark to read past.
+BLANK = ""
 #: Frequencies keep at least two decimals like everything else, but are allowed
 #: up to four: a 902.3125 MHz channel shown as 902.31 would name a different
 #: channel, which a power reading rounded the same way does not do.
@@ -180,12 +185,12 @@ def write_run_entries(ws: Worksheet, entries: Sequence[tuple[Any, Any]]) -> None
 
 
 def stamp(epoch: float | None) -> str:
-    return "—" if epoch is None else time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(epoch))
+    return BLANK if epoch is None else time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(epoch))
 
 
 def duration(started: float | None, finished: float | None) -> str:
     if started is None or finished is None or finished < started:
-        return "—"
+        return BLANK
     s = int(round(finished - started))
     return f"{s // 3600}:{s % 3600 // 60:02d}:{s % 60:02d}"
 
@@ -203,8 +208,8 @@ def summary_entries(
         ("Summary", SECTION),
         ("Points ok", sum(1 for x in ok if x)),
         ("Points failed", sum(1 for x in ok if not x)),
-        (f"{measured_label} min [dBm]", min(readings) if readings else "—"),
-        (f"{measured_label} max [dBm]", max(readings) if readings else "—"),
+        (f"{measured_label} min [dBm]", min(readings) if readings else BLANK),
+        (f"{measured_label} max [dBm]", max(readings) if readings else BLANK),
         ("Started", stamp(started)),
         ("Finished", stamp(finished)),
         ("Duration", duration(started, finished)),
@@ -224,7 +229,7 @@ def rig_entries(
     """Which bench produced the numbers. Without it two files from different
     sensors -- or a sensor swapped mid-week -- are indistinguishable."""
     def text(v: Any) -> Any:
-        return "—" if v is None or v == "" else v
+        return BLANK if v is None or v == "" else v
 
     return [
         ("Rig", SECTION),

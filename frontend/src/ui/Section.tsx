@@ -119,7 +119,12 @@ export function Section({
     >
       <Typography
         className="section-title"
+        // A heading to assistive tech: a screen reader's heading list found
+        // only the page title and dialogs, not "Sweep" or "Results". The look
+        // is the token's; h2 only changes what it is.
+        component="h2"
         sx={{
+          m: 0,
           ...TEXT.sectionTitle,
           // Primary ink: in secondary the card's name read quieter than the
           // field labels under it, which turned the hierarchy upside down.

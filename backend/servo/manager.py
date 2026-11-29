@@ -93,7 +93,7 @@ def discover_details() -> list[dict]:
         # the maker is the part that identifies it.
         label = p.description or ""
         if p.manufacturer and p.manufacturer.lower() not in label.lower():
-            label = f"{label} — {p.manufacturer}" if label else p.manufacturer
+            label = f"{label} ({p.manufacturer})" if label else p.manufacturer
         out.append({"port": p.device, "description": label or None, "usb": usb})
     out.sort(key=lambda d: (not d["usb"], d["port"]))
     return out

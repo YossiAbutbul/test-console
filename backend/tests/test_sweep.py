@@ -199,8 +199,8 @@ class TestBuildWorkbook:
         assert pairs["Path loss [dB]"] == 20.5
         assert pairs["Settle [ms]"] == 450
         assert pairs["Frequency [MHz]"] == 902.3
-        assert pairs["Power Set values"] == "1–3 (3 values)"
-        assert pairs["Finished"] == "—", "an unfinished run must not invent an end time"
+        assert pairs["Power Set values"] == "1 to 3 (3 values)"
+        assert pairs["Finished"] is None, "an unfinished run must not invent an end time"
         assert pairs["Current measured"] == "Yes"
 
     def test_best_settings_sheet_sits_after_run_and_before_the_buckets(self) -> None:
@@ -580,7 +580,7 @@ class TestWorkbookFormatting:
         cfg = SweepConfig(freq_hz=902_300_000, power_values=[14], duty_values=[1], hp_values=[1])
         wb = load_workbook(BytesIO(build_workbook([make_row(0, measured=14.0)], cfg)))
         run = {r[0]: r[1] for r in wb["Run"].iter_rows(min_row=2, values_only=True) if r[0]}
-        assert run["Power sensor"] == "—"
+        assert run["Power sensor"] is None
         assert "Operator" not in run
 
     def test_an_export_re_imports_with_full_precision(self) -> None:

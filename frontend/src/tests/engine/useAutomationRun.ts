@@ -14,7 +14,7 @@
  * snapshot; preflight; Stop; CSV import; the top bar's "Run" pill; and the
  * controls the page header draws the Run / Stop buttons from.
  */
-import { useCallback, useEffect, useMemo, useRef } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useNotify } from '../../context/NotifyContext'
 import { usePathLoss } from '../../context/PathLossContext'
@@ -26,6 +26,7 @@ import type { JudgedRow } from './sweepTest'
 import type { Preflight } from './useInstrumentPreflight'
 import { useRunReporter } from './useRunReporter'
 import { SEQUENCE_STATUS_KEY, useActiveRun, useSequenceStatus } from '../../lib/useRunStatus'
+import { recalledRunStart, rememberRunStart, startedAtMs } from '../../lib/runMemo'
 
 /**
  * What the page header needs to drive the run.
@@ -41,6 +42,12 @@ export interface AutomationControls {
   progress: string
   onRun: () => void
   onStop: () => void
+  /** From Run until the backend has the run (preflight, the start request),
+   *  so the key shows it took the press. */
+  starting: boolean
+  /** From Stop until the run has ended: a stop lands at the end of a settle
+   *  or a modem cycle, and a key that did not change looked broken. */
+  stopping: boolean
   /** Size of the plan and its time estimate, for the Settings check on the
    *  page's course. */
   totalPoints: number
@@ -50,6 +57,23 @@ export interface AutomationControls {
 }
 
 export type { JudgedRow } from './sweepTest'
+
+/**
+ * What the Results card needs to keep a table from being thrown away by
+ * accident: one copy of a run lives in the browser, and Clear, Import and a
+ * new Run each replaced it with no way back.
+ */
+export interface ResultsGuard<Row> {
+  /** Rows a run or an import put in that were never exported or added to a
+   *  report since. */
+  unsaved: boolean
+  /** Export or Add to report took the table. */
+  markSaved: () => void
+  /** Put a table back (Undo after Clear or Import). */
+  restore: (rows: Row[]) => void
+  /** Run was pressed over unsaved results: the card asks first. */
+  confirm: { open: boolean; points: number; go: () => void; cancel: () => void }
+}
 
 export interface AutomationRunOptions<Item, Row extends JudgedRow> {
   /** The reporter's name for this run, e.g. "TX CW automation". */
@@ -101,6 +125,10 @@ export function useAutomationRun<Item, Row extends JudgedRow>(o: AutomationRunOp
     resultsRef.current = rows
     setResults(rows)
   }, [setResults])
+  const [unsaved, setUnsaved] = useState(false)
+  const unsavedRef = useRef(false)
+  useEffect(() => { unsavedRef.current = unsaved })
+  const [confirmRun, setConfirmRun] = useState(false)
 
   const status = useSequenceStatus()
   const activeRun = useActiveRun()
@@ -144,15 +172,39 @@ export function useAutomationRun<Item, Row extends JudgedRow>(o: AutomationRunOp
   useEffect(() => { latest.current = o })
 
   useEffect(() => {
-    if (!mine) return
+    if (!mine) {
+      // The run this page was following is gone from the backend: it was
+      // restarted (every backend change needs one), or crashed. Said so, as a
+      // failure, rather than Run quietly coming back over a half-filled table.
+      if (status && watch.current && prevState.current === 'running') {
+        reporter.failed('the run was lost: the backend restarted or no longer has it. '
+          + 'The points above are the ones measured before that.')
+        watch.current = null
+        prevState.current = null
+        rememberRunStart(uid, null)
+      }
+      return
+    }
     const from = prevState.current
     prevState.current = mine.state
     if (mine.state === 'running' && watch.current?.startedAt !== mine.started_at) {
       // Started before this page reloaded, or from another tab: picked up as
       // it is now, its rows fetched from the first.
       watch.current = { startedAt: mine.started_at, noteSeq: mine.notes.at(-1)?.seq ?? 0, fetching: false }
+      rememberRunStart(uid, mine.started_at)
       replaceResults([])
       reporter.started(mine.steps[0].planned)
+    }
+    if (!watch.current && mine.state !== 'running'
+      && mine.started_at != null && recalledRunStart(uid) === mine.started_at
+      && mine.steps[0].measured > resultsRef.current.length) {
+      // The run these rows came from ended while the page was closed: fetch
+      // the rest, so the table is the whole run and not the part last seen.
+      watch.current = { startedAt: mine.started_at, noteSeq: mine.notes.at(-1)?.seq ?? 0, fetching: false }
+      const st = mine.steps[0]
+      reporter.note(`The run ended while this page was closed (${mine.state === 'done' ? 'finished' : mine.state}): `
+        + `${st.measured}/${st.planned} points, ${st.passed} pass, ${st.failed} fail. Loading the rest.`)
+      notify.info(`A run ended while this page was closed: ${st.measured}/${st.planned} points`)
     }
     const w = watch.current
     if (!w || w.startedAt !== mine.started_at) return
@@ -171,6 +223,7 @@ export function useAutomationRun<Item, Row extends JudgedRow>(o: AutomationRunOp
         .then((more) => {
           if (watch.current !== w || resultsRef.current.length !== have) return
           replaceResults([...resultsRef.current, ...(more as unknown as Row[])])
+          setUnsaved(true)
         })
         .catch(() => { /* the next poll tries again */ })
         .finally(() => { w.fetching = false })
@@ -188,7 +241,7 @@ export function useAutomationRun<Item, Row extends JudgedRow>(o: AutomationRunOp
       else if (mine.state === 'cancelled') reporter.stopped(summary)
       else reporter.finished(summary)
     }
-  }, [mine, uid, reporter, replaceResults])
+  }, [mine, status, uid, reporter, replaceResults, notify])
 
   /**
    * Load a results CSV this panel exported.
@@ -201,6 +254,8 @@ export function useAutomationRun<Item, Row extends JudgedRow>(o: AutomationRunOp
     try {
       const imported = o.parseCsv(await f.text())
       replaceResults(imported)
+      // From a file, so already saved somewhere.
+      setUnsaved(false)
       const t = tallyVerdicts(imported)
       const summary = `${imported.length} point${imported.length === 1 ? '' : 's'}`
         + (t.total > 0 ? ` · ${t.pass}/${t.total} within limits` : '')
@@ -227,7 +282,7 @@ export function useAutomationRun<Item, Row extends JudgedRow>(o: AutomationRunOp
         return
       }
       if (!(await L.preflight.run())) {
-        reporter.note('cancelled — instruments not ready', 'warn')
+        reporter.note('Run cancelled: instruments not connected', 'warn')
         return
       }
       const step: SequenceStepIn = { ...L.wire(), uid }
@@ -240,27 +295,71 @@ export function useAutomationRun<Item, Row extends JudgedRow>(o: AutomationRunOp
       })
       L.onStart?.()
       watch.current = { startedAt: st.started_at, noteSeq: 0, fetching: false }
+      rememberRunStart(uid, st.started_at)
       prevState.current = null
       replaceResults([])
       reporter.started(step.points.length)
       publish(st)
     },
     // Refused by the backend (another run holds the rig, a bad point) or the
-    // backend not there: nothing ran.
-    onError: (e: Error) => reporter.note(e.message, 'warn'),
+    // backend not there: nothing ran. On screen as well as in the log: with the
+    // inspector closed the key just went back to "Run", like a press that did
+    // nothing.
+    onError: (e: Error) => {
+      reporter.note(e.message, 'warn')
+      notify.error(e.message, { title: 'Run did not start' })
+    },
   })
+
+  const [stopAsked, setStopAsked] = useState(false)
+  // Cleared once the run has ended, so the next run starts with a plain key.
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- follows the backend's state, not a render input
+  useEffect(() => { if (!running) setStopAsked(false) }, [running])
 
   // One identity across renders: the controls effect below publishes it
   // upward, and a fresh callback every render would re-publish -- and
   // re-render the page -- every render.
   const onStop = useCallback(() => {
+    setStopAsked(true)
     sequenceApi.cancel()
       .then(publish)
-      .catch((e: Error) => reporter.note(`stop failed: ${e.message}`, 'error'))
-  }, [publish, reporter])
+      .catch((e: Error) => {
+        setStopAsked(false)
+        reporter.note(`stop failed: ${e.message}`, 'error')
+        notify.error(e.message, { title: 'Stop failed' })
+      })
+  }, [publish, reporter, notify])
 
+  // A second press while the first is still in preflight or starting used to
+  // log "cancelled, instruments not ready" and then "started"; it is ignored.
+  const pending = useRef(false)
+  const runPending = runM.isPending
+  useEffect(() => { if (!runPending) pending.current = false }, [runPending])
   const runMutate = runM.mutate
-  const onRun = useCallback(() => { runMutate() }, [runMutate])
+  const go = useCallback(() => {
+    if (pending.current) return
+    pending.current = true
+    runMutate()
+  }, [runMutate])
+  // A new run replaces the table. When that table was never exported or
+  // added to a report, ask first: it is the only copy.
+  const onRun = useCallback(() => {
+    if (unsavedRef.current && resultsRef.current.length > 0) setConfirmRun(true)
+    else go()
+  }, [go])
+  const guard: ResultsGuard<Row> = {
+    unsaved,
+    markSaved: () => setUnsaved(false),
+    restore: (rows) => { replaceResults(rows); setUnsaved(rows.length > 0) },
+    confirm: {
+      open: confirmRun,
+      points: results.length,
+      go: () => { setConfirmRun(false); go() },
+      cancel: () => setConfirmRun(false),
+    },
+  }
+  const starting = runM.isPending
+  const stopping = running && stopAsked
 
   // Publish the run state upward so the header can render the buttons. Only
   // primitives and stable callbacks are in the dependency list, so this settles
@@ -273,11 +372,13 @@ export function useAutomationRun<Item, Row extends JudgedRow>(o: AutomationRunOp
       progress: `${progressIdx}/${runTotal}`,
       onRun,
       onStop,
+      starting,
+      stopping,
       totalPoints,
       plannedMs,
       freqsMhz: planFreqs,
     })
-  }, [running, totalPoints, runTotal, ready, otherRun, progressIdx, onRun, onStop, onControlsChange, plannedMs, planFreqs])
+  }, [running, totalPoints, runTotal, ready, otherRun, progressIdx, onRun, onStop, starting, stopping, onControlsChange, plannedMs, planFreqs])
 
   return {
     reporter,
@@ -288,9 +389,13 @@ export function useAutomationRun<Item, Row extends JudgedRow>(o: AutomationRunOp
     progressIdx,
     completedPoints,
     totalPoints: running ? runTotal : totalPoints,
+    /** When the backend started the run (epoch ms), so elapsed and the ETA
+     *  survive a reload instead of starting again from zero. */
+    startedAt: running ? startedAtMs(mine?.started_at) : null,
     /** The run holding the rig when it is not this page's, for the panel to
      *  say why Run is off. */
     otherRun,
     importFile,
+    guard,
   }
 }

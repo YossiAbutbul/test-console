@@ -96,7 +96,7 @@ const renderResultRow = (r: ResultRow, i: number) => (
           // Neutral: green is PASS's colour, and "ok" only means
           // the point was measured.
           ? <Box component="span" sx={{ color: 'text.secondary' }}>ok</Box>
-          : '—'}
+          : ''}
     </TableCell>
   </TableRow>
 )
@@ -216,7 +216,7 @@ export function LteAutomationPanel({
     passive: editor,
     // The backend cycles the modem for the run and leaves it off.
     onEnd: () => modem.markOff(),
-    refuse: () => (editor ? 'these are a Full Run step settings' : null),
+    refuse: () => (editor ? 'these are a Test Sequence step’s settings' : null),
     parseCsv: parseLteCwCsv,
     onControlsChange,
   })
@@ -248,6 +248,7 @@ export function LteAutomationPanel({
         running={running}
         totalPoints={run.totalPoints}
         completedPoints={run.completedPoints}
+        startedAt={run.startedAt}
         plannedRunMs={plannedRunMs}
         controls={<>
           <SegmentedChoice
@@ -330,7 +331,7 @@ export function LteAutomationPanel({
                   <Box sx={{ visibility: first ? 'visible' : 'hidden' }}>
                     {first
                       ? (isEarfcn ? `${(first.freqHz / 1e6).toFixed(1)} MHz` : first.earfcn)
-                      : '—'}
+                      : ' '}
                   </Box>
                   <Box>{steps} point{steps === 1 ? '' : 's'}</Box>
                 </Box>
@@ -388,7 +389,7 @@ export function LteAutomationPanel({
                 size="small" type="number"
                 sx={{ ...CELL_SX, minWidth: 0 }}
                 value={r.marginDb}
-                placeholder="—"
+                placeholder="none"
                 disabled={running}
                 error={badMargin}
                 onChange={(e) => updateRow(i, { marginDb: e.target.value })}
@@ -422,6 +423,7 @@ export function LteAutomationPanel({
       )}
 
       {!editor && <ResultsCard
+        guard={run.guard}
         results={results}
         running={running}
         totalPoints={run.totalPoints}
@@ -439,7 +441,7 @@ export function LteAutomationPanel({
           <HeadCell label="Set" unit="dBm" numeric />
           <HeadCell label="Measured" unit="dBm" numeric />
           <HeadCell label="Δ" unit="dB" numeric />
-          <HeadCell label="CC" unit="mA" numeric />
+          <HeadCell label="Current" unit="mA" numeric />
           <HeadCell label="Verdict" />
           <HeadCell label="Status" />
         </>}

@@ -193,7 +193,7 @@ export const AreaPanel = memo(function AreaPanel({
             disabled={isDefault}
             sx={{
               ...PRESS_SX, fontSize: 12, fontWeight: 500, borderRadius: '6px', px: 0.75, py: 0.25,
-              color: 'primary.main', '&.Mui-disabled': { color: 'text.disabled' },
+              color: 'secondary.main', '&.Mui-disabled': { color: 'text.disabled' },
               '&:hover': { bgcolor: alpha(pal.sidebar.text, 0.06) },
             }}
           >

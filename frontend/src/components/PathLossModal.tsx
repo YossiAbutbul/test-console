@@ -190,7 +190,7 @@ export function PathLossModal({ open, onClose }: Props) {
                 sx={{ width: 120 }}
               />
               <Typography sx={{ ...TEXT.hint, color: 'text.secondary' }}>
-                dB - used for any frequency not listed below, and flagged as
+                dB, used for any frequency not listed below, and flagged as
                 uncalibrated wherever it is applied.
               </Typography>
             </Stack>
@@ -210,14 +210,14 @@ export function PathLossModal({ open, onClose }: Props) {
 
             {rows.length === 0 ? (
               <Typography sx={{ ...TEXT.hint, color: 'text.secondary', py: 1 }}>
-                No calibrated points yet - every measurement will use the default.
+                No calibrated points yet. Every measurement will use the default.
               </Typography>
             ) : (
               <Table size="small">
                 <TableHead>
                   <TableRow>
-                    <TableCell sx={{ width: '45%' }}>Frequency (MHz)</TableCell>
-                    <TableCell sx={{ width: '45%' }}>Loss (dB)</TableCell>
+                    <TableCell sx={{ width: '45%' }}>Frequency [MHz]</TableCell>
+                    <TableCell sx={{ width: '45%' }}>Loss [dB]</TableCell>
                     <TableCell sx={{ width: '10%' }} />
                   </TableRow>
                 </TableHead>

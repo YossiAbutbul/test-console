@@ -109,7 +109,7 @@ export function vswr(row: LoadPullResultRow): number | null {
 /** VSWR as text: `—` when unmeasured, `∞` at or past total reflection. */
 export function vswrLabel(row: LoadPullResultRow): string {
   const v = vswr(row)
-  if (v == null) return '—'
+  if (v == null) return 'n/a'
   return Number.isFinite(v) ? v.toFixed(2) : '∞'
 }
 

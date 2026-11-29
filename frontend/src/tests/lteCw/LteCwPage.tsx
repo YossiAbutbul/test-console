@@ -119,11 +119,11 @@ export function LteCwPage({ protocol, group, active }: TestPageProps) {
       '#': i + 1,
       EARFCN: r.earfcn,
       Band: r.band,
-      'Freq (MHz)': r.freq_mhz,
-      'Set (dBm)': r.set_power_dbm,
-      'Measured (dBm)': r.measured_dbm,
-      'CC (mA)': mA(r.current_a),
-      'V (V)': r.voltage_v,
+      'Freq [MHz]': r.freq_mhz,
+      'Set [dBm]': r.set_power_dbm,
+      'Measured [dBm]': r.measured_dbm,
+      'Current [mA]': mA(r.current_a),
+      'V [V]': r.voltage_v,
       Verdict: r.verdict,
       Status: statusOf(r),
     })),
@@ -269,7 +269,7 @@ export function LteCwPage({ protocol, group, active }: TestPageProps) {
       // when nothing is being measured: preflight with an empty list still
       // puts a dialog in front of a transmit that needs no instruments.
       if (willMeasure && !(await preflight.run())) {
-        log('DUT', 'Send cancelled — instruments not ready', 'warn')
+        log('DUT', 'Send cancelled: instruments not connected. Connect them, or choose Send anyway.', 'warn')
         return null
       }
       // Powers the modem up if it is down, and aborts whatever is already
@@ -374,6 +374,8 @@ export function LteCwPage({ protocol, group, active }: TestPageProps) {
                 progress={autoCtl.progress}
                 onRun={autoCtl.onRun}
                 onStop={autoCtl.onStop}
+                starting={autoCtl.starting}
+                stopping={autoCtl.stopping}
               />
             ) : null}
           </Stack>
@@ -425,18 +427,18 @@ export function LteCwPage({ protocol, group, active }: TestPageProps) {
               <LabeledField
                 label="Power" hint="dBm" type="number" value={power}
                 inputProps={{ step: 0.01, min: 0, max: MAX_POWER_DBM }}
-                {...validation(power, powerValid, power.trim() === '' ? 'Enter a value' : `Allowed range: 0–${MAX_POWER_DBM} dBm`, 'power')}
+                {...validation(power, powerValid, power.trim() === '' ? 'Enter a value' : `Allowed range: 0 to ${MAX_POWER_DBM} dBm`, 'power')}
                 onChange={(e) => setPower(e.target.value)}
               />
               <LabeledField
                 label="Duration" hint="s" type="number" value={seconds}
                 inputProps={{ step: 0.1, min: 0 }}
-                {...validation(seconds, secondsValid, seconds.trim() === '' ? 'Enter a value' : 'Seconds, 0–4294967', 'seconds')}
+                {...validation(seconds, secondsValid, seconds.trim() === '' ? 'Enter a value' : 'Seconds, 0 to 4294967 (about 49 days)', 'seconds')}
                 onChange={(e) => setSeconds(e.target.value)}
               />
               <LabeledField
                 label="Offset from centre" hint="Hz" type="number" value={offset}
-                {...validation(offset, offsetValid, offset.trim() === '' ? 'Enter a value' : 'Whole number, ±2147483647', 'offset')}
+                {...validation(offset, offsetValid, offset.trim() === '' ? 'Enter a value' : 'Whole number of Hz, within ±2.147 GHz', 'offset')}
                 onChange={(e) => setOffset(e.target.value)}
               />
             </FieldGrid>

@@ -43,7 +43,7 @@ export function MeasureOptions({ value, onChange, disabled, offer = ['power', 'c
           easy to read as something being broken rather than switched off. */}
       {!measuresAnything(value) && (
         <Typography sx={{ fontSize: 12, color: 'text.secondary' }}>
-          Send transmits only — no instruments are connected or read.
+          Send transmits only. No instruments are connected or read.
         </Typography>
       )}
     </Stack>

@@ -312,7 +312,7 @@ class SequenceRunner:
         ctx.current = Current(uid=step.uid, index=index, done=0, total=len(points))
         timeout = ex.step_timeout_s()
         t0 = clock.mono_ms()
-        self._note(ctx, f"{prefix} — started, {len(points)} points")
+        self._note(ctx, f"{prefix}: started, {len(points)} points")
 
         def tally() -> None:
             out.passed = sum(1 for r in rows if r.get("verdict") == "pass")
@@ -345,7 +345,7 @@ class SequenceRunner:
                 tally()
         except Exception as e:
             out.message = f"step {index + 1} ({step.label}): {message(e)}"
-            self._note(ctx, f"{prefix} — {message(e)}", "error")
+            self._note(ctx, f"{prefix}: {message(e)}", "error")
         finally:
             try:
                 await ex.after()
@@ -359,10 +359,10 @@ class SequenceRunner:
             out.verdict = "error"
         elif ctx.cancel.is_set() and out.measured < out.planned:
             out.verdict = "stopped"
-            self._note(ctx, f"{prefix} — stopped after {out.measured}/{out.planned} points", "warn")
+            self._note(ctx, f"{prefix}: stopped after {out.measured}/{out.planned} points", "warn")
         else:
             out.verdict = _verdict(out.passed, out.failed, out.errors)
-            self._note(ctx, f"{prefix} — finished, {out.measured}/{out.planned} points"
+            self._note(ctx, f"{prefix}: finished, {out.measured}/{out.planned} points"
                             + (f", {out.errors} errors" if out.errors else ""),
                        "warn" if out.errors else "info")
         # Apart from the error count: a point that measured cleanly and missed
@@ -373,7 +373,7 @@ class SequenceRunner:
                        "warn" if out.failed else "info")
         if sctx.uncalibrated:
             fl = ", ".join(_fmt_freq(step.test, f) for f in sorted(sctx.uncalibrated))
-            self._note(ctx, f"{prefix} · path loss not calibrated at {fl} MHz — those points used the "
+            self._note(ctx, f"{prefix} · path loss not calibrated at {fl} MHz. Those points used the "
                             f"default {ctx.seq.path_loss.default_db:g} dB and their measured power is only as "
                             "good as that figure.", "warn")
 

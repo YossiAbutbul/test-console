@@ -53,7 +53,7 @@ class BleLink:
             # power it had.
             if r.set.acknowledged:
                 raise RuntimeError(f"tone power {param} refused (status {r.set.status})")
-            raise RuntimeError(f"tone power {param} not acknowledged — {r.set.error or 'no reply'}")
+            raise RuntimeError(f"tone power {param} not acknowledged: {r.set.error or 'no reply'}")
         # Unknown until the DUT is back: a reset that did not happen would
         # leave it on the old power with the belief saying otherwise.
         self.power = None

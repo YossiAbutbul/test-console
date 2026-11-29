@@ -1,4 +1,5 @@
 import { alpha, type Theme } from '@mui/material/styles'
+import { DASH } from '../lib/format'
 import { MONO } from './tokens'
 
 /**
@@ -21,7 +22,7 @@ export const NUM_CELL_SX = {
  * A true minus sign, so a negative error is as wide as a positive one.
  */
 export function deltaText(measured: number | null | undefined, set: number | null | undefined): string {
-  if (measured == null || set == null || !Number.isFinite(measured) || !Number.isFinite(set)) return '—'
+  if (measured == null || set == null || !Number.isFinite(measured) || !Number.isFinite(set)) return DASH
   const d = measured - set
   const s = Math.abs(d).toFixed(2)
   return d > 0.004 ? `+${s}` : d < -0.004 ? `−${s}` : s

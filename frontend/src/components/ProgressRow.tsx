@@ -14,7 +14,7 @@ const STATE_COLOR: Record<string, 'default' | 'info' | 'success' | 'warning' | '
 }
 
 function fmtElapsed(ms: number): string {
-  if (ms <= 0) return '—'
+  if (ms <= 0) return ''
   if (ms < 1000) return `${ms} ms`
   const s = Math.floor(ms / 1000)
   if (s < 60) return `${s}s`
@@ -170,28 +170,28 @@ export function ProgressRow({
         spacing={2}
         divider={<Box sx={{ width: '1px', bgcolor: 'divider' }} />}
       >
-        <Stat label="Step" value={r ? `#${r.idx}` : '—'} mono />
+        <Stat label="Step" value={r ? `#${r.idx}` : ''} mono />
         <Stat
           label="HP / Duty"
           value={
             r
               ? `0x${r.hp_max.toString(16).padStart(2, '0')} / 0x${r.pa_duty_cycle.toString(16).padStart(2, '0')}`
-              : '—'
+              : ''
           }
           mono
         />
-        <Stat label="P set" value={r ? `${r.power_dbm_setting} dBm` : '—'} mono />
+        <Stat label="P set" value={r ? `${r.power_dbm_setting} dBm` : ''} mono />
         <Stat
           label="P meas"
-          value={r && r.tx_power_dbm != null ? `${r.tx_power_dbm.toFixed(2)} dBm` : '—'}
+          value={r && r.tx_power_dbm != null ? `${r.tx_power_dbm.toFixed(2)} dBm` : ''}
           mono
         />
         <Stat
           label="Current"
-          value={r && r.current_a != null ? `${(r.current_a * 1000).toFixed(1)} mA` : '—'}
+          value={r && r.current_a != null ? `${(r.current_a * 1000).toFixed(1)} mA` : ''}
           mono
         />
-        <Stat label="Result" value={r ? (r.ok ? 'PASS' : 'FAIL') : '—'} />
+        <Stat label="Result" value={r ? (r.ok ? 'PASS' : 'FAIL') : ''} />
       </Stack>
     </Box>
   )

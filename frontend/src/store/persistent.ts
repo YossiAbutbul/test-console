@@ -8,6 +8,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { StorageKey } from './keys'
 
+/** Fired when a save is refused because browser storage is full. */
+export const STORAGE_FULL_EVENT = 'app:storage-full'
+
 export const storage = {
   get<T>(key: StorageKey, fallback: T): T {
     try {
@@ -21,8 +24,14 @@ export const storage = {
   set<T>(key: StorageKey, value: T): void {
     try {
       localStorage.setItem(key, JSON.stringify(value))
-    } catch {
-      /* quota / private mode */
+    } catch (e) {
+      // Quota or private mode. Not swallowed silently any more: once the
+      // origin's ~5 MB is full (results with traces fill it fastest), every
+      // later save fails, settings and plans included, and a reload brings
+      // back an older state. `StorageWatch` tells the operator once.
+      if (e instanceof DOMException && /quota/i.test(e.name + e.message)) {
+        window.dispatchEvent(new CustomEvent(STORAGE_FULL_EVENT, { detail: key }))
+      }
     }
   },
   remove(key: StorageKey): void {

@@ -160,7 +160,7 @@ function FreqAccuracy({ protocol, group, radioId }: TestPageProps & { radioId: R
 
   const tolProblem = 'Tolerance must be a positive number of ppm, or blank'
   const measureProblems = [
-    ...(!settleValid(measure.settleMs) ? [`Settle must be ${MIN_SETTLE_MS}–10000 ms`] : []),
+    ...(!settleValid(measure.settleMs) ? [`Settle must be ${MIN_SETTLE_MS} to 10000 ms`] : []),
     ...stageProblems(measure.stages),
     ...(stageTolRaw.some((t) => !limitValid(t)) ? [tolProblem] : []),
   ]
@@ -172,7 +172,7 @@ function FreqAccuracy({ protocol, group, radioId }: TestPageProps & { radioId: R
         ...(lte
           ? (channelIssue ? [`Channel: ${channelIssue}`] : [])
           : (!(manual.freqMhz > 0) ? ['Frequency must be positive'] : [])),
-        ...(!powerOk ? [lte ? `Power must be 0–${LTE_MAX_POWER_DBM} dBm` : 'Power must be a whole dBm, 0–255'] : []),
+        ...(!powerOk ? [lte ? `Power must be 0 to ${LTE_MAX_POWER_DBM} dBm` : 'Power must be a whole dBm, 0 to 255'] : []),
         ...measureProblems,
       ]
     : [

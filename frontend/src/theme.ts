@@ -268,8 +268,11 @@ export function makeTheme(mode: ThemeMode): Theme {
   const fieldEdgeDisabled = 'transparent'
   // A hairline, not a halo: at 3 px and then 2 px the ring round a focused
   // control read as a second, heavier border. Same as ui/feel.ts focusRing,
-  // which the kit uses.
-  const focusRing = `0 0 0 1px ${alpha(p.sidebar.accent, isLight ? 0.6 : 0.7)}`
+  // which the kit uses. Still one 1 px line, but at full strength and set off
+  // by a 1 px gap in the card colour: at 60 % it measured about 2.7:1 on white
+  // (under the 3:1 a focus mark needs), and on the filled blue Run key it was
+  // the key's own colour, so focusing Run only made it 1 px wider.
+  const focusRing = `0 0 0 1px ${p.paper}, 0 0 0 2px ${p.sidebar.accent}`
   // Menus, popovers and dialogs are the only things that lift off the page.
   // A menu arrives as a sheet settling out of its field -- a short fade with a
   // 3 % scale and 4 px drop from the top edge -- and leaves with a quicker

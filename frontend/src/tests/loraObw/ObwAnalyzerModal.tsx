@@ -78,7 +78,7 @@ export function ObwAnalyzerModal({ open, onClose, capture, onSave, etsi = false 
     >
       <FieldGrid>
         <LabeledField
-          label="Max hold" hint={`s · ${HOLD_MIN_S}–${HOLD_MAX_S}`} value={draft.holdS}
+          label="Max hold" hint={`s · ${HOLD_MIN_S} to ${HOLD_MAX_S}`} value={draft.holdS}
           error={holdBad} onFocus={selectOnFocus}
           onChange={(e) => setDraft((d) => ({ ...d, holdS: e.target.value }))}
         />

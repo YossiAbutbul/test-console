@@ -11,7 +11,7 @@ import type { Extreme, MetricStats, PointStats } from '../smithStats'
 const STAT_COLS = [
   { key: 'pout', label: 'Pout', unit: 'dBm', fmt: (v: number) => v.toFixed(1) },
   { key: 'eff', label: 'Eff', unit: '%', fmt: (v: number) => (v * 100).toFixed(1) },
-  { key: 'cc', label: 'CC', unit: 'mA', fmt: (v: number) => (v * 1000).toFixed(0) },
+  { key: 'cc', label: 'Current', unit: 'mA', fmt: (v: number) => (v * 1000).toFixed(0) },
 ] as const
 type StatKey = (typeof STAT_COLS)[number]['key']
 
@@ -57,7 +57,7 @@ export const StatsCard = memo(function StatsCard({
     fontVariantNumeric: 'tabular-nums',
   }
   const extreme = (e: Extreme | undefined) => {
-    if (!e) return <Box sx={{ ...num, color: 'text.disabled' }}>—</Box>
+    if (!e) return <Box sx={{ ...num, color: 'text.disabled' }}>n/a</Box>
     const r = results[e.idx]
     return (
       <Box
@@ -66,7 +66,7 @@ export const StatsCard = memo(function StatsCard({
         onMouseLeave={() => onHover(null)}
         sx={{
           ...num, cursor: 'default', borderRadius: '4px', mx: -0.5, px: 0.5,
-          '&:hover': { bgcolor: alpha(pal.sidebar.text, 0.07), color: 'primary.main' },
+          '&:hover': { bgcolor: alpha(pal.sidebar.text, 0.07), color: 'secondary.main' },
         }}
       >
         {col.fmt(e.v)}
@@ -138,7 +138,7 @@ export const StatsCard = memo(function StatsCard({
               </Box>
               <Box sx={{ ...rowSx, justifyContent: 'flex-end' }}>{extreme(m?.min)}</Box>
               <Box sx={{ ...rowSx, justifyContent: 'flex-end' }}>
-                <Box sx={{ ...num, color: m ? 'text.secondary' : 'text.disabled' }}>{m ? col.fmt(m.avg) : '—'}</Box>
+                <Box sx={{ ...num, color: m ? 'text.secondary' : 'text.disabled' }}>{m ? col.fmt(m.avg) : 'n/a'}</Box>
               </Box>
               <Box sx={{ ...rowSx, justifyContent: 'flex-end' }}>{extreme(m?.max)}</Box>
             </Box>

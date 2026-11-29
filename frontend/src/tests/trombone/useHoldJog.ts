@@ -56,6 +56,13 @@ export function useHoldJog({ enabled, speed, onStopped }: HoldJogArgs) {
   }
 
   const onKeyDown = (e: ReactKeyboardEvent) => {
+    // Esc or Space stops a jog too: under stress those are the keys reached
+    // for, and before only releasing the arrow (or leaving the pad) did.
+    if (e.key === 'Escape' || e.key === ' ') {
+      e.preventDefault()
+      stop()
+      return
+    }
     if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return
     e.preventDefault()
     if (e.repeat) return

@@ -21,4 +21,4 @@ export interface SmithStyle {
 export const STYLE_DEFAULT: SmithStyle = { lines: true, grid: true, dot: 'm', color: 'eff' }
 
 /** An empty reading in the point card. */
-export const DASH_TXT = '—'
+export const DASH_TXT = 'n/a'

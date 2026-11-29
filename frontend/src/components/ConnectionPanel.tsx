@@ -130,7 +130,7 @@ export function DutControls({ compact = false, stacked = false }: { compact?: bo
         {!compact && !stacked && (
         <Tooltip title="" placement="bottom">
         <Box sx={compact ? { flex: '0 0 68px' } : { flex: '0 1 110px', minWidth: 96 }}>
-          {fieldLabel('Duration (sec)')}
+          {fieldLabel('Duration [s]')}
           <NumberField
             size="small"
             InputProps={compact
@@ -174,7 +174,7 @@ export function DutControls({ compact = false, stacked = false }: { compact?: bo
         >
           {!compact && (
           <Stack direction="row" alignItems="center" sx={{ mb: 0.5, gap: 1 }}>
-            <Typography sx={{ fontSize: 13, fontWeight: 500 }}>MAC Address</Typography>
+            <Typography sx={{ fontSize: 13, fontWeight: 500 }}>MAC address</Typography>
             {(() => {
               const nick = selectedAddr ? nicknames.get(selectedAddr) : undefined
               if (!nick || !selectedAddr) return null
@@ -284,7 +284,7 @@ export function DutControls({ compact = false, stacked = false }: { compact?: bo
                     </Box>
                   </Box>
                   <Box sx={{ fontFamily: MONO, fontSize: 12.5, color: 'text.secondary', whiteSpace: 'nowrap' }}>
-                    {opt.rssi ?? '—'} dBm
+                    {opt.rssi == null ? '' : `${opt.rssi} dBm`}
                   </Box>
                 </Box>
               </Box>

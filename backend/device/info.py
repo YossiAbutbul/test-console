@@ -224,7 +224,7 @@ def decode_radio(data: bytes) -> str:
     the layout is unknown, so the bytes are printed as-is.
     """
     if not data:
-        return "—"
+        return "Not reported"
     return data.hex(" ").upper()
 
 

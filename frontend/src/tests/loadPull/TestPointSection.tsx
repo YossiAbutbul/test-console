@@ -178,7 +178,7 @@ export function TestPointSection({
             <Tooltip title={<SpecTip examples={SPEC_EXAMPLES.att} />} placement="top-start">
               <Box>
                 <LabeledField
-                  label="Att values" hint={`dB · 0–${ATT_MAX_LIMIT_DB}`} value={attSpec}
+                  label="Att values" hint={`dB · 0 to ${ATT_MAX_LIMIT_DB}`} value={attSpec}
                   onChange={(e) => setAttSpec(e.target.value)}
                   disabled={running || !attEnabled}
                   error={attEnabled && !attRangeOk}

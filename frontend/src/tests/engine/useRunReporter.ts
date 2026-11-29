@@ -91,7 +91,7 @@ export function useRunReporter(
     return {
       started: (total) => {
         startedAt.current = Date.now()
-        log(source, total == null ? 'Started' : `Started — ${count(total)}`)
+        log(source, total == null ? 'Started' : `Started: ${count(total)}`)
         notify.info(total == null ? 'Running…' : `Running ${count(total)}…`, { title: name })
       },
 
@@ -101,7 +101,7 @@ export function useRunReporter(
         const took = elapsed()
         log(
           source,
-          `Finished — ${progress(summary)}`
+          `Finished: ${progress(summary)}`
           + (errors ? `, ${count(errors).replace(unit, plural(errors, 'errors'))}` : '')
           + suffix('in', took),
           errors ? 'warn' : 'info',
@@ -150,7 +150,7 @@ export function useRunReporter(
 
       stopped: (summary) => {
         const took = elapsed()
-        log(source, `Stopped by user — ${progress(summary)}${suffix('after', took)}`, 'warn')
+        log(source, `Stopped by user: ${progress(summary)}${suffix('after', took)}`, 'warn')
         badge(summary.verdicts?.fail ? 'error' : 'attention')
         notify.complete({
           severity: 'warning',
@@ -163,7 +163,7 @@ export function useRunReporter(
 
       failed: (message) => {
         const took = elapsed()
-        log(source, `Failed — ${message}${suffix('after', took)}`, 'error')
+        log(source, `Failed: ${message}${suffix('after', took)}`, 'error')
         badge('error')
         notify.complete({
           severity: 'error',
@@ -215,7 +215,7 @@ export function useActionReporter(
 
   return useMemo<ActionReporter>(() => ({
     started: (detail) => {
-      log(source, detail ? `${name} — ${detail}` : `${name} started`)
+      log(source, detail ? `${name}: ${detail}` : `${name} started`)
       // Quiet actions finish in the time it takes to read a "starting" toast,
       // so announcing both ends would put two notifications on screen for one
       // click. The log still records the start.
@@ -223,7 +223,7 @@ export function useActionReporter(
       notify.info(detail ?? 'Running…', { title: name })
     },
     succeeded: (detail) => {
-      log(source, detail ? `${name} ok — ${detail}` : `${name} ok`)
+      log(source, detail ? `${name} ok: ${detail}` : `${name} ok`)
       badge('success')
       if (quietSuccess) {
         notify.success(detail ? `${name}: ${detail}` : `${name} ok`)

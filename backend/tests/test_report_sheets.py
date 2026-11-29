@@ -147,5 +147,5 @@ def test_the_workbook_holds_the_same_sheets(store):
         [[("" if v is None else v) for v in r] for r in rs.sheets[0].rows]
     assert ws.freeze_panes == "B2" and ws.auto_filter.ref == "A1:I5"
     summary = [r for r in wb["Summary"].iter_rows(values_only=True)]
-    assert summary[0][0] == "Sonata 2 IL rev B — test report"
+    assert summary[0][0] == "Sonata 2 IL rev B test report"
     assert any(r[:2] == ("Run", "Test") for r in summary)

@@ -9,6 +9,7 @@ import { useInstruments } from '../context/InstrumentsContext'
 import { outsideSensorRange, sensorRangeText, useSensorRange } from '../lib/sensorRange'
 import { usePathLoss } from '../context/PathLossContext'
 import { describeMeasureError } from '../lib/instrumentError'
+import { DASH } from '../lib/format'
 import { DEFAULT_SETTLE_MS } from '../lib/settle'
 import { useAppPalette } from '../context/ThemeModeContext'
 import {
@@ -63,7 +64,7 @@ interface Props {
 
 /** Numeric part only — the unit rides in the tile's `unit` slot. */
 function num(v: number | null | undefined, digits: number): string {
-  if (v == null || !Number.isFinite(v)) return '—'
+  if (v == null || !Number.isFinite(v)) return DASH
   return v.toFixed(digits)
 }
 
@@ -266,8 +267,8 @@ export function MeasurementCard({
           title={
             loss.calibrated
               ? 'Calibrated for this frequency'
-              : 'No calibration for this frequency - using the default. '
-                + 'Add it to the path-loss table in the Bench inspector.'
+              : 'No calibration for this frequency, so the default is used. '
+                + 'Add it to the path-loss table in the Connection panel.'
           }
         >
           <Typography sx={{ ...TEXT.hint, color: 'text.secondary', cursor: 'default', whiteSpace: 'nowrap' }}>
@@ -324,7 +325,7 @@ export function MeasurementCard({
           // The number a TX power test exists for: it leads the strip rather
           // than reading as one of four equal cells.
           primary
-          value={ps ? num(power, 2) : '—'}
+          value={ps ? num(power, 2) : DASH}
           unit={ps && power != null ? 'dBm' : undefined}
           sub={
             // Static rows are history: we are not reading anything now, so the
@@ -351,7 +352,7 @@ export function MeasurementCard({
         {hasTarget && (
           <StatTile
             label="Error"
-            value={errDb == null ? '—' : `${errDb >= 0 ? '+' : '−'}${Math.abs(errDb).toFixed(2)}`}
+            value={errDb == null ? DASH : `${errDb >= 0 ? '+' : '−'}${Math.abs(errDb).toFixed(2)}`}
             unit={errDb == null ? undefined : 'dB'}
             sub={
               errDb == null
@@ -371,7 +372,7 @@ export function MeasurementCard({
             fifth tile pushed the strip into a ragged second row. */}
         <StatTile
           label="Current"
-          value={dc ? num(cur_mA, 1) : '—'}
+          value={dc ? num(cur_mA, 1) : DASH}
           unit={dc && cur_mA != null ? 'mA' : undefined}
           sub={
             showVolt && volt != null

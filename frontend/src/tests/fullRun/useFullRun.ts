@@ -10,6 +10,8 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { usePathLoss } from '../../context/PathLossContext'
+import { useNotify } from '../../context/NotifyContext'
+import { recalledRunStart, rememberRunStart } from '../../lib/runMemo'
 import { POLL_IDLE_MS, POLL_RUNNING_MS } from '../../lib/useRunStatus'
 import { usePublishLiveOutput } from '../../context/liveOutput'
 import type { InstrumentId } from '../../context/InstrumentsContext'
@@ -75,6 +77,7 @@ function outcomeOf(o: SequenceStepOutcome): StepOutcome {
 export function useFullRun({ steps, bench, onBench, onResult, onStart }: Options) {
   const { points: lossPoints, defaultDb } = usePathLoss()
   const reporter = useRunReporter('Test Sequence', 'Automation', 'steps')
+  const notify = useNotify()
   // For the steps' editors, which send manual commands through them; a run
   // does not -- the backend drives the radios itself.
   const link = useBleLink({ pageId: FULL_RUN_ID })
@@ -148,7 +151,20 @@ export function useFullRun({ steps, bench, onBench, onResult, onStart }: Options
   // Each status: adopt a run found going, log its new notes, copy its rows
   // into the steps' results, follow the bench, and report its end once.
   useEffect(() => {
-    if (!status) return
+    // The run this page was following is gone: the backend restarted (every
+    // backend change needs one) or crashed, and now reports another run or
+    // none. Said so as a failure, rather than the page quietly going idle.
+    const lost = () => {
+      reporter.failed('the sequence was lost: the backend restarted or no longer has it. '
+        + 'The results shown are the ones measured before that.')
+      watch.current = null
+      prevState.current = null
+      rememberRunStart(FULL_RUN_ID, null)
+    }
+    if (!status) {
+      if (polled && watch.current && prevState.current === 'running') lost()
+      return
+    }
     const L = latest.current
     const from = prevState.current
     prevState.current = status.state
@@ -157,8 +173,22 @@ export function useFullRun({ steps, bench, onBench, onResult, onStart }: Options
       // Started from another tab, or before this one reloaded: picked up as
       // it is now, without replaying the notes that tab already logged.
       watchRun(status.started_at, status.notes.at(-1)?.seq ?? 0)
+      rememberRunStart(FULL_RUN_ID, status.started_at)
       L.onStart()
       reporter.started(status.steps.length)
+    } else if (watch.current && from === 'running' && watch.current.startedAt !== status.started_at) {
+      lost()
+      return
+    } else if (!watch.current && status.state !== 'running' && status.started_at != null
+      && recalledRunStart(FULL_RUN_ID) === status.started_at) {
+      // The sequence ended while the page was closed. Its steps' rows are
+      // fetched again from the first, so each step's table is the whole
+      // step and not the part last seen. Once: the memo is dropped, and the
+      // rows are kept in the page's results from then on.
+      watchRun(status.started_at, status.notes.at(-1)?.seq ?? 0)
+      rememberRunStart(FULL_RUN_ID, null)
+      reporter.note(`The sequence ended while this page was closed (${status.state === 'done' ? 'finished' : status.state}). Loading its results.`)
+      notify.info('A Test Sequence ended while this page was closed')
     }
     const w = watch.current
     if (!w || w.startedAt !== status.started_at) return
@@ -210,9 +240,14 @@ export function useFullRun({ steps, bench, onBench, onResult, onStart }: Options
       else if (status.state === 'cancelled') reporter.stopped(summary)
       else reporter.finished(summary)
     }
-  }, [status, reporter])
+  }, [status, polled, reporter, notify])
 
-  const start = useCallback(async () => {
+  const [starting, setStarting] = useState(false)
+  const [stopAsked, setStopAsked] = useState(false)
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- follows the backend's state, not a render input
+  useEffect(() => { if (!running) setStopAsked(false) }, [running])
+
+  const startNow = useCallback(async () => {
     const L = latest.current
     const out: SequenceStepIn[] = []
     // Steps switched off stay in the plan but are not run, and do not count
@@ -234,7 +269,7 @@ export function useFullRun({ steps, bench, onBench, onResult, onStart }: Options
     }
     if (out.length === 0) return
     if (!(await L.preflight.run())) {
-      reporter.note('cancelled — instruments not ready', 'warn')
+      reporter.note('Run cancelled: instruments not connected', 'warn')
       return
     }
     let st: SequenceStatus
@@ -250,20 +285,37 @@ export function useFullRun({ steps, bench, onBench, onResult, onStart }: Options
     } catch (e) {
       // Another run holds the rig (409), or a step's points were refused.
       reporter.note((e as Error).message, 'warn')
+      notify.error((e as Error).message, { title: 'Sequence did not start' })
       return
     }
     watchRun(st.started_at, 0)
+    rememberRunStart(FULL_RUN_ID, st.started_at)
     L.onStart()
     reporter.started(out.length)
     prevState.current = null
     setStatus(st)
-  }, [reporter])
+  }, [reporter, notify])
+
+  const startingRef = useRef(false)
+  const start = useCallback(async () => {
+    // A second press during preflight or the start request is ignored, not
+    // logged as a cancellation followed by a start.
+    if (startingRef.current) return
+    startingRef.current = true
+    setStarting(true)
+    try { await startNow() } finally { startingRef.current = false; setStarting(false) }
+  }, [startNow])
 
   const stop = useCallback(() => {
+    setStopAsked(true)
     sequenceApi.cancel()
       .then(setStatus)
-      .catch((e: Error) => reporter.note(`stop failed: ${e.message}`, 'error'))
-  }, [reporter])
+      .catch((e: Error) => {
+        setStopAsked(false)
+        reporter.note(`stop failed: ${e.message}`, 'error')
+        notify.error(e.message, { title: 'Stop failed' })
+      })
+  }, [reporter, notify])
 
   const p = running ? status?.prompt ?? null : null
   const prompt: RecablePrompt | null = useMemo(() => p && {
@@ -274,12 +326,17 @@ export function useFullRun({ steps, bench, onBench, onResult, onStart }: Options
     answer: (ok: boolean) => {
       sequenceApi.recable(p.seq, ok)
         .then(setStatus)
-        .catch((e: Error) => reporter.note(`could not answer the re-cable prompt: ${e.message}`, 'error'))
+        .catch((e: Error) => {
+          reporter.note(`could not answer the re-cable prompt: ${e.message}`, 'error')
+          notify.error(e.message, { title: 'Re-cable answer not sent' })
+        })
     },
-  }, [p, status?.steps, reporter])
+  }, [p, status?.steps, reporter, notify])
 
   return {
     running,
+    starting,
+    stopping: running && stopAsked,
     live,
     prompt,
     start,

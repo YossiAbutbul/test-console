@@ -42,7 +42,7 @@ describe('toWorkbook', () => {
   })
 
   it('puts the Summary table under its title and facts', () => {
-    expect(at(0, 0, 0)?.v).toBe('Sonata — test report')
+    expect(at(0, 0, 0)?.v).toBe('Sonata test report')
     expect(at(0, 2, 0)?.v).toBe('Runs')
     expect(at(0, 4, 0)).toMatchObject({ v: 'Run', bl: 1, bg: HEADER_BG })
     expect(at(0, 5, 2)).toMatchObject({ v: 'Fail', bg: BAD_BG })

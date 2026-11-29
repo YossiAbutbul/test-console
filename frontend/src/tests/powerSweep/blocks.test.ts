@@ -67,7 +67,7 @@ describe('describeProblem', () => {
     // The backend refuses the whole run over one bad value, so the message has
     // to point at which of several rows to fix.
     const rows = [block(), block({ dutyHi: 9 })]
-    expect(describeProblem(rows, BOUNDS)).toBe('Row 2: PA Duty Cycle must be within 1–4.')
+    expect(describeProblem(rows, BOUNDS)).toBe('Row 2: PA duty cycle must be within 1 to 4.')
   })
 
   it('catches a value below the floor', () => {
@@ -76,7 +76,7 @@ describe('describeProblem', () => {
   })
 
   it('catches a non-numeric field', () => {
-    expect(describeProblem([block({ hpHi: NaN })], BOUNDS)).toMatch(/HP Max needs two numbers/)
+    expect(describeProblem([block({ hpHi: NaN })], BOUNDS)).toMatch(/HP max needs two numbers/)
   })
 })
 
@@ -106,6 +106,6 @@ describe('newBlock', () => {
 describe('spanLabel', () => {
   it('collapses a single value', () => {
     expect(spanLabel(1, 1)).toBe('1')
-    expect(spanLabel(1, 12)).toBe('1–12')
+    expect(spanLabel(1, 12)).toBe('1 to 12')
   })
 })

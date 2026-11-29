@@ -237,7 +237,7 @@ export function NetworkAnalyzerPage({ group, active }: TestPageProps) {
                   disabled={!connected || busy || markerHzList.length === 0}
                   sx={actionSx(ACTION_W.run)}
                 >
-                  {connected ? `Sweep ${sName}` : 'Needs VNA'}
+                  {connected ? `Sweep ${sName}` : 'Needs analyzer'}
                 </Button>
               </span>
             </Tooltip>
@@ -329,7 +329,7 @@ export function NetworkAnalyzerPage({ group, active }: TestPageProps) {
             hint={!connected || !freqValid
               ? 'Sent to the instrument on Apply.'
               : pendingFreq
-                ? 'Not applied — the instrument still has the range above.'
+                ? 'Not applied. The instrument still has the range above.'
                 : 'Applied to the instrument.'}
           >
             {/* Bottom-aligned: Apply belongs to the inputs' row, not their labels'. */}

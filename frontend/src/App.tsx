@@ -12,6 +12,8 @@ import { DutLinkProvider } from './context/DutLinkContext'
 import { LogPanel } from './components/LogPanel'
 import { RigStatus } from './components/RigStatus'
 import { GlobalEStop } from './components/GlobalEStop'
+import { BackendWatch } from './components/BackendWatch'
+import { StorageWatch } from './components/StorageWatch'
 import { ChatPanel } from './components/ChatPanel'
 import { useChat } from './context/ChatContext'
 import { InstrumentsModal } from './components/InstrumentsModal'
@@ -482,6 +484,8 @@ export default function App() {
   return (
     <DutLinkProvider>
     <TabBadgesProvider activePage={activeId}>
+    <BackendWatch />
+    <StorageWatch />
     <ToolbarSlotContext.Provider value={toolbarSlots}>
     <Box sx={{ display: 'flex', height: '100vh', overflow: 'hidden', bgcolor: 'background.default' }}>
       <Sidebar
@@ -558,7 +562,7 @@ export default function App() {
               open={navHint || toggleHover}
               onOpen={() => setToggleHover(true)}
               onClose={() => { setToggleHover(false); setNavHint(false) }}
-              title={navHint ? 'Menu hidden - click to show' : (navOpen ? 'Hide menu' : 'Show menu')}
+              title={navHint ? 'Menu hidden. Click to show' : (navOpen ? 'Hide menu' : 'Show menu')}
               slotProps={{ tooltip: { sx: { whiteSpace: 'nowrap', maxWidth: 'none' } } }}
             >
               <IconButton
@@ -617,10 +621,10 @@ export default function App() {
             <GlobalEStop showKey={activeId !== 'load-pull' && activeId !== 'lte-load-pull'} />
           </Box>
           <Box ref={setActionsEl} sx={{ flexShrink: 0, display: 'flex', alignItems: 'center' }} />
-          <Tooltip title={paneOpen ? 'Hide inspector' : 'Show inspector'} placement="bottom-end">
+          <Tooltip title={paneOpen ? 'Hide Connection panel' : 'Show Connection panel'} placement="bottom-end">
             <IconButton
               data-inspector-toggle=""
-              aria-label={paneOpen ? 'Hide inspector' : 'Show inspector'}
+              aria-label={paneOpen ? 'Hide Connection panel' : 'Show Connection panel'}
               aria-pressed={paneOpen}
               onClick={() => setPaneOpen((v) => !v)}
               sx={{ color: paneOpen ? s.text : s.textDim, mr: -0.5 }}
@@ -738,7 +742,7 @@ export default function App() {
                 text
                 fullWidth
                 size="md"
-                aria-label="Inspector pane"
+                aria-label="Connection panel tabs"
                 value={tab}
                 options={tabs}
                 onChange={setDockTab}

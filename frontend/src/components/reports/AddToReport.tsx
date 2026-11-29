@@ -50,7 +50,9 @@ function tally(d: ReportEntryDraft) {
   return { points: d.rows.length, pass, fail }
 }
 
-export function AddToReport({ build, more, addBuild = true, disabled }: {
+export function AddToReport({ build, more, addBuild = true, disabled, onAdded }: {
+  /** Called once the entries are in the report: the results are now saved. */
+  onAdded?: () => void
   /** The run as it stands. Copied when the dialog opens; also read on each
    *  render to notice a new run coming in, so it must be free of effects. */
   build: () => ReportEntryDraft
@@ -98,14 +100,15 @@ export function AddToReport({ build, more, addBuild = true, disabled }: {
         Add to report
       </MiniAction>
       {draft && (
-        <AddDialog draft={draft} more={extra} addDraft={addBuild} onClose={() => setDraft(null)}
+        <AddDialog draft={draft} more={extra} addDraft={addBuild} onClose={() => setDraft(null)} onAdded={onAdded}
           measuredOn={remembered && remembered.fp === fingerprint(draft) ? remembered : null} />
       )}
     </>
   )
 }
 
-function AddDialog({ draft, more, addDraft, onClose, measuredOn }: {
+function AddDialog({ draft, more, addDraft, onClose, measuredOn, onAdded }: {
+  onAdded?: () => void
   draft: ReportEntryDraft
   more: ReportEntryDraft[]
   /** Whether `draft` is an entry too, or only names the batch. */
@@ -170,6 +173,7 @@ function AddDialog({ draft, more, addDraft, onClose, measuredOn }: {
       void qc.invalidateQueries({ queryKey: ['reports'] })
       void qc.invalidateQueries({ queryKey: ['report', pid] })
       success(`Added to "${name}"`)
+      onAdded?.()
       // Something new on Product reports (its module id is 'reports').
       badge('info', 'reports')
       log('Report', entries.length > 1

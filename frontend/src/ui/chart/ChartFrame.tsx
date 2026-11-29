@@ -156,7 +156,7 @@ export function ChartToolbar({
               component="button"
               onClick={() => { chart.reset(); onReset?.() }}
               sx={{
-                fontSize: 12, color: 'primary.main', textAlign: 'left',
+                fontSize: 12, color: 'secondary.main', textAlign: 'left',
                 background: 'none', border: 0, cursor: 'pointer', p: 0,
                 '&:hover': { textDecoration: 'underline' },
               }}

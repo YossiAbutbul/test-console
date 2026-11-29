@@ -61,6 +61,13 @@ turns that heading into the version and date.
   keys show "Rig busy" and Send greys out, naming the run on hover.
 
 ### Changed
+- Wording: no em or en dashes on screen or in exported workbooks. Empty
+  values are blank in tables and "Not read" in readout tiles; ranges read
+  "0 to 39"; messages use a colon. One name per quantity (SF, "PA mode",
+  "HP max", one instrument status vocabulary), units in brackets in column
+  heads ("Current [mA]" for CC), plain words for developer jargon, and the
+  inspector is "the Connection panel" everywhere. CSV headers that import
+  reads back are unchanged.
 - Sidebar headers use a capital on every word: Frequency Accuracy, Product
   Reports, DC Supply (and the matching page titles).
 - Sidebar: Product reports' section is now Runs & Reports, with the Test
@@ -73,6 +80,25 @@ turns that heading into the version and date.
 - The app sidebar's scrollbar shows only while the pointer is over it.
 
 ### Fixed
+- Runs: a run the backend lost (restarted or crashed mid-run) is reported as
+  failed instead of the page going quiet; a standing notice says when the
+  backend stops answering. A run that ended while its page was closed has
+  its remaining rows fetched on reopening. Stop and Run show that they took
+  the press, a second Run press is ignored, refusals and failed Stops appear
+  on screen (not only in the log), elapsed time survives a reload, and the
+  Test Sequence ETA is weighted by each step's estimate.
+- Results: Clear and Import on the sweep pages can be undone, and Run asks
+  before replacing results that were never exported or added to a report. A
+  notice says when browser storage is full instead of saves failing silently.
+- Contrast and keyboard: dark ink on bright check marks and the chosen
+  PASS/FAIL key in Mid and Dark; a stronger focus ring that shows on the
+  filled Run key; accent text uses the readable accent ink on dark cards.
+  Focus moves to Stop when Run starts; Esc or Space stops a jog; sweep-row
+  fields are named after their column; section titles are headings; the run
+  progress bar is announced.
+- Test Sequence: a failed sequence shows red "Failed", not amber "Blocking";
+  each step's results table keeps one height while it fills; a step's result
+  stays visible on hover. OBW limit lines are neutral unless the point fails.
 - Safety: an "On air" indicator in the toolbar after any manual Send (LoRa,
   LTE, BLE), on every page, with its own Stop; it says "Maybe on air" when the
   command got no answer. A run going on another page shows as "Running".

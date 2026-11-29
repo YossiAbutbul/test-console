@@ -1,9 +1,8 @@
 import type { ReactNode } from 'react'
 import { Box, Typography, alpha } from '@mui/material'
 import { useAppPalette } from '../context/ThemeModeContext'
+import { DASH, NOT_READ } from '../lib/format'
 import { CARD_PAD, CARD_RADIUS, GRID_GAP, MONO, TEXT, TILE_PAD } from './tokens'
-
-const DASH = '—'
 
 /** How a reading compares to what was expected. Drives the only colour on the
  *  strip, so a value that needs attention is the one thing that stands out. */
@@ -40,10 +39,10 @@ interface StatTileProps {
 export function StatTile({ label, value, unit, sub, off, tone, primary }: StatTileProps) {
   const p = useAppPalette()
   const toneColor = tone ? p.data[tone] : undefined
-  // No reading shows as an empty value line, not a dash: the operator found
+  // No reading shows as a muted "Not read", not a dash: the operator found
   // the dashes noise, and the caption under it already says why it is empty
   // ("not read yet", "sensor off"). Callers still pass DASH to mean "none".
-  const blank = value === DASH
+  const blank = value === DASH || value == null
   // A fixed line box, so a blank tile and a filled one are the same height.
   const valueH = 27
   return (
@@ -86,7 +85,16 @@ export function StatTile({ label, value, unit, sub, off, tone, primary }: StatTi
           whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
         }}
       >
-        {blank ? '' : value}
+        {blank ? (
+          // Words, not a dash, and in the caption's size and muted ink inside
+          // the same fixed line box, so it cannot pass for a reading.
+          <Typography
+            component="span"
+            sx={{ fontSize: 13, fontWeight: 500, color: 'text.disabled', fontFamily: 'inherit', letterSpacing: 0 }}
+          >
+            {NOT_READ}
+          </Typography>
+        ) : value}
         {/* No unit on a blank: "dBm" alone reads as a reading of nothing. */}
         {unit && !blank && (
           <Typography

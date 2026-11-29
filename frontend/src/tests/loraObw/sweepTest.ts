@@ -91,7 +91,7 @@ export function etsiCaptureProblem(c: ObwBwCapture, ocwHz: number): string | nul
   const lo = Math.max(0.01 * ocwHz, 100), hi = 0.03 * ocwHz
   // A hair of slack: 3 kHz on a 100 kHz channel is exactly 3 %.
   if (hz.rbw < lo * 0.999 || hz.rbw > hi * 1.001) {
-    return `RBW must be 1–3 % of the ${ocwHz / 1000} kHz channel (${lo / 1000}–${+(hi / 1000).toFixed(3)} kHz)`
+    return `RBW must be 1 to 3 % of the ${ocwHz / 1000} kHz channel (${lo / 1000} to ${+(hi / 1000).toFixed(3)} kHz)`
   }
   if (hz.span < 2 * ocwHz * 0.999) return `span must be at least ${(2 * ocwHz) / 1000} kHz (2× the channel)`
   return null
@@ -197,13 +197,13 @@ export const obwTest: SweepTest<ObwRaw, ObwSettings, PlanPoint, ObwResultRow> = 
   resolve: resolveObw,
   plan: (s) => s.rows.flatMap((r) => rowPoints(r, s)),
   problem: (s) => {
-    if (s.rows.some(rowInvalid)) return `a row has a spreading factor outside ${SF_MIN}–${SF_MAX}`
+    if (s.rows.some(rowInvalid)) return `a row has an SF outside ${SF_MIN} to ${SF_MAX}`
     const used = new Set(s.rows.filter((r) => r.freq.trim() !== '').map((r) => r.bandwidth))
     const method = methodOf(s)
     for (const bw of used) {
       if (!captureHz(method.byBw[bw])) return `the ${BW_KHZ[bw]} kHz span, RBW and VBW must be positive numbers`
     }
-    if (holdOf(s.capture) == null) return `the hold time must be ${HOLD_MIN_S}–${HOLD_MAX_S} s`
+    if (holdOf(s.capture) == null) return `the hold time must be ${HOLD_MIN_S} to ${HOLD_MAX_S} s`
     const lim = limitsProblem(s.limits)
     if (lim) return lim
     if (s.limits.profile === 'etsi') {

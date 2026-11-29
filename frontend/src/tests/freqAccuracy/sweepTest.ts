@@ -103,7 +103,7 @@ function makeTest(radioId: RadioId): SweepTest<FreqRaw, FreqSettings, PlanPoint,
     plan: (s) => planPoints(s.rows, s.radio),
     problem: (s) => {
       if (s.rows.some((r) => !limitValid(r.tolPpm))) return 'a row has a bad tolerance'
-      if (!settleValid(s.measure.settleMs)) return 'settle must be 400–10000 ms'
+      if (!settleValid(s.measure.settleMs)) return 'settle must be 400 to 10000 ms'
       const stage = stageProblems(s.measure.stages)[0]
       if (stage) return stage.charAt(0).toLowerCase() + stage.slice(1)
       if (stageTols(s.measure.stageTolPpm, s.measure.stages.length).some((t) => !limitValid(t))) {

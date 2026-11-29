@@ -172,7 +172,7 @@ export function TrombonePage({ group, active }: TestPageProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- refresh is a fresh closure each render
   }, [inMotion])
 
-  const statusText = !connected ? 'Disconnected' : moving ? 'Moving' : 'Idle'
+  const statusText = !connected ? 'Not connected' : moving ? 'Moving' : 'Idle'
   const mmNum = (n: number | null) => (n == null ? DASH : pulsesToMm(n).toFixed(2))
   const pulseNum = (n: number) => `${n.toLocaleString()} pulses`
   // Captured on the Load Pull page; shown here so a manual move can be judged
@@ -328,7 +328,7 @@ export function TrombonePage({ group, active }: TestPageProps) {
               />
             </Stack>
             <Typography sx={{ ...TEXT.hint, color: 'text.secondary', mt: 0.75 }}>
-              {targetValid ? `Sends ${pulseNum(targetPulses)}.` : DASH}
+              {targetValid ? `Sends ${pulseNum(targetPulses)}.` : ' '}
               {(lpZero != null || lpEnd != null) && (
                 <>
                   {' '}Load Pull zero {lpZero == null ? 'not set' : fmtMm(lpZero)}
@@ -345,7 +345,7 @@ export function TrombonePage({ group, active }: TestPageProps) {
               ? `${run} is running: the trombone is held still until it ends. Stop stays live.`
               : hasLimits
               ? `Steps of ${JOG_STEP_MM} mm (${pulseNum(JOG_STEP_PULSES)}), clamped to the soft limits.`
-              : `Steps of ${JOG_STEP_MM} mm. No soft limits set — travel is not bounded.`}
+              : `Steps of ${JOG_STEP_MM} mm. No soft limits set, so travel is not bounded.`}
           >
             {/* A fixed 2-column grid: the hold-to-jog pad and its speed across
                 the top, then the steps, then the ends. A wrapping row broke

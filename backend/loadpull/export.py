@@ -248,22 +248,22 @@ _PA_MODE_NAMES = {0: "Off", 1: "On", 2: "Auto"}
 
 
 def _mm(pulses: int | None) -> str:
-    return "—" if pulses is None else f"{pulses / 400:.2f} mm ({pulses} pulses)"
+    return wbk.BLANK if pulses is None else f"{pulses / 400:.2f} mm ({pulses} pulses)"
 
 
 def _write_run_sheet(ws: Worksheet, meta: LoadPullMeta, rows: list[LoadPullRow]) -> None:
     """Label/value pairs — read top to bottom, not a table."""
     def dash(v: Any) -> Any:
-        return "—" if v is None else v
+        return wbk.BLANK if v is None else v
 
     entries: list[tuple[str, Any]] = [
         ("Points", len(rows)),
-        ("Radio", meta.radio or "—"),
+        ("Radio", meta.radio or wbk.BLANK),
         # An LTE spec is channels, and carries its unit ("18900 (EARFCN)").
-        ("Channels" if meta.radio == "LTE" else "Frequencies", meta.freq_spec or "—"),
-        ("Powers", meta.power_spec or "—"),
+        ("Channels" if meta.radio == "LTE" else "Frequencies", meta.freq_spec or wbk.BLANK),
+        ("Powers", meta.power_spec or wbk.BLANK),
         ("PA mode", f"{_PA_MODE_NAMES.get(meta.pa_mode, '?')} ({meta.pa_mode})"
-                    if meta.pa_mode is not None else "—"),
+                    if meta.pa_mode is not None else wbk.BLANK),
         ("Settle [ms]", dash(meta.settle_ms)),
         ("Trombone start (all freqs)", _mm(meta.zero_pulses)),
         ("Trombone stop (all freqs)", _mm(meta.end_pulses)),

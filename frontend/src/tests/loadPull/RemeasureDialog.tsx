@@ -60,7 +60,7 @@ export function RemeasureDialog({
   const open = idx != null && row != null
   const lines: Array<{ label: string; unit: string; saved: string; next: string }> = [
     { label: 'Pout', unit: 'dBm', saved: fmt(row?.power_dbm ?? null, 2), next: fmt(fresh?.power_dbm ?? null, 2) },
-    { label: 'CC', unit: 'mA', saved: fmt(mA(row?.current_a), 1), next: fmt(mA(fresh?.current_a), 1) },
+    { label: 'Current', unit: 'mA', saved: fmt(mA(row?.current_a), 1), next: fmt(mA(fresh?.current_a), 1) },
     { label: 'Eff', unit: '%', saved: fmt(row ? pct(efficiency(row)) : null, 1), next: fmt(fresh ? pct(efficiency(fresh)) : null, 1) },
     { label: 'Z', unit: 'Ω', saved: z(row), next: z(fresh) },
     { label: 'S11', unit: 'dB', saved: fmt(row?.s11_db ?? null, 2), next: fmt(fresh?.s11_db ?? null, 2) },

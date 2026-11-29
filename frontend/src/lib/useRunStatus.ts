@@ -38,3 +38,20 @@ export function useActiveRun(): string | null {
     refetchInterval: (q) => (q.state.data?.run ? POLL_RUNNING_MS : POLL_IDLE_MS),
   }).data?.run ?? null
 }
+
+/**
+ * Whether the backend has stopped answering the run-status poll. Shares the
+ * poll above (same query key), so it costs no requests of its own.
+ *
+ * While the backend is away the last status is kept, so a run reads as still
+ * going with its ETA counting; without this the operator could not tell
+ * "running", "hung" and "lost" apart.
+ */
+export function useBackendDown(): boolean {
+  return useQuery({
+    queryKey: SEQUENCE_STATUS_KEY,
+    queryFn: sequenceApi.status,
+    refetchInterval: (q) => (q.state.data?.state === 'running' ? POLL_RUNNING_MS : POLL_IDLE_MS),
+    refetchIntervalInBackground: true,
+  }).isError
+}

@@ -32,7 +32,7 @@ export function JogPad({
   return (
     <Box
       role="group"
-      aria-label="Jog trombone — hold the arrow keys"
+      aria-label="Jog trombone: hold the arrow keys"
       aria-disabled={disabled || undefined}
       tabIndex={disabled ? -1 : 0}
       onKeyDown={onKeyDown}

@@ -40,21 +40,21 @@ export const ListRow = memo(function ListRow({
           list is where a dot says which cycle it came from. */}
       {hasAtt && (
         <Box sx={NUM_SX}>
-          {pt.row.att_db == null ? '—' : pt.row.att_db}
+          {pt.row.att_db == null ? '' : pt.row.att_db}
         </Box>
       )}
       <Box sx={{ ...TXT_SX, pl: 0.75 }} title={pt.row.r_ohm == null || pt.row.x_ohm == null ? undefined
         : `${pt.row.r_ohm.toFixed(1)} ${pt.row.x_ohm >= 0 ? '+' : '−'} j${Math.abs(pt.row.x_ohm).toFixed(1)} Ω`}
       >
         {pt.row.r_ohm == null || pt.row.x_ohm == null
-          ? '—'
+          ? ''
           : `${pt.row.r_ohm.toFixed(0)}${pt.row.x_ohm >= 0 ? '+' : '−'}j${Math.abs(pt.row.x_ohm).toFixed(0)}`}
       </Box>
       <Box sx={NUM_SX}>
-        {pt.row.power_dbm == null ? '—' : pt.row.power_dbm.toFixed(1)}
+        {pt.row.power_dbm == null ? '' : pt.row.power_dbm.toFixed(1)}
       </Box>
       <Box sx={NUM_SX}>
-        {pt.eff == null ? '—' : `${(pt.eff * 100).toFixed(1)}%`}
+        {pt.eff == null ? '' : `${(pt.eff * 100).toFixed(1)}%`}
       </Box>
     </Stack>
   )

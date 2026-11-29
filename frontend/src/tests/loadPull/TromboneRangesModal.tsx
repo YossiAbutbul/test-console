@@ -236,14 +236,14 @@ export function TromboneRangesModal({
                 minWidth: 150,
               }}
             >
-              {t.position == null ? '—' : fmtMm(t.position)}
+              {t.position == null ? 'not set' : fmtMm(t.position)}
               <Box component="span" sx={{ ...TEXT.hint, fontFamily: 'inherit', fontWeight: 400, color: 'text.secondary', ml: 0.75, letterSpacing: 0 }}>
                 mm
               </Box>
             </Typography>
             <StatusChip
               plain
-              label={!t.connected ? 'Offline' : locked ? 'Run going' : t.moving ? 'Moving' : 'Idle'}
+              label={!t.connected ? 'Not connected' : locked ? 'Run going' : t.moving ? 'Moving' : 'Idle'}
               tone={!t.connected ? 'off' : t.moving ? 'busy' : locked ? 'off' : 'ok'}
               spinning={t.connected && t.moving}
             />
@@ -437,7 +437,7 @@ export function TromboneRangesModal({
             {halfLabels.length
               ? `${halfLabels.join(', ')}: one end captured. Run waits for the other.`
               : freqs.length === 0
-                ? 'No frequencies in the test yet - enter them under Test point to give one its own range.'
+                ? 'No frequencies in the test yet. Enter them under Test point to give one its own range.'
                 : own === freqs.length
                   ? 'Every frequency has its own range.'
                   : defaultOk
@@ -477,7 +477,7 @@ function EndCell({
           color: missing ? 'error.main' : value != null ? 'text.primary' : 'text.disabled',
         }}
       >
-        {missing ? 'needed' : shown == null ? '—' : fmtMm(shown)}
+        {missing ? 'needed' : shown == null ? 'not set' : fmtMm(shown)}
       </Typography>
       {/* Held in its slot with `visibility`, so the value never shifts. */}
       <Tooltip title={value == null ? '' : `Go to ${fmtMm(value)} mm`}>
@@ -559,7 +559,8 @@ function VnaKey({ on, pending, disabled, title, label, onShow }: {
             // kept for the one key that acts (Done).
             on && {
               bgcolor: (th) => alpha(th.palette.primary.main, 0.14),
-              color: 'primary.main',
+              // Accent ink, not the fill blue, which is ~2.4:1 as text on Mid.
+              color: 'secondary.main',
               '&:hover': { bgcolor: (th) => alpha(th.palette.primary.main, 0.22) },
             },
           ]}

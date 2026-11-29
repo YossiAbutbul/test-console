@@ -145,7 +145,7 @@ export function limitsProblem(l: ObwLimitSettings): string | null {
 export function pointProblem(l: ObwLimitSettings, freqMhz: number): string | null {
   if (l.profile === 'etsi' && l.etsiLoMhz.trim() !== '') {
     const lo = parseLimit(l.etsiLoMhz)!, hi = parseLimit(l.etsiHiMhz)!
-    if (freqMhz < lo || freqMhz > hi) return `${g(freqMhz)} MHz is outside the typed sub-band ${g(lo)}–${g(hi)} MHz`
+    if (freqMhz < lo || freqMhz > hi) return `${g(freqMhz)} MHz is outside the typed sub-band ${g(lo)} to ${g(hi)} MHz`
   }
   return null
 }
@@ -178,7 +178,7 @@ export function resolveLimits(l: ObwLimitSettings, freqMhz: number, bw: number):
       return {
         ...NONE, edge_lo_mhz: +lo.toFixed(6), edge_hi_mhz: +hi.toFixed(6),
         limit_label: `ETSI EN 300 220 · 99 % in ${g(ocw / 1000)} kHz channel`
-          + (band && (lo === band.lo || hi === band.hi) ? `, ${g(band.lo)}–${g(band.hi)} MHz` : ''),
+          + (band && (lo === band.lo || hi === band.hi) ? `, ${g(band.lo)} to ${g(band.hi)} MHz` : ''),
       }
     }
     case 'custom': {
@@ -192,7 +192,7 @@ export function resolveLimits(l: ObwLimitSettings, freqMhz: number, bw: number):
       }
       const parts: string[] = []
       const range = (what: string, lo: number | null, hi: number | null) => {
-        if (lo != null && hi != null) parts.push(`${what} ${g(lo / 1000)}–${g(hi / 1000)} kHz`)
+        if (lo != null && hi != null) parts.push(`${what} ${g(lo / 1000)} to ${g(hi / 1000)} kHz`)
         else if (lo != null) parts.push(`${what} ≥ ${g(lo / 1000)} kHz`)
         else if (hi != null) parts.push(`${what} ≤ ${g(hi / 1000)} kHz`)
       }

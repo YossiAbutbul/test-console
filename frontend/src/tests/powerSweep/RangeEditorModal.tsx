@@ -94,13 +94,13 @@ function Editor({ editing, bounds, onSave, onDelete, onClose, position }: Props)
             min={bounds.power.min} max={bounds.power.max}
           />
           <RangeRow
-            label="PA Duty Cycle"
+            label="PA duty cycle"
             lo={row.dutyLo} hi={row.dutyHi}
             setLo={(n) => set({ dutyLo: n })} setHi={(n) => set({ dutyHi: n })}
             min={bounds.duty.min} max={bounds.duty.max}
           />
           <RangeRow
-            label="HP Max"
+            label="HP max"
             lo={row.hpLo} hi={row.hpHi}
             setLo={(n) => set({ hpLo: n })} setHi={(n) => set({ hpHi: n })}
             min={bounds.hp.min} max={bounds.hp.max}

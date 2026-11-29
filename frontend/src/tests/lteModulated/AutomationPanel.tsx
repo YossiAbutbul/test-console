@@ -115,7 +115,7 @@ const renderResultRow = (r: ResultRow, i: number) => (
           // Neutral: green is PASS's colour, and "ok" only means
           // the point was measured.
           ? <Box component="span" sx={{ color: 'text.secondary' }}>ok</Box>
-          : '—'}
+          : ''}
     </TableCell>
   </TableRow>
 )
@@ -240,7 +240,7 @@ export function AutomationPanel({
     passive: editor,
     // The backend cycles the modem for the run and leaves it off.
     onEnd: () => modem.markOff(),
-    refuse: () => (editor ? 'these are a Full Run step settings' : null),
+    refuse: () => (editor ? 'these are a Test Sequence step’s settings' : null),
     parseCsv: parseLteModulatedCsv,
     onControlsChange,
   })
@@ -272,6 +272,7 @@ export function AutomationPanel({
         running={running}
         totalPoints={run.totalPoints}
         completedPoints={run.completedPoints}
+        startedAt={run.startedAt}
         plannedRunMs={plannedRunMs}
         controls={<>
           <SegmentedChoice
@@ -307,7 +308,7 @@ export function AutomationPanel({
           />
           <ColHead label="Power" hint="dBm" />
           <ColHead label="Bandwidth" />
-          <ColHead label="MCS" hint={`0–${MCS_MAX}`} />
+          <ColHead label="MCS" hint={`0 to ${MCS_MAX}`} />
           {/* No range in the heading: the ceiling is the bandwidth's own
               resource-block count, so it differs row by row. */}
           <ColHead label="RB" />
@@ -362,7 +363,7 @@ export function AutomationPanel({
                   <Box sx={{ visibility: first ? 'visible' : 'hidden' }}>
                     {first
                       ? (isEarfcn ? `${(first.freqHz / 1e6).toFixed(1)} MHz` : first.earfcn)
-                      : '—'}
+                      : ' '}
                   </Box>
                   <Box>{steps} point{steps === 1 ? '' : 's'}</Box>
                 </Box>
@@ -446,7 +447,7 @@ export function AutomationPanel({
                   endAdornment: (
                     <ValidationAdornment
                       show={badMcs}
-                      message={`A whole number, ${MCS_MIN}–${MCS_MAX}`}
+                      message={`A whole number, ${MCS_MIN} to ${MCS_MAX}`}
                     />
                   ),
                 }}
@@ -464,7 +465,7 @@ export function AutomationPanel({
                   endAdornment: (
                     <ValidationAdornment
                       show={badRb}
-                      message={`1–${maxRb} resource blocks in a ${bandwidthLabel(r.bandwidth)} channel`}
+                      message={`1 to ${maxRb} resource blocks in a ${bandwidthLabel(r.bandwidth)} channel`}
                     />
                   ),
                 }}
@@ -477,7 +478,7 @@ export function AutomationPanel({
                 size="small" type="number"
                 sx={{ ...CELL_SX, minWidth: 0 }}
                 value={r.marginDb}
-                placeholder="—"
+                placeholder="none"
                 disabled={running}
                 error={badMargin}
                 onChange={(e) => updateRow(i, { marginDb: e.target.value })}
@@ -511,6 +512,7 @@ export function AutomationPanel({
       )}
 
       {!editor && <ResultsCard
+        guard={run.guard}
         results={results}
         running={running}
         totalPoints={run.totalPoints}
@@ -529,7 +531,7 @@ export function AutomationPanel({
           <HeadCell label="Signal" />
           <HeadCell label="Measured" unit="dBm" numeric />
           <HeadCell label="Δ" unit="dB" numeric />
-          <HeadCell label="CC" unit="mA" numeric />
+          <HeadCell label="Current" unit="mA" numeric />
           <HeadCell label="Verdict" />
           <HeadCell label="Status" />
         </>}

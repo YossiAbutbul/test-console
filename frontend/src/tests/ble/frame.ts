@@ -13,8 +13,8 @@ export function asFrame(w: BleWrite): CommandResponse {
     ok: w.ok,
     status: w.status,
     tx_hex: w.tx_hex,
-    rx_hex: w.rx_hex || '—',
-    reply_opcode_hex: rx.slice(0, 2).join(' ') || '—',
-    reply_payload_hex: rx.slice(4).join(' ') || '—',
+    rx_hex: w.rx_hex || 'none',
+    reply_opcode_hex: rx.slice(0, 2).join(' ') || 'none',
+    reply_payload_hex: rx.slice(4).join(' ') || 'none',
   }
 }

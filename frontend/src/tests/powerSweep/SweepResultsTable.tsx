@@ -32,7 +32,7 @@ const Row = memo(function Row({ r }: { r: ResultRow }) {
           ? <Box component="span" sx={{ color: 'error.main' }}>{r.error}</Box>
           : r.ok
             ? <Box component="span" sx={{ color: 'text.secondary' }}>ok</Box>
-            : '—'}
+            : ''}
       </TableCell>
     </TableRow>
   )
@@ -73,10 +73,10 @@ export function SweepResultsTable({ rows }: { rows: ResultRow[] }) {
             {/* Same two names the workbook uses. "Power (dBm)" next to
                 "Measured (dBm)" read as though one of them was not commanded. */}
             <HeadCell label="Power Set" unit="dBm" numeric />
-            <HeadCell label="PA DC" numeric />
-            <HeadCell label="HP Max" numeric />
+            <HeadCell label="PA duty cycle" numeric />
+            <HeadCell label="HP max" numeric />
             <HeadCell label="Measured" unit="dBm" numeric />
-            <HeadCell label="CC" unit="mA" numeric />
+            <HeadCell label="Current" unit="mA" numeric />
             <HeadCell label="V" unit="V" numeric />
             <HeadCell label="Status" />
           </TableRow>

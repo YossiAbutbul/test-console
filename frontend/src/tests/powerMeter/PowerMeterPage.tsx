@@ -416,7 +416,7 @@ export function PowerMeterPage({ group, active }: TestPageProps) {
               // Names where the figure comes from, which a footnote under the
               // strip used to repeat: Result = reading + this, set in the
               // Bench inspector.
-              sub={pathLossDb === 0 ? 'none set · Bench' : 'path loss · Bench'}
+              sub={pathLossDb === 0 ? 'none set · Connection panel' : 'path loss · Connection panel'}
               off={pathLossDb === 0}
             />
             <StatTile

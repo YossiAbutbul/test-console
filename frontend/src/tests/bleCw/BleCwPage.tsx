@@ -102,11 +102,11 @@ export function BleCwPage({ protocol, group, active }: TestPageProps) {
     rows: (bleCwPageSnapshot.automation?.results ?? []).map((r, i) => ({
       '#': i + 1,
       Channel: r.channel,
-      'Freq (MHz)': r.freq_mhz,
+      'Freq [MHz]': r.freq_mhz,
       'Power param': r.power_param,
-      'Measured (dBm)': r.measured_dbm,
-      'CC (mA)': mA(r.current_a),
-      'V (V)': r.voltage_v,
+      'Measured [dBm]': r.measured_dbm,
+      'Current [mA]': mA(r.current_a),
+      'V [V]': r.voltage_v,
       Verdict: r.verdict,
       Status: statusOf(r),
     })),
@@ -158,7 +158,7 @@ export function BleCwPage({ protocol, group, active }: TestPageProps) {
 
   /** Shows the *other* unit, so the field always states what it resolved to. */
   const channelHint = (): string => {
-    if (resolvedChannel == null) return unit === 'channel' ? `0–${CHANNEL_MAX}` : 'MHz'
+    if (resolvedChannel == null) return unit === 'channel' ? `0 to ${CHANNEL_MAX}` : 'MHz'
     return unit === 'channel' ? `${channelMhz(resolvedChannel)} MHz` : `ch ${resolvedChannel}`
   }
 
@@ -171,7 +171,7 @@ export function BleCwPage({ protocol, group, active }: TestPageProps) {
     mutationFn: async () => {
       // Connect the instruments before keying the radio -- see PowerPage.send.
       if (willMeasure && !(await preflight.run())) {
-        log('DUT', 'Send cancelled — instruments not ready', 'warn')
+        log('DUT', 'Send cancelled: instruments not connected. Connect them, or choose Send anyway.', 'warn')
         return
       }
       const ch = resolvedChannel!
@@ -261,6 +261,8 @@ export function BleCwPage({ protocol, group, active }: TestPageProps) {
                 progress={autoCtl.progress}
                 onRun={autoCtl.onRun}
                 onStop={autoCtl.onStop}
+                starting={autoCtl.starting}
+                stopping={autoCtl.stopping}
               />
             ) : null}
           </Stack>
@@ -297,7 +299,7 @@ export function BleCwPage({ protocol, group, active }: TestPageProps) {
                 inputProps={unit === 'channel' ? { min: 0, max: CHANNEL_MAX, step: 1 } : { min: 2402, max: 2480, step: 2 }}
                 {...validation(
                   channel, channelValid,
-                  unit === 'channel' ? `Channels are 0–${CHANNEL_MAX}` : '2402–2480 MHz, even',
+                  unit === 'channel' ? `Channels are 0 to ${CHANNEL_MAX}` : '2402 to 2480 MHz, even',
                   'channel',
                 )}
                 onChange={(e) => setChannel(e.target.value)}
@@ -305,7 +307,7 @@ export function BleCwPage({ protocol, group, active }: TestPageProps) {
               <LabeledField
                 label="Power" hint="param" type="number" value={power}
                 inputProps={{ min: POWER_PARAM_MIN, max: POWER_PARAM_MAX, step: 1 }}
-                {...validation(power, powerValid, `Whole number, ${POWER_PARAM_MIN}–${POWER_PARAM_MAX}`, 'power')}
+                {...validation(power, powerValid, `Whole number, ${POWER_PARAM_MIN} to ${POWER_PARAM_MAX}`, 'power')}
                 onChange={(e) => setPower(e.target.value)}
               />
               <LabeledField
@@ -313,7 +315,7 @@ export function BleCwPage({ protocol, group, active }: TestPageProps) {
                 inputProps={{ min: DURATION_MIN_S, max: DURATION_MAX_S, step: 1 }}
                 {...validation(
                   seconds, secondsValid,
-                  `Whole seconds, ${toneMin}–${DURATION_MAX_S}${willMeasure ? ': the reading must land inside the tone' : ''}`,
+                  `Whole seconds, ${toneMin} to ${DURATION_MAX_S}${willMeasure ? ': the reading must land inside the tone' : ''}`,
                   'seconds',
                 )}
                 onChange={(e) => setSeconds(e.target.value)}
@@ -321,7 +323,7 @@ export function BleCwPage({ protocol, group, active }: TestPageProps) {
               <LabeledField
                 label="Offset from centre" hint="raw" type="number" value={offset}
                 inputProps={{ min: 0, max: 255, step: 1 }}
-                {...validation(offset, offsetValid, 'Whole number, 0–255', 'offset')}
+                {...validation(offset, offsetValid, 'Whole number, 0 to 255', 'offset')}
                 onChange={(e) => setOffset(e.target.value)}
               />
             </FieldGrid>

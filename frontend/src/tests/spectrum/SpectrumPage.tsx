@@ -340,7 +340,7 @@ export function SpectrumPage({ group, active }: TestPageProps) {
     setInfo(s)
     setProblems(s.problems)
     if (s.problems.length) {
-      log('Spectrum', `${what} — analyzer rejected: ${s.problems.join('; ')}`, 'warn')
+      log('Spectrum', `${what}. Analyzer rejected it: ${s.problems.join('; ')}`, 'warn')
     }
   }, [log])
 
@@ -440,7 +440,7 @@ export function SpectrumPage({ group, active }: TestPageProps) {
   const onDisconnect = async () => {
     setLive(false)
     await disconnect('spectrum')
-    log('Spectrum', 'Disconnected — settings left as they are')
+    log('Spectrum', 'Disconnected. Settings left as they are.')
   }
 
   const ensureMarker = async () => {
@@ -485,7 +485,7 @@ export function SpectrumPage({ group, active }: TestPageProps) {
       markers: trace.markers
         .filter((m) => m.x != null && m.y != null)
         .map((m) => ({ n: m.n, x: trace.zero_span ? m.x! * 1000 : m.x! / 1e6, y: m.y! })),
-      xLabel: trace.zero_span ? 'Time (ms)' : 'Frequency (MHz)',
+      xLabel: trace.zero_span ? 'Time [ms]' : 'Frequency [MHz]',
       zero: trace.zero_span,
     }
   }, [trace, shown.sweep_time_s])
@@ -508,7 +508,7 @@ export function SpectrumPage({ group, active }: TestPageProps) {
     connected ? null : 'last capture',
     shown.zero_span ? `${hzShort(shown.center_hz)} · zero span`
       : shown.start_hz != null && shown.stop_hz != null
-        ? `${hzShort(shown.start_hz)} – ${hzShort(shown.stop_hz)}` : null,
+        ? `${hzShort(shown.start_hz)} to ${hzShort(shown.stop_hz)}` : null,
     shown.detector ? (DETECTOR_NAMES[shown.detector] ?? shown.detector).toLowerCase() : null,
     shown.rbw_hz != null ? `RBW ${hzShort(shown.rbw_hz)}` : null,
   ].filter(Boolean).join(' · ')

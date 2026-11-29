@@ -206,9 +206,9 @@ export function MeterInfoModal({ open, onClose }: Props) {
   /** Decoded value, or the reason there isn't one. */
   const text = (key: string): { value: string; dim: boolean } => {
     const f = get(key)
-    if (!f) return { value: '—', dim: true }
+    if (!f) return { value: 'Not reported', dim: true }
     if (!f.ok) return { value: failureText(f), dim: true }
-    return { value: f.value ?? '—', dim: false }
+    return { value: f.value ?? 'Not reported', dim: false }
   }
 
   // Two commands, one row -- the dialog shows the version triple with the
@@ -219,12 +219,12 @@ export function MeterInfoModal({ open, onClose }: Props) {
     const v = get('version')
     const fw = get('fw_version')
     if (v?.ok && fw?.ok) return { value: `${v.value}  (${fw.value})`, dim: false }
-    if (v?.ok) return { value: v.value ?? '—', dim: false }
-    if (fw?.ok) return { value: fw.value ?? '—', dim: false }
+    if (v?.ok) return { value: v.value ?? 'Not reported', dim: false }
+    if (fw?.ok) return { value: fw.value ?? 'Not reported', dim: false }
     return text('version')
   }
 
-  const connectedName = status?.name ?? status?.address ?? '—'
+  const connectedName = status?.name ?? status?.address ?? 'Not connected'
 
   // --- editable settings --------------------------------------------------
 

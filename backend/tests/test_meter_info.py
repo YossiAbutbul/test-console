@@ -149,7 +149,7 @@ def test_set_app_mode_refuses_an_unknown_mode() -> None:
 def test_radio_was_declined_by_the_unit() -> None:
     # The one field the dialog printed "Not Supported" for.
     assert status_of(RX_RADIO) == 1
-    assert decode_radio(data_of(RX_RADIO)) == "—"
+    assert decode_radio(data_of(RX_RADIO)) == "Not reported"
 
 
 def test_short_replies_raise_rather_than_return_junk() -> None:

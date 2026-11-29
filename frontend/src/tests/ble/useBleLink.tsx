@@ -178,7 +178,7 @@ export function useBleLink({ onFrame, pageId }: Options = {}): BleLink {
       setPhase({ kind: 'idle' })
       throw new Error(r.set.acknowledged
         ? `tone power ${param} refused (status ${r.set.status})`
-        : `tone power ${param} not acknowledged — ${r.set.error ?? 'no reply'}`)
+        : `tone power ${param} not acknowledged: ${r.set.error ?? 'no reply'}`)
     }
     // Unknown until the DUT is back and answering: a reset that did not
     // happen would leave it on the old power with the belief saying otherwise.

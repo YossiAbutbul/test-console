@@ -91,15 +91,15 @@ export function describeProblem(blocks: BlockDraft[], bounds: Bounds): string | 
     const b = blocks[i]
     const axes: Array<[string, number, number, AxisBounds]> = [
       ['Power', b.powerLo, b.powerHi, bounds.power],
-      ['PA Duty Cycle', b.dutyLo, b.dutyHi, bounds.duty],
-      ['HP Max', b.hpLo, b.hpHi, bounds.hp],
+      ['PA duty cycle', b.dutyLo, b.dutyHi, bounds.duty],
+      ['HP max', b.hpLo, b.hpHi, bounds.hp],
     ]
     for (const [name, lo, hi, ax] of axes) {
       if (!Number.isFinite(lo) || !Number.isFinite(hi)) {
         return `Row ${i + 1}: ${name} needs two numbers.`
       }
       if (Math.min(lo, hi) < ax.min || Math.max(lo, hi) > ax.max) {
-        return `Row ${i + 1}: ${name} must be within ${ax.min}–${ax.max}.`
+        return `Row ${i + 1}: ${name} must be within ${ax.min} to ${ax.max}.`
       }
     }
   }
@@ -110,11 +110,11 @@ export function describeProblem(blocks: BlockDraft[], bounds: Bounds): string | 
 export function spanLabel(lo: number, hi: number): string {
   const a = Math.min(lo, hi)
   const b = Math.max(lo, hi)
-  return a === b ? String(a) : `${a}–${b}`
+  return a === b ? String(a) : `${a} to ${b}`
 }
 
 export function blockLabel(b: BlockDraft): string {
   return `Power ${spanLabel(b.powerLo, b.powerHi)}`
-    + ` · PA DC ${spanLabel(b.dutyLo, b.dutyHi)}`
-    + ` · HP ${spanLabel(b.hpLo, b.hpHi)}`
+    + ` · PA duty cycle ${spanLabel(b.dutyLo, b.dutyHi)}`
+    + ` · HP max ${spanLabel(b.hpLo, b.hpHi)}`
 }

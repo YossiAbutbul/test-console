@@ -193,7 +193,7 @@ export function SignalGeneratorPage({ group, active }: TestPageProps) {
       setSt(s)
       // The instrument's own error queue outranks a clean HTTP response: the
       // command was accepted by the port and refused by the generator.
-      if (s.error) log('Signal Gen', `${what} — instrument says ${s.error}`, 'error')
+      if (s.error) log('Signal Gen', `${what}. Instrument says: ${s.error}`, 'error')
       else log('Signal Gen', what)
     } catch (e) {
       const msg = (e as Error).message

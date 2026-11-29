@@ -3,7 +3,7 @@ import { describeMeasureError } from './instrumentError'
 
 describe('describeMeasureError', () => {
   it('shortens the real no-signal message', () => {
-    const raw = 'RuntimeError: no signal at power sensor (-997.5 dBm) — check the RF path, or increase the settle time so the PA is keyed before the read'
+    const raw = 'RuntimeError: no signal at power sensor (-997.5 dBm): check the RF path, or increase the settle time so the PA is keyed before the read'
     const f = describeMeasureError(raw)
     expect(f.title).toBe('No signal at the power sensor · -997.5 dBm')
     expect(f.hint).toBe('Check the RF path, or increase the settle time.')

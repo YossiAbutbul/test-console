@@ -8,10 +8,10 @@
  * results table, extra header controls (unit, bands, tone), and the
  * estimate's wording.
  */
-import { memo, useContext, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { memo, useContext, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
 import {
-  Box, Divider, IconButton, Popover, Stack, Table, TableBody, TableHead, TableRow,
+  Box, Button, Divider, IconButton, Popover, Stack, Table, TableBody, TableHead, TableRow,
   Tooltip, Typography,
 } from '@mui/material'
 import AddIcon from '@mui/icons-material/AddRounded'
@@ -29,11 +29,12 @@ import { formatDuration } from '../../lib/async'
 import { MIN_SETTLE_MS, clampSettleMs } from '../../lib/settle'
 import { tallyVerdicts } from '../../lib/verdict'
 import {
-  CONTROL_H, FollowLatest, MiniAction, Section, TEXT, VerdictTally, useFollowBottom,
+  CONTROL_H, FollowLatest, MiniAction, ModalShell, Section, TEXT, VerdictTally, useFollowBottom,
   type VerdictFilter,
 } from '../../ui'
 import { RunTiming } from '../../ui/RunTiming'
-import type { JudgedRow } from './useAutomationRun'
+import type { JudgedRow, ResultsGuard } from './useAutomationRun'
+import UndoIcon from '@mui/icons-material/UndoRounded'
 import {
   LONG_SETTLE_MS, PANEL_HEIGHT, PANEL_MIN_HEIGHT, SweepActionsSlot, SweepCompactContext, withoutIndex,
 } from './automationLayout'
@@ -45,6 +46,8 @@ export function ColHead({ label, hint }: { label: string; hint?: string }) {
   return (
     <Typography
       component="span"
+      // Read by SweepCard to name each row's field after its column.
+      data-col-label={label}
       sx={{
         fontSize: 13, fontWeight: 500, color: 'text.primary',
         // Truncate rather than run into the next column. A hint that outgrew
@@ -181,13 +184,15 @@ export function SweepRowShell({ index, cols, points, readout, onRemove, disabled
  * headings, rows, and a footer with the syntax line and the run's cost.
  */
 export function SweepCard({
-  running, totalPoints, completedPoints, plannedRunMs, controls, onAdd,
+  running, totalPoints, completedPoints, plannedRunMs, startedAt = null, controls, onAdd,
   cols, minTableW, heads, bodyRef, syntaxHint, syntaxLine, estimate, compact, children,
 }: {
   running: boolean
   totalPoints: number
   completedPoints: number
   plannedRunMs: number
+  /** When the backend started the run (epoch ms), so elapsed survives a reload. */
+  startedAt?: number | null
   /** Between the point count and Add: unit, bands, Settle, Tone. */
   controls: ReactNode
   onAdd: () => void
@@ -226,6 +231,34 @@ export function SweepCard({
       Add
     </MiniAction>
   )
+  // Each row's fields named after their column, for assistive tech: the
+  // heads are a separate grid above the rows, so a screen reader heard "edit
+  // text, 14" with no column and no row. Read off the rendered heads rather
+  // than passed in, so every panel gets it without listing its columns twice.
+  // A field that already has a name keeps it.
+  const headsRef = useRef<HTMLDivElement | null>(null)
+  const rowsRef = useRef<HTMLDivElement | null>(null)
+  useLayoutEffect(() => {
+    const heads = headsRef.current
+    const rows = rowsRef.current
+    if (!heads || !rows) return
+    const names = [...heads.children].map((c) =>
+      (c.querySelector('[data-col-label]') ?? c).getAttribute?.('data-col-label') ?? '')
+    ;[...rows.children].forEach((row, r) => {
+      ;[...row.children].forEach((cell, j) => {
+        const name = names[j]
+        if (!name) return
+        const field = cell.querySelector<HTMLElement>('input:not([type=hidden]), [role=combobox]')
+        if (!field) return
+        // Marked as ours, so a renumbered row is renamed and a field the
+        // panel named itself is left alone.
+        if (field.getAttribute('aria-label') && field.dataset.autoLabel == null) return
+        field.dataset.autoLabel = ''
+        field.setAttribute('aria-label', `${name}, row ${r + 1}`)
+      })
+    })
+  })
+
   const body = (
     <>
       <Box ref={bodyRef} sx={{ flexGrow: 1, minHeight: 0, overflowY: 'auto', overflowX: 'auto' }}>
@@ -233,13 +266,13 @@ export function SweepCard({
         <Box sx={{ minWidth: compact ? minTableW - 28 : minTableW }}>
           {/* Compact, heads sit 4 px over the inputs as a LabeledField's label
               does, so a step's tabs all put their controls at one height. */}
-          <Box sx={{ display: 'grid', gridTemplateColumns: compact ? withoutIndex(cols) : cols, gap: 1, alignItems: 'end', mb: compact ? 0.5 : 0.75 }}>
+          <Box ref={headsRef} sx={{ display: 'grid', gridTemplateColumns: compact ? withoutIndex(cols) : cols, gap: 1, alignItems: 'end', mb: compact ? 0.5 : 0.75 }}>
             {!compact && <Box />}
             {heads}
             <Box />
             <Box />
           </Box>
-          <Stack spacing={0.75}>{children}</Stack>
+          <Stack ref={rowsRef} spacing={0.75}>{children}</Stack>
         </Box>
       </Box>
 
@@ -274,6 +307,7 @@ export function SweepCard({
               completed={completedPoints}
               total={totalPoints}
               plannedTotalMs={plannedRunMs}
+              startedAt={startedAt}
               sx={{ flexShrink: 0 }}
             />
           ) : estimate}
@@ -375,8 +409,11 @@ const ResultRow = memo(function ResultRow<Row>({ r, i, render }: {
  */
 export function ResultsCard<Row extends JudgedRow>({
   results, running, totalPoints, onGraph, onExport, report, onImport, onClear,
-  minWidth, colWidths, heads, renderRow,
+  minWidth, colWidths, heads, renderRow, guard,
 }: {
+  /** Undo for Clear and Import, and the ask before a run replaces unsaved
+   *  results. */
+  guard?: ResultsGuard<Row>
   results: Row[]
   running: boolean
   totalPoints: number
@@ -411,8 +448,36 @@ export function ResultsCard<Row extends JudgedRow>({
     ? 'all'
     : verdictFilter
 
+  // One step back from Clear or Import. Dropped once a run starts, which
+  // has its own guard (the ask before Run).
+  const [undo, setUndo] = useState<{ label: string; rows: Row[]; saved: boolean } | null>(null)
+  const [wasRunning, setWasRunning] = useState(running)
+  if (running !== wasRunning) {
+    setWasRunning(running)
+    if (running) setUndo(null)
+  }
+  const keep = (label: string) => guard && setUndo({ label, rows: results, saved: !guard.unsaved })
+
   const empty = results.length === 0
   return (
+    <>
+    {guard && (
+      <ModalShell
+        open={guard.confirm.open}
+        onClose={guard.confirm.cancel}
+        title="Replace unsaved results?"
+        maxWidth="xs"
+        footer={{
+          secondary: <Button onClick={guard.confirm.cancel} autoFocus>Keep them</Button>,
+          primary: <Button variant="contained" color="error" onClick={guard.confirm.go}>Run and replace</Button>,
+        }}
+      >
+        <Typography sx={{ fontSize: 14, lineHeight: 1.5 }}>
+          The table holds {guard.confirm.points} point{guard.confirm.points === 1 ? '' : 's'} that
+          were not exported or added to a report. A new run replaces them, and this is the only copy.
+        </Typography>
+      </ModalShell>
+    )}
     <Section
       title="Results"
       panel
@@ -424,10 +489,10 @@ export function ResultsCard<Row extends JudgedRow>({
               Graph
             </MiniAction>
           )}
-          <MiniAction startIcon={<DownloadIcon />} onClick={onExport} disabled={empty}>
+          <MiniAction startIcon={<DownloadIcon />} onClick={() => { onExport(); guard?.markSaved() }} disabled={empty}>
             Export
           </MiniAction>
-          <AddToReport disabled={empty || running} build={report} />
+          <AddToReport disabled={empty || running} build={report} onAdded={guard?.markSaved} />
           <MiniAction
             startIcon={<UploadIcon />}
             onClick={() => fileInput.current?.click()}
@@ -438,10 +503,27 @@ export function ResultsCard<Row extends JudgedRow>({
           {/* Clear last and apart: it is the one action here that throws
               results away, and it used to sit between Import and Graph. */}
           <Divider orientation="vertical" flexItem sx={{ mx: 0.5, my: 0.5 }} />
+          {/* Always drawn, greyed when there is nothing to undo, so it never
+              pushes Clear along when it appears. */}
+          {guard && (
+            <MiniAction
+              startIcon={<UndoIcon />}
+              disabled={!undo || running}
+              onClick={() => {
+                if (!undo) return
+                guard.restore(undo.rows)
+                if (undo.saved) guard.markSaved()
+                setUndo(null)
+              }}
+              title={undo?.label}
+            >
+              Undo
+            </MiniAction>
+          )}
           <MiniAction
             tone="destructive"
             startIcon={<DeleteSweepIcon />}
-            onClick={onClear}
+            onClick={() => { keep('Undo clear'); onClear() }}
             disabled={empty || running}
           >
             Clear
@@ -459,7 +541,7 @@ export function ResultsCard<Row extends JudgedRow>({
           // Reset first: re-picking the same file fires no change event
           // otherwise, so a second import would look ignored.
           e.target.value = ''
-          if (f) onImport(f)
+          if (f) { keep('Undo import'); onImport(f) }
         }}
       />
 
@@ -496,5 +578,6 @@ export function ResultsCard<Row extends JudgedRow>({
         <FollowLatest follow={follow} />
       </Box>
     </Section>
+    </>
   )
 }

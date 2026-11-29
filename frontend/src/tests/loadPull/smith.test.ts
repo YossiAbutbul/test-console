@@ -96,7 +96,7 @@ describe('vswr', () => {
 describe('vswrLabel', () => {
   it('two decimals, dash when unmeasured, ∞ at total reflection', () => {
     expect(vswrLabel(row({ s11_db: -20 }))).toBe('1.22')
-    expect(vswrLabel(row({}))).toBe('—')
+    expect(vswrLabel(row({}))).toBe('n/a')
     expect(vswrLabel(row({ s11_db: 0 }))).toBe('∞')
   })
 })

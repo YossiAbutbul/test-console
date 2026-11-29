@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { Box, MenuItem, Table, TableBody, TableCell, TableHead, TableRow, Typography } from '@mui/material'
 import { LabeledField } from '../../components/LabeledField'
+import { DASH } from '../../lib/format'
 import type { FreqPointStatus } from '../../api/freqAccuracy'
 import {
   FieldGrid, HeadCell, MONO, NUM_CELL_SX, Section, StatRow, StatTile, TEXT, VerdictMark,
@@ -113,19 +114,19 @@ export function ManualPanel({
       >
         <StatRow inCard minTile={150}>
           <StatTile primary label="Measured" unit="MHz"
-            value={result ? formatMhzToHz(result.measured_hz) : '—'}
+            value={result ? formatMhzToHz(result.measured_hz) : DASH}
             sub={result ? `nominal ${(result.nominal_hz / 1e6).toFixed(6)} MHz` : 'not measured yet'} />
           <StatTile label="Frequency error" unit="Hz"
-            value={result ? formatErrorHz(result.error_hz) : '—'}
+            value={result ? formatErrorHz(result.error_hz) : DASH}
             tone={verdict === 'fail' ? 'bad' : verdict === 'pass' ? 'ok' : undefined}
             sub={result ? `≈ ${formatHz(last.span_hz / 1000)} per trace bin` : ' '} />
           <StatTile label="Error in ppm" unit="ppm"
-            value={result ? `${result.error_ppm >= 0 ? '+' : '−'}${Math.abs(result.error_ppm).toFixed(3)}` : '—'}
+            value={result ? `${result.error_ppm >= 0 ? '+' : '−'}${Math.abs(result.error_ppm).toFixed(3)}` : DASH}
             tone={verdict === 'fail' ? 'bad' : verdict === 'pass' ? 'ok' : undefined}
             sub={failedStage >= 0 ? `stage ${failedStage + 1} outside ± ${stageLimits[failedStage]} ppm`
               : verdict === 'pass' ? 'every judged stage within' : ' '} />
           <StatTile label="Level at analyzer" unit="dBm"
-            value={last?.level_dbm != null ? last.level_dbm.toFixed(1) : '—'}
+            value={last?.level_dbm != null ? last.level_dbm.toFixed(1) : DASH}
             sub={result ? `ref level ${result.ref_level_dbm} dBm` : ' '} />
         </StatRow>
       </Section>

@@ -86,7 +86,7 @@ function LimitField({ label, hint, value, onChange, disabled }: {
 }) {
   return (
     <LabeledField
-      label={label} hint={hint} value={value} placeholder="—" disabled={disabled}
+      label={label} hint={hint} value={value} placeholder="none" disabled={disabled}
       error={isBadLimit(value)}
       onChange={(e) => onChange(e.target.value)}
       onFocus={selectOnFocus}
@@ -234,7 +234,7 @@ export function ObwPanel({ onControlsChange, store = PAGE_STORE }: ObwPanelProps
       <TableCell sx={NUM_CELL_SX}>{kHz(r.center_offset_hz, 2)}</TableCell>
       <TableCell sx={NUM_CELL_SX}>{fmt(r.peak_dbm, 1)}</TableCell>
       <TableCell sx={{ fontSize: 12, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={r.limit_label}>
-        {r.limit_label || '—'}
+        {r.limit_label || ''}
       </TableCell>
       <TableCell><VerdictMark verdict={r.verdict} /></TableCell>
       <TableCell
@@ -245,7 +245,7 @@ export function ObwPanel({ onControlsChange, store = PAGE_STORE }: ObwPanelProps
           ? <Box component="span" sx={{ color: 'error.main' }}>{r.error}</Box>
           : r.note
             ? <Box component="span" sx={{ color: r.verdict === 'fail' ? 'error.main' : 'warning.main' }}>{r.note}</Box>
-            : r.ok ? <Box component="span" sx={{ color: 'text.secondary' }}>ok</Box> : '—'}
+            : r.ok ? <Box component="span" sx={{ color: 'text.secondary' }}>ok</Box> : ''}
       </TableCell>
     </TableRow>
   )
@@ -256,6 +256,7 @@ export function ObwPanel({ onControlsChange, store = PAGE_STORE }: ObwPanelProps
         running={running}
         totalPoints={run.totalPoints}
         completedPoints={run.completedPoints}
+        startedAt={run.startedAt}
         plannedRunMs={estimatedRunMs}
         controls={<SettleField value={settleMs} onChange={setSettleMs} disabled={running} />}
         onAdd={addRow}
@@ -265,7 +266,7 @@ export function ObwPanel({ onControlsChange, store = PAGE_STORE }: ObwPanelProps
           <ColHead label="Freq" hint="MHz" />
           <ColHead label="Power" hint="dBm" />
           <ColHead label="Bandwidth" />
-          <ColHead label="SF" hint={`${SF_MIN}–${SF_MAX}`} />
+          <ColHead label="SF" hint={`${SF_MIN} to ${SF_MAX}`} />
         </>}
         bodyRef={addFocus.bodyRef}
         syntaxHint={SYNTAX_HINT}
@@ -376,6 +377,7 @@ export function ObwPanel({ onControlsChange, store = PAGE_STORE }: ObwPanelProps
       {/* A floor for the table: the page scrolls rather than squeeze it. */}
       <Box sx={{ flex: '1 0 auto', minHeight: 320, display: 'flex', flexDirection: 'column' }}>
       <ResultsCard
+        guard={run.guard}
         results={results}
         running={running}
         totalPoints={run.totalPoints}

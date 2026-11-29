@@ -51,8 +51,8 @@ const RESULT_MIN_W = 624
 const RESULT_COLS = [40, '10%', '11%', '10%', '16%', '14%', '10%', '12%', '11%']
 
 const limitsText = (r: ResultRow): string => {
-  if (r.min_dbm == null && r.max_dbm == null) return '—'
-  return `${r.min_dbm ?? '…'} – ${r.max_dbm ?? '…'}`
+  if (r.min_dbm == null && r.max_dbm == null) return 'no limit'
+  return `${r.min_dbm ?? '…'} to ${r.max_dbm ?? '…'}`
 }
 
 const renderResultRow = (r: ResultRow, i: number) => (
@@ -76,7 +76,7 @@ const renderResultRow = (r: ResultRow, i: number) => (
         ? <Box component="span" sx={{ color: 'error.main' }}>{r.error}</Box>
         : r.ok
           ? <Box component="span" sx={{ color: 'text.secondary' }}>ok</Box>
-          : '—'}
+          : ''}
     </TableCell>
   </TableRow>
 )
@@ -181,7 +181,7 @@ export function BleAutomationPanel({
     passive: editor,
     // The backend sets the tone power for the run; the page reads it again.
     onEnd: () => link.forget(),
-    refuse: () => (editor ? 'these are a Full Run step settings' : null),
+    refuse: () => (editor ? 'these are a Test Sequence step’s settings' : null),
     parseCsv: parseBleCwCsv,
     onControlsChange,
   })
@@ -193,13 +193,13 @@ export function BleAutomationPanel({
       {isChannelUnit
         ? 'Channel: "22" · "0-39" · "0-39:3" · "0,19,39"'
         : 'MHz: "2446" · "2402-2480:2" · "2402,2440,2480"'}
-      <Box component="span" sx={{ ml: 1.5 }}>Power: tone param 6–31, "31" · "6-31:5"</Box>
+      <Box component="span" sx={{ ml: 1.5 }}>Power: tone param 6 to 31, "31" · "6-31:5"</Box>
       <Box component="span" sx={{ ml: 1.5 }}>Min / Max: dBm · blank for no verdict</Box>
     </>
   )
   const syntaxLine = isChannelUnit
-    ? 'Channel: "0-39:3" · "0,19,39" · Power: param 6–31 · Min/Max blank = no verdict'
-    : 'MHz: "2402-2480:2" · Power: param 6–31 · Min/Max blank = no verdict'
+    ? 'Channel: "0-39:3" · "0,19,39" · Power: param 6 to 31 · Min/Max blank = no verdict'
+    : 'MHz: "2402-2480:2" · Power: param 6 to 31 · Min/Max blank = no verdict'
 
   return (
     <Stack spacing={editor ? `${EDITOR_GAP}px` : `${GRID_GAP}px`} sx={{ flexGrow: 1, minHeight: 0 }}>
@@ -208,6 +208,7 @@ export function BleAutomationPanel({
         running={running}
         totalPoints={run.totalPoints}
         completedPoints={run.completedPoints}
+        startedAt={run.startedAt}
         plannedRunMs={plannedRunMs}
         controls={<>
           <SegmentedChoice
@@ -237,7 +238,7 @@ export function BleAutomationPanel({
                 endAdornment: (
                   <ValidationAdornment
                     show={shouldShowValidation(toneSeconds, toneValid, focusKey === 'tone')}
-                    message={`Blank for auto, or whole seconds ${toneMin}–${DURATION_MAX_S}: the reading must land inside the tone`}
+                    message={`Blank for auto, or whole seconds ${toneMin} to ${DURATION_MAX_S}: the reading must land inside the tone`}
                   />
                 ),
               }}
@@ -249,7 +250,7 @@ export function BleAutomationPanel({
         cols={COLS}
         minTableW={MIN_TABLE_W}
         heads={<>
-          <ColHead label={isChannelUnit ? 'Channel' : 'Frequency'} hint={isChannelUnit ? '0–39' : 'MHz'} />
+          <ColHead label={isChannelUnit ? 'Channel' : 'Frequency'} hint={isChannelUnit ? '0 to 39' : 'MHz'} />
           <ColHead label="Power" hint="param" />
           <ColHead label="Min" hint="dBm" />
           <ColHead label="Max" hint="dBm" />
@@ -299,7 +300,7 @@ export function BleAutomationPanel({
                 // resolved to; the count under it.
                 <Box sx={{ fontSize: 12, lineHeight: '16px', color: 'text.secondary', whiteSpace: 'nowrap' }}>
                   <Box sx={{ visibility: first != null ? 'visible' : 'hidden' }}>
-                    {first == null ? '—' : isChannelUnit ? `${channelMhz(first)} MHz` : `ch ${first}`}
+                    {first == null ? ' ' : isChannelUnit ? `${channelMhz(first)} MHz` : `ch ${first}`}
                   </Box>
                   <Box>{steps} point{steps === 1 ? '' : 's'}</Box>
                 </Box>
@@ -312,8 +313,8 @@ export function BleAutomationPanel({
               <TextField {...fieldProps('power', issues.power, '31 or 6-31:5')} />
               {/* One message for the pair: a limit is only wrong
                   against the other one. */}
-              <TextField type="number" {...fieldProps('minDbm', issues.limits, '—')} />
-              <TextField type="number" {...fieldProps('maxDbm', issues.limits, '—')} />
+              <TextField type="number" {...fieldProps('minDbm', issues.limits, 'none')} />
+              <TextField type="number" {...fieldProps('maxDbm', issues.limits, 'none')} />
             </SweepRowShell>
           )
         })}
@@ -330,6 +331,7 @@ export function BleAutomationPanel({
       )}
 
       {!editor && <ResultsCard
+        guard={run.guard}
         results={results}
         running={running}
         totalPoints={run.totalPoints}
@@ -346,7 +348,7 @@ export function BleAutomationPanel({
           <HeadCell label="Power" unit="param" numeric />
           <HeadCell label="Measured" unit="dBm" numeric />
           <HeadCell label="Limits" unit="dBm" numeric />
-          <HeadCell label="CC" unit="mA" numeric />
+          <HeadCell label="Current" unit="mA" numeric />
           <HeadCell label="Verdict" />
           <HeadCell label="Status" />
         </>}

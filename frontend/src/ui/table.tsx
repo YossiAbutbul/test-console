@@ -2,7 +2,7 @@ import { Box, ButtonBase, TableCell, type TableCellProps } from '@mui/material'
 import { alpha, type Theme } from '@mui/material/styles'
 import CheckRoundedIcon from '@mui/icons-material/CheckRounded'
 import CloseRoundedIcon from '@mui/icons-material/CloseRounded'
-import { focusRingOf, PRESS_SX } from './feel'
+import { focusRingOf, onLamp, PRESS_SX } from './feel'
 import { CONTROL_H } from './tokens'
 
 interface HeadCellProps extends Omit<TableCellProps, 'children'> {
@@ -133,7 +133,9 @@ export function VerdictTally({
           bgcolor: active
             ? t.palette[tone].main
             : lit ? alpha(t.palette[tone].main, 0.14) : alpha(t.palette.text.secondary, 0.1),
-          color: active ? '#FFFFFF' : lit ? `${tone}.main` : 'text.secondary',
+          // Dark ink on Mid and Dark's bright green and red (white there was
+          // about 2:1), white on Light's deeper ones; as the check marks.
+          color: active ? onLamp(t.palette.mode) : lit ? `${tone}.main` : 'text.secondary',
           opacity: filter !== 'all' && !active ? 0.6 : 1,
           fontSize: 14, fontWeight: 650, whiteSpace: 'nowrap',
           fontVariantNumeric: 'tabular-nums',

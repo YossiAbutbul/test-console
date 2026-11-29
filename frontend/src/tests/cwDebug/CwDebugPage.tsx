@@ -65,13 +65,13 @@ export function CwDebugPage({ protocol, group }: TestPageProps) {
     onMutate: () => setCancelled(false),
     mutationFn: async () => {
       if (!hasBackend) {
-        log('DUT', `${protocol} Debug: no backend wired yet`, 'warn')
+        log('DUT', `${protocol} Debug: not available for this radio yet`, 'warn')
         return null
       }
       // Connect before keying the PA — see PowerPage.send. Skipped when
       // nothing is measured, for the same reason it is there.
       if (willMeasure && !(await preflight.run())) {
-        log('DUT', 'Send cancelled — instruments not ready', 'warn')
+        log('DUT', 'Send cancelled: instruments not connected. Connect them, or choose Send anyway.', 'warn')
         setCancelled(true)
         return null
       }
@@ -130,7 +130,7 @@ export function CwDebugPage({ protocol, group }: TestPageProps) {
             sending={send.isPending}
             stopping={stop.isPending}
             canSend={dutyValid && hpValid && sourceOk}
-            sendDisabledReason={!sourceOk ? 'Spectrum analyzer settings must be positive numbers' : 'PA duty cycle and HP max must be 1–7'}
+            sendDisabledReason={!sourceOk ? 'Spectrum analyzer settings must be positive numbers' : 'PA duty cycle and HP max must be 1 to 7'}
             onSend={() => send.mutate()}
             onStop={() => stop.mutate()}
           />
@@ -175,17 +175,17 @@ export function CwDebugPage({ protocol, group }: TestPageProps) {
               <MenuItem value={1}>On</MenuItem>
               <MenuItem value={0}>Off</MenuItem>
             </LabeledField>
-            <LabeledField label="PA duty cycle" hint="1–7" type="number" value={duty}
+            <LabeledField label="PA duty cycle" hint="1 to 7" type="number" value={duty}
               inputProps={{ min: 1, max: 7 }}
               error={!dutyValid}
               {...focusBind('duty')}
-              InputProps={{ endAdornment: <ValidationAdornment show={shouldShowValidation(duty, dutyValid, focusKey === 'duty')} message={duty.trim() === '' ? 'Enter a value' : 'Allowed range: 1–7'} /> }}
+              InputProps={{ endAdornment: <ValidationAdornment show={shouldShowValidation(duty, dutyValid, focusKey === 'duty')} message={duty.trim() === '' ? 'Enter a value' : 'Allowed range: 1 to 7'} /> }}
               onChange={(e) => setDuty(e.target.value)} />
-            <LabeledField label="HP max" hint="1–7" type="number" value={hp}
+            <LabeledField label="HP max" hint="1 to 7" type="number" value={hp}
               inputProps={{ min: 1, max: 7 }}
               error={!hpValid}
               {...focusBind('hp')}
-              InputProps={{ endAdornment: <ValidationAdornment show={shouldShowValidation(hp, hpValid, focusKey === 'hp')} message={hp.trim() === '' ? 'Enter a value' : 'Allowed range: 1–7'} /> }}
+              InputProps={{ endAdornment: <ValidationAdornment show={shouldShowValidation(hp, hpValid, focusKey === 'hp')} message={hp.trim() === '' ? 'Enter a value' : 'Allowed range: 1 to 7'} /> }}
               onChange={(e) => setHp(e.target.value)} />
           </FieldGrid>
         </Section>

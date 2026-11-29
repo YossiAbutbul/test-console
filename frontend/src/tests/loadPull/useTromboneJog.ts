@@ -124,6 +124,13 @@ export function useTromboneJog({
   // Keyboard jog: hold ← / → while the jog pad is focused; release/blur stops.
   const [jogFocused, setJogFocused] = useState(false)
   const onJogKeyDown = (e: ReactKeyboardEvent) => {
+    // Esc or Space stops a jog too: under stress those are the keys reached
+    // for, and before only releasing the arrow (or leaving the pad) did.
+    if (e.key === 'Escape' || e.key === ' ') {
+      e.preventDefault()
+      stopJog()
+      return
+    }
     if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return
     e.preventDefault()
     if (e.repeat) return

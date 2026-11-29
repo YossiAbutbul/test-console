@@ -530,7 +530,7 @@ class BleCw(Executor):
         prev = self._plan[i - 1].power if i > 0 else None
         if prev == p.power:
             return
-        self.ctx.note(f"tone power {p.power} — resetting the DUT")
+        self.ctx.note(f"tone power {p.power}: resetting the DUT")
         # The first power is set even if the DUT may be on it: a run starts
         # from a power it set itself, as the LTE run power-cycles its modem.
         if i == 0:
@@ -609,7 +609,7 @@ class BleCw(Executor):
         if until is not None:
             left = max(0, round((until - self.ctx.now_ms()) / 1000 + 0.499))
             self.ctx.note(
-                f"stopping — the tone on air cannot be cut short; reconnecting when it ends in {left} s", "warn",
+                f"Stopping. The tone on air cannot be cut short; reconnecting when it ends in {left} s", "warn",
             )
 
 

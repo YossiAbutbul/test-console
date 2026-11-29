@@ -24,7 +24,7 @@ describe('buildSeries', () => {
     ]
     const { series, data, xLabel } = buildSeries(rows, measured, 'set')
     expect(series.map((s) => s.label)).toEqual(['902.0 MHz', '915.0 MHz'])
-    expect(xLabel).toBe('Set (dBm)')
+    expect(xLabel).toBe('Set [dBm]')
     expect(data).toEqual([
       { x: 0, s0: -0.5, s1: -0.2 },
       { x: 10, s0: 9.6, s1: 9.8 },

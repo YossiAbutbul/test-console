@@ -347,7 +347,10 @@ async def reexport_xlsx(request: Request) -> Response:
         mac = run_entry(data, "DUT MAC")
     except Exception:
         mac = None
-    filename = export_filename(mac if isinstance(mac, str) and mac != "—" else None, EXPORT_SLUG, "xlsx")
+    # A blank cell reads back as None. Files exported before empty cells went
+    # blank hold an em dash instead, which is no more a MAC than nothing is.
+    no_mac = ("", "—")
+    filename = export_filename(mac if isinstance(mac, str) and mac.strip() not in no_mac else None, EXPORT_SLUG, "xlsx")
     return Response(
         content=out,
         media_type=XLSX_MEDIA_TYPE,

@@ -116,11 +116,11 @@ export function LteModulatedPage({ protocol, group, active }: TestPageProps) {
       '#': i + 1,
       EARFCN: r.earfcn,
       Band: r.band,
-      'Freq (MHz)': r.freq_mhz,
-      'Set (dBm)': r.set_power_dbm,
-      'Measured (dBm)': r.measured_dbm,
-      'CC (mA)': mA(r.current_a),
-      'V (V)': r.voltage_v,
+      'Freq [MHz]': r.freq_mhz,
+      'Set [dBm]': r.set_power_dbm,
+      'Measured [dBm]': r.measured_dbm,
+      'Current [mA]': mA(r.current_a),
+      'V [V]': r.voltage_v,
       Verdict: r.verdict,
       Status: statusOf(r),
     })),
@@ -287,7 +287,7 @@ export function LteModulatedPage({ protocol, group, active }: TestPageProps) {
     mutationFn: async () => {
       // Connect before keying the PA — see PowerPage.send.
       if (!(await preflight.run())) {
-        log('DUT', 'Send cancelled — instruments not ready', 'warn')
+        log('DUT', 'Send cancelled: instruments not connected. Connect them, or choose Send anyway.', 'warn')
         return null
       }
       // Powers the modem up if it is down, and aborts whatever is already
@@ -392,6 +392,8 @@ export function LteModulatedPage({ protocol, group, active }: TestPageProps) {
                 progress={autoCtl.progress}
                 onRun={autoCtl.onRun}
                 onStop={autoCtl.onStop}
+                starting={autoCtl.starting}
+                stopping={autoCtl.stopping}
               />
             ) : null}
           </Stack>
@@ -446,13 +448,13 @@ export function LteModulatedPage({ protocol, group, active }: TestPageProps) {
                 <LabeledField
                   label="Power" hint="dBm" type="number" value={power}
                   inputProps={{ step: 0.01, min: 0, max: MAX_POWER_DBM }}
-                  {...validation(power, powerValid, power.trim() === '' ? 'Enter a value' : `Allowed range: 0–${MAX_POWER_DBM} dBm`, 'power')}
+                  {...validation(power, powerValid, power.trim() === '' ? 'Enter a value' : `Allowed range: 0 to ${MAX_POWER_DBM} dBm`, 'power')}
                   onChange={(e) => setPower(e.target.value)}
                 />
                 <LabeledField
                   label="Duration" hint="s" type="number" value={seconds}
                   inputProps={{ step: 0.1, min: 0 }}
-                  {...validation(seconds, secondsValid, seconds.trim() === '' ? 'Enter a value' : 'Seconds, 0–4294967', 'seconds')}
+                  {...validation(seconds, secondsValid, seconds.trim() === '' ? 'Enter a value' : 'Seconds, 0 to 4294967 (about 49 days)', 'seconds')}
                   onChange={(e) => setSeconds(e.target.value)}
                 />
               </FieldGrid>
@@ -466,15 +468,15 @@ export function LteModulatedPage({ protocol, group, active }: TestPageProps) {
                   ))}
                 </LabeledField>
                 <LabeledField
-                  label="MCS" hint={`0–${MCS_MAX}`} type="number" value={mcs}
+                  label="MCS" hint={`0 to ${MCS_MAX}`} type="number" value={mcs}
                   inputProps={{ min: MCS_MIN, max: MCS_MAX, step: 1 }}
-                  {...validation(String(mcs), mcsValid, `A whole number, ${MCS_MIN}–${MCS_MAX}`, 'mcs')}
+                  {...validation(String(mcs), mcsValid, `A whole number, ${MCS_MIN} to ${MCS_MAX}`, 'mcs')}
                   onChange={(e) => setMcs(Number(e.target.value))}
                 />
                 <LabeledField
-                  label="Number of RB allocation" hint={`1–${maxRb}`} type="number" value={rbCount}
+                  label="Number of RB allocation" hint={`1 to ${maxRb}`} type="number" value={rbCount}
                   inputProps={{ min: 1, max: maxRb, step: 1 }}
-                  {...validation(String(rbCount), rbValid, `1–${maxRb} in a ${bandwidthLabel(bandwidth)} channel`, 'rb')}
+                  {...validation(String(rbCount), rbValid, `1 to ${maxRb} in a ${bandwidthLabel(bandwidth)} channel`, 'rb')}
                   onChange={(e) => setRbCount(Number(e.target.value))}
                 />
                 {/* Exposed here and nowhere else. The byte order of this field
@@ -483,7 +485,7 @@ export function LteModulatedPage({ protocol, group, active }: TestPageProps) {
                     against hardware, and an unattended sweep is the wrong place
                     to find that out. */}
                 <LabeledField
-                  label="Position of RB allocation" hint={`0–${Math.max(0, maxRb - rbCount)}`}
+                  label="Position of RB allocation" hint={`0 to ${Math.max(0, maxRb - rbCount)}`}
                   type="number" value={rbStart}
                   inputProps={{ min: 0, max: Math.max(0, maxRb - rbCount), step: 1 }}
                   {...validation(String(rbStart), rbStartValid, `${rbCount} blocks from here runs past the ${maxRb} in the channel`, 'rbStart')}

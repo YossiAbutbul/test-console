@@ -62,13 +62,13 @@ export function rowIssues(r: BleAutomationRow, unit: BleChannelUnit): RowIssues 
       : channels.length === 0
         ? 'Not a number, range or list'
         : goodCh.length < channels.length
-          ? (unit === 'channel' ? 'Channels are 0–39' : 'Not a channel: 2402–2480 MHz, even')
+          ? (unit === 'channel' ? 'Channels are 0 to 39' : 'Not a channel: 2402 to 2480 MHz, even')
           : null,
     power: r.power.trim() === ''
       ? 'Enter a value'
       : powers.length === 0
         ? 'Not a number, range or list'
-        : goodPow.length < powers.length ? 'Power params are 6–31, whole' : null,
+        : goodPow.length < powers.length ? 'Power params are 6 to 31, whole' : null,
     limits: isBadLimit(r.minDbm) || isBadLimit(r.maxDbm)
       ? 'A level in dBm, or blank'
       : min != null && max != null && min > max ? 'Min is above Max' : null,

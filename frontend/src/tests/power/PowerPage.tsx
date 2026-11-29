@@ -63,12 +63,12 @@ export function PowerPage({ protocol, group, active }: TestPageProps) {
     // about "CC" is about the column the operator can see.
     rows: (powerPageSnapshot.automation?.results ?? []).map((r, i) => ({
       '#': i + 1,
-      'Freq (MHz)': r.freq_mhz,
-      'Set (dBm)': r.set_power_dbm,
+      'Freq [MHz]': r.freq_mhz,
+      'Set [dBm]': r.set_power_dbm,
       PA: r.pa_mode,
-      'Measured (dBm)': r.measured_dbm,
-      'CC (mA)': mA(r.current_a),
-      'V (V)': r.voltage_v,
+      'Measured [dBm]': r.measured_dbm,
+      'Current [mA]': mA(r.current_a),
+      'V [V]': r.voltage_v,
       Verdict: r.verdict,
       Status: statusOf(r),
     })),
@@ -77,7 +77,7 @@ export function PowerPage({ protocol, group, active }: TestPageProps) {
   const send = useMutation({
     mutationFn: async () => {
       if (!hasBackend) {
-        log('DUT', `${protocol} Power: no backend wired yet`, 'warn')
+        log('DUT', `${protocol} Power: not available for this radio yet`, 'warn')
         return null
       }
       // Connect the instruments before keying the PA, not after: the card
@@ -89,7 +89,7 @@ export function PowerPage({ protocol, group, active }: TestPageProps) {
       // empty list still puts a dialog in front of a transmit that needs no
       // instruments at all.
       if (willMeasure && !(await preflight.run())) {
-        log('DUT', 'Send cancelled — instruments not ready', 'warn')
+        log('DUT', 'Send cancelled: instruments not connected. Connect them, or choose Send anyway.', 'warn')
         return null
       }
       return device.loraPower({
@@ -156,6 +156,8 @@ export function PowerPage({ protocol, group, active }: TestPageProps) {
               progress={autoCtl.progress}
               onRun={autoCtl.onRun}
               onStop={autoCtl.onStop}
+              starting={autoCtl.starting}
+              stopping={autoCtl.stopping}
             />
           ) : null
         }

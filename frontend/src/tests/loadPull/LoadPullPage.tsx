@@ -431,16 +431,16 @@ export function LoadPullPage({ protocol, group, active }: TestPageProps) {
     // derived from S11 here exactly as the table derives it.
     rows: results.map((r, i) => ({
       '#': i + 1,
-      'Pos (mm)': r.pos_mm,
-      'Freq (MHz)': r.freq_mhz ?? null,
+      'Pos [mm]': r.pos_mm,
+      'Freq [MHz]': r.freq_mhz ?? null,
       ...(isLte ? { EARFCN: r.earfcn ?? null } : {}),
-      'Set (dBm)': r.power_dbm_setting ?? null,
-      'Att (dB)': r.att_db ?? null,
-      'Power (dBm)': r.power_dbm,
-      'CC (mA)': mA(r.current_a),
-      'R (Ohm)': r.r_ohm,
-      'X (Ohm)': r.x_ohm,
-      'S11 (dB)': r.s11_db,
+      'Set [dBm]': r.power_dbm_setting ?? null,
+      'Att [dB]': r.att_db ?? null,
+      'Power [dBm]': r.power_dbm,
+      'Current [mA]': mA(r.current_a),
+      'R [Ohm]': r.r_ohm,
+      'X [Ohm]': r.x_ohm,
+      'S11 [dB]': r.s11_db,
       VSWR: vswr(r),
       Status: r.error ?? 'ok',
     })),
@@ -730,7 +730,7 @@ export function LoadPullPage({ protocol, group, active }: TestPageProps) {
   // separate preconditions can hold the run, and a greyed Run said which one
   // about as well as saying nothing.
   const blockers: string[] = []
-  if (!hasBackend) blockers.push(`${protocol} has no backend wired up`)
+  if (!hasBackend) blockers.push('Load Pull is not available for this radio yet')
   if (otherRunning) blockers.push(`wait for the ${runStatus?.radio} Load Pull run to finish`)
   if (!dutConnected) blockers.push('connect the DUT over BLE')
   if (missingRig.length) blockers.push(`connect the ${missingRig.join(', ')}`)
@@ -747,14 +747,14 @@ export function LoadPullPage({ protocol, group, active }: TestPageProps) {
     blockers.push(`channels not in the selected bands: ${channelProblems.join('; ')}`)
   }
   if (powers.length === 0) blockers.push('enter at least one power')
-  if (powersOutOfRange) blockers.push(`keep power within 0–${LTE_MAX_POWER_DBM} dBm`)
+  if (powersOutOfRange) blockers.push(`keep power within 0 to ${LTE_MAX_POWER_DBM} dBm`)
   if (planTooBig) {
     blockers.push(`cut the plan to ${maxPoints.toLocaleString()} points or fewer (it is ${totalPoints.toLocaleString()}), so its rows fit in browser storage`)
   }
   if (settleMs == null) blockers.push(`set a settle of at least ${MIN_SETTLE_MS} ms`)
   if (!powerSourceValid(powerSrc)) blockers.push('set the spectrum analyzer settings to positive numbers')
   if (attEnabled && !attRangeOk) {
-    blockers.push(`set the attenuator values (whole dB, 0–${ATT_MAX_LIMIT_DB})`)
+    blockers.push(`set the attenuator values (whole dB, 0 to ${ATT_MAX_LIMIT_DB})`)
   }
   const canRun = blockers.length === 0 && !running
 
@@ -842,7 +842,7 @@ export function LoadPullPage({ protocol, group, active }: TestPageProps) {
     // attenuator asked for again and (LTE) the modem restarted.
     mutationFn: async (resume: boolean) => {
       if (!(await preflight.run())) {
-        reporter.note('cancelled — instruments not ready', 'warn')
+        reporter.note('Run cancelled: instruments not connected', 'warn')
         return
       }
       const start = resume ? results.length : 0
@@ -850,7 +850,7 @@ export function LoadPullPage({ protocol, group, active }: TestPageProps) {
       const uncal = freqs.filter((f) => !lossAt(f).calibrated)
       if (uncal.length) {
         reporter.note(
-          `path loss not calibrated at ${uncal.join(', ')} MHz - those points `
+          `path loss not calibrated at ${uncal.join(', ')} MHz. Those points `
           + `use the default ${defaultDb} dB, and their measured power is only `
           + 'as good as that figure.',
           'warn',
@@ -977,7 +977,7 @@ export function LoadPullPage({ protocol, group, active }: TestPageProps) {
     // LoRa keys down straight away, run or not; an LTE run's CW is aborted by
     // the backend as it stops, and a CW outside a run ends by itself.
     if (!isLte) void device.stop().catch(() => { /* ignore */ })
-    log('Motor', 'EMERGENCY STOP — run aborted, motor halted', 'error')
+    log('Motor', 'EMERGENCY STOP: run aborted, motor halted', 'error')
   }
 
   // The app-wide E-Stop (toolbar on other pages, Shift+Esc anywhere) halts the
@@ -1083,7 +1083,7 @@ export function LoadPullPage({ protocol, group, active }: TestPageProps) {
                   disabled={running}
                   sx={{ minWidth: ACTION_W.compact, height: CONTROL_H.md }}
                 >
-                  {pathAck ? 'Unconfirm' : 'Confirm path'}
+                  {pathAck ? 'Change' : 'Confirm path'}
                 </Button>
                 {/* Next to the confirmation rather than in the header: this is
                     the picture of the thing being confirmed, and it is most
@@ -1159,7 +1159,7 @@ export function LoadPullPage({ protocol, group, active }: TestPageProps) {
                     boxed thing competing with it. */}
                 <StatusChip
                   plain
-                  label={motorConnected ? (motorMoving ? 'Moving' : 'Idle') : 'Offline'}
+                  label={motorConnected ? (motorMoving ? 'Moving' : 'Idle') : 'Not connected'}
                   tone={motorConnected ? (motorMoving ? 'busy' : 'ok') : 'off'}
                   spinning={motorConnected && motorMoving}
                 />
@@ -1374,13 +1374,13 @@ export function LoadPullPage({ protocol, group, active }: TestPageProps) {
                           <Box key={c.freqMhz} sx={{ display: 'contents' }}>
                             <span>{c.earfcn != null ? `${c.earfcn} · ${num(c.freqMhz, 1)} MHz` : `${num(c.freqMhz, 3)} MHz`}</span>
                             <Box component="span" sx={{ fontFamily: MONO, opacity: r?.own ? 1 : 0.7 }}>
-                              {r ? `${fmt(mm(r.startPulses), 2)} – ${fmt(mm(r.stopPulses), 2)} mm${r.own ? '' : '  (all)'}` : 'one end missing'}
+                              {r ? `${fmt(mm(r.startPulses), 2)} to ${fmt(mm(r.stopPulses), 2)} mm${r.own ? '' : '  (all)'}` : 'one end missing'}
                             </Box>
                           </Box>
                         )
                       })}
                       {ownRanges === 0 && halfRanged.length === 0 && (
-                        <span>Every frequency sweeps {fmt(mm(rangeLo), 2)} – {fmt(mm(rangeHi ?? rangeLo), 2)} mm</span>
+                        <span>Every frequency sweeps {fmt(mm(rangeLo), 2)} to {fmt(mm(rangeHi ?? rangeLo), 2)} mm</span>
                       )}
                     </Box>
                   )}
@@ -1400,12 +1400,12 @@ export function LoadPullPage({ protocol, group, active }: TestPageProps) {
                           {halfRanged.length ? `${halfRanged.length} unfinished` : `${ownRanges} ${ownRanges === 1 ? 'range' : 'ranges'}`}
                         </Box>
                         <Box component="span" sx={{ fontFamily: MONO, fontSize: 12, color: 'text.secondary', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                          {fmt(mm(rangeLo), 1)}–{fmt(mm(rangeHi), 1)}
+                          {fmt(mm(rangeLo), 1)} to {fmt(mm(rangeHi), 1)}
                         </Box>
                       </>
                     ) : (
                       <Box component="span" sx={{ fontFamily: MONO, fontSize: 13, fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                        {fmt(mm(rangeLo), 2)} – {fmt(mm(rangeHi), 2)} mm
+                        {fmt(mm(rangeLo), 2)} to {fmt(mm(rangeHi), 2)} mm
                       </Box>
                     )}
                   </Typography>

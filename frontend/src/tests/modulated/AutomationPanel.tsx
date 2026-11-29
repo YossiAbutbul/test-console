@@ -75,7 +75,7 @@ const renderResultRow = (r: ResultRow, i: number) => (
     <TableCell sx={NUM_CELL_SX}>{r.set_power_dbm}</TableCell>
     <TableCell>{MODEM_LABEL[r.modem] ?? r.modem}</TableCell>
     <TableCell sx={{ fontSize: 12 }}>
-      {r.modem === MODEM_FSK ? '—' : (BW_OPTIONS[r.bandwidth]?.label ?? r.bandwidth)}
+      {r.modem === MODEM_FSK ? 'n/a' : (BW_OPTIONS[r.bandwidth]?.label ?? r.bandwidth)}
     </TableCell>
     <TableCell sx={NUM_CELL_SX}>{r.datarate}</TableCell>
     <TableCell sx={NUM_CELL_SX}>{fmt(r.measured_dbm, 2)}</TableCell>
@@ -97,7 +97,7 @@ const renderResultRow = (r: ResultRow, i: number) => (
           // Neutral: green is PASS's colour, and "ok" only means
           // the point was measured.
           ? <Box component="span" sx={{ color: 'text.secondary' }}>ok</Box>
-          : '—'}
+          : ''}
     </TableCell>
   </TableRow>
 )
@@ -209,7 +209,7 @@ export function AutomationPanel({
     preflight,
     wire: () => wireStep(modulatedTest, settings),
     passive: editor,
-    refuse: () => (editor ? 'these are a Full Run step settings' : hasBackend ? null : 'no backend for this protocol'),
+    refuse: () => (editor ? 'these are a Test Sequence step’s settings' : hasBackend ? null : 'not available for this radio yet'),
     parseCsv: parseModulatedCsv,
     onControlsChange,
   })
@@ -222,6 +222,7 @@ export function AutomationPanel({
         running={running}
         totalPoints={run.totalPoints}
         completedPoints={run.completedPoints}
+        startedAt={run.startedAt}
         plannedRunMs={estimatedRunMs}
         controls={<SettleField value={settleMs} onChange={setSettleMs} disabled={running} />}
         onAdd={addRow}
@@ -236,7 +237,7 @@ export function AutomationPanel({
               on a LoRa row and a bit rate on an FSK one, so any single
               range here would be wrong for half the table. Each row
               carries its own unit instead. */}
-          <ColHead label="Datarate" />
+          <ColHead label="SF / bps" />
           <ColHead label="Tolerance" hint="± dB" />
         </>}
         bodyRef={addFocus.bodyRef}
@@ -360,7 +361,7 @@ export function AutomationPanel({
                 size="small" type="number"
                 sx={{ ...CELL_SX, minWidth: 0 }}
                 value={r.marginDb}
-                placeholder="—"
+                placeholder="none"
                 disabled={running}
                 error={badMargin}
                 onChange={(e) => updateRow(i, { marginDb: e.target.value })}
@@ -394,6 +395,7 @@ export function AutomationPanel({
       )}
 
       {!editor && <ResultsCard
+        guard={run.guard}
         results={results}
         running={running}
         totalPoints={run.totalPoints}
@@ -410,10 +412,10 @@ export function AutomationPanel({
           <HeadCell label="Set" unit="dBm" numeric />
           <HeadCell label="Modem" />
           <HeadCell label="BW" />
-          <HeadCell label="DR" numeric />
+          <HeadCell label="SF / bps" numeric />
           <HeadCell label="Measured" unit="dBm" numeric />
           <HeadCell label="Δ" unit="dB" numeric />
-          <HeadCell label="CC" unit="mA" numeric />
+          <HeadCell label="Current" unit="mA" numeric />
           <HeadCell label="Verdict" />
           <HeadCell label="Status" />
         </>}

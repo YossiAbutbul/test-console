@@ -114,7 +114,7 @@ export const LoadPullResultsTable = memo(function LoadPullResultsTable({ results
             <HeadCell label="Set" unit="dBm" numeric />
             <HeadCell label="Att" unit="dB" numeric />
             <HeadCell label="Power" unit="dBm" numeric />
-            <HeadCell label="CC" unit="mA" numeric />
+            <HeadCell label="Current" unit="mA" numeric />
             <HeadCell label="R" unit="Ω" numeric />
             <HeadCell label="X" unit="Ω" numeric />
             <HeadCell label="S11" unit="dB" numeric />

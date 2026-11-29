@@ -87,7 +87,7 @@ export function ResultsGraphModal({ open, onClose, results }: Props) {
     [results, yPick, axis],
   )
 
-  const yLabel = mode === 'power' ? 'Measured (dBm)' : 'Current (mA)'
+  const yLabel = mode === 'power' ? 'Measured [dBm]' : 'Current [mA]'
   const yFmt = (v: number) => (mode === 'power' ? v.toFixed(2) : v.toFixed(1))
   const xFmt = (v: number) => (axis === 'set' ? String(v) : `${v.toFixed(1)}`)
 
@@ -130,7 +130,7 @@ export function ResultsGraphModal({ open, onClose, results }: Props) {
               <>
                 <Box>
                   <Typography sx={{ fontSize: 12, color: 'text.secondary' }}>
-                    Line width — {line.strokeWidth}px
+                    Line width: {line.strokeWidth} px
                   </Typography>
                   <Slider
                     size="small" min={1} max={5} step={1} value={line.strokeWidth}
@@ -139,7 +139,7 @@ export function ResultsGraphModal({ open, onClose, results }: Props) {
                 </Box>
                 <Box>
                   <Typography sx={{ fontSize: 12, color: 'text.secondary' }}>
-                    Dot size — {line.dotRadius === 0 ? 'hidden' : `${line.dotRadius}px`}
+                    Dot size: {line.dotRadius === 0 ? 'hidden' : `${line.dotRadius} px`}
                   </Typography>
                   <Slider
                     size="small" min={0} max={6} step={1} value={line.dotRadius}

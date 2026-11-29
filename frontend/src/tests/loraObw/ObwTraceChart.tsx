@@ -1,3 +1,4 @@
+import { alpha } from '@mui/material/styles'
 /**
  * One point's max-held trace, with what was worked out from it on top: the
  * occupied band shaded between its two edges, the x dB edges and the level
@@ -103,7 +104,9 @@ export function ObwTraceChart({ row, live }: {
 
   const text = theme.palette.text.primary
   const bandColor = t.seriesColor(1)
-  const limitColor = theme.palette.error.main
+  // Neutral ink, red only on a FAIL: red dashes on every trace made a passing
+  // point look alarmed, the same reason red was taken out of chart series.
+  const limitColor = row?.verdict === 'fail' ? theme.palette.error.main : alpha(theme.palette.text.primary, 0.6)
 
   return (
     <Box>
@@ -111,12 +114,12 @@ export function ObwTraceChart({ row, live }: {
           it does not move when a row is picked. */}
       <Stack direction="row" spacing={1} alignItems="center" sx={{ height: 24, minWidth: 0 }}>
         <Typography noWrap sx={{ ...TEXT.micro, fontFamily: MONO, color: 'text.secondary', minWidth: 0, flexGrow: 1 }}
-          title={row ? `${obwSummary(row)}${row.limit_label ? ` — ${row.limit_label}` : ''}` : undefined}
+          title={row ? `${obwSummary(row)}${row.limit_label ? ` · ${row.limit_label}` : ''}` : undefined}
         >
-          {row ? obwSummary(row) : '—'}
+          {row ? obwSummary(row) : ''}
         </Typography>
         {live
-          ? <Typography noWrap sx={{ ...TEXT.micro, fontFamily: MONO, color: 'primary.main', flexShrink: 0 }}>{live}</Typography>
+          ? <Typography noWrap sx={{ ...TEXT.micro, fontFamily: MONO, color: 'secondary.main', flexShrink: 0 }}>{live}</Typography>
           : row && <VerdictMark verdict={row.verdict} />}
       </Stack>
       <Box

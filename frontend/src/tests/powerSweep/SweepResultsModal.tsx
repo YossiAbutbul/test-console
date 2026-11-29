@@ -132,7 +132,7 @@ export function SweepResultsModal({ open, onClose, rows }: Props) {
                     domain={['dataMin', 'dataMax']}
                     tick={theme.tick}
                     stroke={theme.axisStroke}
-                    label={{ value: 'Measured power (dBm)', position: 'bottom', offset: 2, ...theme.labelStyle, fontSize: 12 }}
+                    label={{ value: 'Measured power [dBm]', position: 'bottom', offset: 2, ...theme.labelStyle, fontSize: 12 }}
                   />
                   <YAxis
                     // [0, 'auto'] is Recharts' own default, kept while the
@@ -145,7 +145,7 @@ export function SweepResultsModal({ open, onClose, rows }: Props) {
                     tick={theme.tick}
                     stroke={theme.axisStroke}
                     width={50}
-                    label={{ value: 'Current (mA)', angle: -90, position: 'insideLeft', offset: 12, ...theme.labelStyle, fontSize: 12 }}
+                    label={{ value: 'Current [mA]', angle: -90, position: 'insideLeft', offset: 12, ...theme.labelStyle, fontSize: 12 }}
                   />
                   <Tooltip
                     contentStyle={theme.tooltipStyle}
@@ -215,7 +215,7 @@ export function SweepResultsModal({ open, onClose, rows }: Props) {
                     fontVariantNumeric: 'tabular-nums',
                   }}
                 >
-                  {active ? `${active.power} dBm` : '—'}
+                  {active ? `${active.power} dBm` : ''}
                 </Typography>
                 <IconButton
                   size="small"
@@ -285,7 +285,7 @@ export function SweepResultsModal({ open, onClose, rows }: Props) {
                         color: isBest ? best : 'text.primary',
                       }}
                     >
-                      {cur == null ? '—' : `${cur.toFixed(1)} mA`}
+                      {cur == null ? '' : `${cur.toFixed(1)} mA`}
                     </Typography>
                     <Typography
                       sx={{
@@ -293,7 +293,7 @@ export function SweepResultsModal({ open, onClose, rows }: Props) {
                         color: 'text.secondary',
                       }}
                     >
-                      {r.tx_power_dbm == null ? '—' : `${r.tx_power_dbm.toFixed(2)}`}
+                      {r.tx_power_dbm == null ? '' : `${r.tx_power_dbm.toFixed(2)}`}
                     </Typography>
                   </Stack>
                 )

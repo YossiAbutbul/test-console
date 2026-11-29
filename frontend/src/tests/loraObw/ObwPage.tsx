@@ -26,13 +26,13 @@ export function ObwPage({ protocol, group, active }: TestPageProps) {
     title: `${protocol} occupied bandwidth results`,
     rows: (obwPageSnapshot.results ?? []).map((r, i) => ({
       '#': i + 1,
-      'Freq (MHz)': r.freq_mhz,
-      'BW (kHz)': [125, 250, 500][r.bandwidth] ?? r.bandwidth,
+      'Freq [MHz]': r.freq_mhz,
+      'BW [kHz]': [125, 250, 500][r.bandwidth] ?? r.bandwidth,
       SF: r.datarate,
-      'Set (dBm)': r.set_power_dbm,
-      [`OBW ${r.percent}% (kHz)`]: kHz(r.obw_hz),
-      [`${r.x_db} dB BW (kHz)`]: kHz(r.xdb_hz),
-      'Centre offset (kHz)': kHz(r.center_offset_hz),
+      'Set [dBm]': r.set_power_dbm,
+      [`OBW ${r.percent}% [kHz]`]: kHz(r.obw_hz),
+      [`${r.x_db} dB BW [kHz]`]: kHz(r.xdb_hz),
+      'Centre offset [kHz]': kHz(r.center_offset_hz),
       Limit: r.limit_label,
       Verdict: r.verdict,
       Note: r.note,
@@ -50,6 +50,7 @@ export function ObwPage({ protocol, group, active }: TestPageProps) {
           <RunControls
             running={ctl.running} canRun={ctl.canRun} progress={ctl.progress}
             onRun={ctl.onRun} onStop={ctl.onStop}
+            starting={ctl.starting} stopping={ctl.stopping}
           />
         ) : null}
       />

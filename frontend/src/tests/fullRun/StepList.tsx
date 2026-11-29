@@ -497,7 +497,12 @@ export function StepList({
                   // fade in a fixed slot, out quicker than in.
                   '& .row-status': { transition: 'opacity 100ms ease-out' },
                   '& .row-keys': { opacity: 0, pointerEvents: 'none', transition: 'opacity 160ms ease-out 60ms' },
-                  ...(running ? {} : {
+                  // Not once the step has a result: the status is then a key
+                  // ("see the points"), and fading it out under the pointer
+                  // hid the verdict exactly when the operator pointed at it.
+                  // Duplicate and Delete stay on the right-click menu and in
+                  // the step's Name & test tab.
+                  ...(running || s.outcome ? {} : {
                     '@media (hover: hover)': {
                       '&:hover .row-keys': { opacity: 1, pointerEvents: 'auto' },
                       '&:hover .row-status': { opacity: 0 },
@@ -733,7 +738,7 @@ function StatusCapsule({ s, palette, onClick }: {
       component={onClick ? 'button' : 'span'}
       type={onClick ? 'button' : undefined}
       onClick={onClick}
-      title={onClick ? `${text} — see the points` : text}
+      title={onClick ? `${text}. Click to see the points` : text}
       aria-label={onClick ? `${text}: see the points` : undefined}
       sx={{
         display: 'inline-flex', alignItems: 'center', gap: 0.625, height: 24, px: 1.25, maxWidth: '100%',

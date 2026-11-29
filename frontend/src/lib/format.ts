@@ -7,7 +7,10 @@
  */
 
 /** Placeholder for "no reading". */
-export const DASH = '—'
+export const DASH = ''
+
+/** What a readout tile shows, muted, when it has no value to show. */
+export const NOT_READ = 'Not read'
 
 /** Fixed-precision number, or `—` when the value is missing or non-finite. */
 export function fmt(n: number | null | undefined, digits = 2): string {

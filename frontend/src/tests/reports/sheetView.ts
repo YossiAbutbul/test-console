@@ -139,7 +139,7 @@ export function toWorkbook(rs: ReportSheets): Sheet[] {
   const top = facts.length + 2
   const summary: Table = { columns: rs.summary_columns, rows: rs.summary_rows, top }
   const head: CellWithRowAndCol[] = [
-    { r: 0, c: 0, v: { ...BASE, v: `${rs.product} — test report`, m: `${rs.product} — test report`, bl: 1, fs: 14 } },
+    { r: 0, c: 0, v: { ...BASE, v: `${rs.product} test report`, m: `${rs.product} test report`, bl: 1, fs: 14 } },
     ...facts.flatMap(([k, v], i): CellWithRowAndCol[] => [
       { r: i + 1, c: 0, v: { ...BASE, v: k, m: k, bl: 1, ct: { fa: '@', t: 's' } } },
       { r: i + 1, c: 1, v: { ...BASE, v, m: v, ct: { fa: '@', t: 's' } } },

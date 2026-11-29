@@ -59,7 +59,7 @@ export function BandsModal({ open, onClose, bands, onSave }: Props) {
         const hi = Math.min(a.hi, b.hi)
         // Only a real clash if a channel centre actually lands in both.
         if (lo <= hi && uplinkFromMhz(lo, [draft[i], draft[j]]).length > 1) {
-          out.push(`B${draft[i]} and B${draft[j]} both cover ${lo}–${hi} MHz`)
+          out.push(`B${draft[i]} and B${draft[j]} both cover ${lo} to ${hi} MHz`)
         }
       }
     }
@@ -82,7 +82,7 @@ export function BandsModal({ open, onClose, bands, onSave }: Props) {
       subtitle={
         <>
           Narrows what a frequency in MHz can mean. Every channel in a ticked
-          band is available — nothing to enter by hand.
+          band is available. Nothing to enter by hand.
         </>
       }
       footer={{
@@ -141,7 +141,7 @@ export function BandsModal({ open, onClose, bands, onSave }: Props) {
                   B{band}
                 </Typography>
                 <Typography sx={{ fontFamily: MONO, fontSize: 12, color: 'text.secondary' }}>
-                  {r ? `${r.lo}–${r.hi} MHz` : ''}
+                  {r ? `${r.lo} to ${r.hi} MHz` : ''}
                 </Typography>
               </Stack>
             )

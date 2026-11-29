@@ -81,6 +81,6 @@ export function offAirReason(readEndMs: number, toneEndMs: number | null, readMs
   if (toneEndMs == null || readEndMs <= toneEndMs) return null
   const late = (readEndMs - toneEndMs) / 1000
   return `reading finished ${late.toFixed(1)} s after the tone ended (read took `
-    + `${(readMs / 1000).toFixed(1)} s) — not recorded as the tone's power; `
+    + `${(readMs / 1000).toFixed(1)} s), so it was not recorded as the tone's power; `
     + 'lengthen the tone, or stop other readers of the instruments'
 }

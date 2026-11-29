@@ -352,8 +352,9 @@ class TestRunSheetRig:
     def test_unknown_timing_is_not_invented(self) -> None:
         wb = load_workbook(BytesIO(build_workbook([row(0, 902.3, 14)], LoadPullMeta())))
         pairs = {r[0]: r[1] for r in wb["Run"].iter_rows(min_row=2, values_only=True) if r[0]}
-        assert pairs["Started"] == pairs["Finished"] == pairs["Duration"] == "—"
-        assert pairs["PA mode"] == "—"
+        # Blank cells, which read back as None.
+        assert pairs["Started"] is None and pairs["Finished"] is None and pairs["Duration"] is None
+        assert pairs["PA mode"] is None
 
     def test_pa_mode_is_spelt_as_the_csvs_spell_it(self) -> None:
         wb = load_workbook(BytesIO(build_workbook([row(0, 902.3, 14)], LoadPullMeta(pa_mode=2))))

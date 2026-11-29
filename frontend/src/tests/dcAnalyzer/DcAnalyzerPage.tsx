@@ -178,7 +178,7 @@ export function DcAnalyzerPage({ group, active }: TestPageProps) {
       setSt(s)
       // The analyzer's own error queue outranks a clean HTTP response: the
       // command reached the instrument and the instrument refused it.
-      if (s.error) log('DC Analyzer', `${what} — instrument says ${s.error}`, 'error')
+      if (s.error) log('DC Analyzer', `${what}. Instrument says: ${s.error}`, 'error')
       else log('DC Analyzer', what)
     } catch (e) {
       const msg = (e as Error).message
@@ -356,7 +356,7 @@ export function DcAnalyzerPage({ group, active }: TestPageProps) {
                 appearing on an out-of-range value pushed every card below
                 it down. The red outline alone marks the bad value. */}
             <LabeledField
-              label="Voltage" hint={`V · 0–${MAX_VOLTAGE_V}`} type="number"
+              label="Voltage" hint={`V · 0 to ${MAX_VOLTAGE_V}`} type="number"
               value={voltage}
               onChange={(e) => setVoltage(e.target.value)}
               error={vBad}
@@ -364,7 +364,7 @@ export function DcAnalyzerPage({ group, active }: TestPageProps) {
               sx={{ '& input': { fontFamily: MONO } }}
             />
             <LabeledField
-              label="Current limit" hint={`A · 0–${MAX_CURRENT_LIMIT_A}`} type="number"
+              label="Current limit" hint={`A · 0 to ${MAX_CURRENT_LIMIT_A}`} type="number"
               value={limit}
               // Blank leaves the limit as it is; the placeholder says what
               // that is, in the field's own unit.

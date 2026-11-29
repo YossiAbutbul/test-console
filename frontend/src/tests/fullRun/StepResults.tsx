@@ -25,6 +25,8 @@ type Show = 'problems' | 'all'
 
 /** Rows in view before the table scrolls. */
 const ROWS_IN_VIEW = 4
+/** A row's height before one has been measured (a step with no points yet). */
+const ROW_H_FALLBACK = 30
 
 const isProblem = (r: JudgedRow) => r.verdict === 'fail' || !!r.error
 
@@ -50,7 +52,10 @@ interface Col {
   text: (cells: Cell[], row: JudgedRow) => string
 }
 
-const dash = (v: Cell) => (v == null || v === '' ? '—' : String(v))
+/** CSV headers kept for import, named on screen as the pages name them. */
+const SHOWN_AS: Record<string, string> = { Datarate: 'SF / bps', 'CC [mA]': 'Current [mA]' }
+
+const dash = (v: Cell) => (v == null || v === '' ? '' : String(v))
 
 /** "Freq [MHz]" → name and unit. */
 function splitHead(h: string): { name: string; unit?: string } {
@@ -71,7 +76,8 @@ function columnsOf(header: readonly string[], body: Cell[][]): Col[] {
   const plain = (h: string, key = h, numeric = true) => {
     const i = at(h)
     if (i < 0) return
-    cols.push({ key, ...splitHead(h), numeric, render: (c) => dash(c[i]), text: (c) => dash(c[i]) })
+    // Shown under the on-screen name; the CSV header stays what import reads.
+    cols.push({ key, ...splitHead(SHOWN_AS[h] ?? h), numeric, render: (c) => dash(c[i]), text: (c) => dash(c[i]) })
   }
   const varies = (h: string) => {
     const i = at(h)
@@ -113,18 +119,24 @@ export function StepResults({ test, rows, live }: Props) {
     .filter((x) => show === 'all' || isProblem(x.row))
   const fails = rows.filter((r) => r.verdict === 'fail').length
 
-  // Four rows in view, measured rather than assumed: a row's height follows
-  // its font and padding, and the sideways scrollbar, when there is one,
-  // takes room too. Set on the element, after layout, so nothing re-renders.
+  // Always four rows tall, measured rather than assumed: a row's height
+  // follows its font and padding, and the sideways scrollbar, when there is
+  // one, takes room too. A fixed height, not a cap: as a cap the box grew
+  // from 0 to 4 rows as a live step filled, and changed with Problems / All,
+  // pushing every step below it down the list mid-run. Set on the element,
+  // after layout, so nothing re-renders.
   const headRef = useRef<HTMLDivElement | null>(null)
   const boxRef = useRef<HTMLDivElement | null>(null)
+  const rowH = useRef(ROW_H_FALLBACK)
   useLayoutEffect(() => {
     const box = boxRef.current
     if (!box) return
-    const bodyRows = [...box.querySelectorAll('tbody tr')].slice(0, ROWS_IN_VIEW)
-    const rowsH = bodyRows.reduce((a, r) => a + r.getBoundingClientRect().height, 0)
+    const first = box.querySelector('tbody tr')
+    const h = first?.getBoundingClientRect().height
+    // Only a real data row sets the pitch; the "no failed points" row is taller.
+    if (h && first?.querySelectorAll('td').length !== 1) rowH.current = h
     const chrome = box.offsetHeight - box.clientHeight // the sideways scrollbar, if any
-    box.style.maxHeight = `${Math.ceil(rowsH + chrome)}px`
+    box.style.height = `${Math.ceil(rowH.current * ROWS_IN_VIEW + chrome)}px`
   })
 
   // Each column as wide as its widest value across every point -- not just

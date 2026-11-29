@@ -29,7 +29,7 @@ describe('OBW limit profiles', () => {
     // A channel overhanging its sub-band is clipped to it, and says so.
     const clip = resolveLimits(L({ profile: 'etsi' }), 868.55, 1)
     expect(clip).toMatchObject({ edge_lo_mhz: 868.425, edge_hi_mhz: 868.6 })
-    expect(clip.limit_label).toMatch(/868–868\.6 MHz/)
+    expect(clip.limit_label).toMatch(/868 to 868\.6 MHz/)
     // In no sub-band (US 915): judged on its channel alone.
     expect(pointProblem(L({ profile: 'etsi' }), 915)).toBeNull()
     expect(resolveLimits(L({ profile: 'etsi' }), 915, 2)).toMatchObject({ edge_lo_mhz: 914.75, edge_hi_mhz: 915.25 })
@@ -83,7 +83,7 @@ describe('OBW sweep test', () => {
     // The FCC set is untouched, and its 250 kHz RBW would not do for ETSI.
     expect(s.capture.byBw[1].rbwKhz).toBe('10')
     expect(s.capture.etsiByBw[1]).toEqual({ spanKhz: '750', rbwKhz: '3', vbwKhz: '10' })
-    expect(etsiCaptureProblem(s.capture.byBw[1], 250e3)).toMatch(/1–3 % of the 250 kHz channel/)
+    expect(etsiCaptureProblem(s.capture.byBw[1], 250e3)).toMatch(/1 to 3 % of the 250 kHz channel/)
     expect(etsiCaptureProblem({ spanKhz: '200', rbwKhz: '3', vbwKhz: '10' }, 125e3)).toMatch(/at least 250 kHz/)
     const rows = [{ ...s.rows[0], bandwidth: 1 }]
     const wide = { ...s, rows, capture: { ...s.capture, etsiByBw: s.capture.byBw } }
@@ -93,7 +93,7 @@ describe('OBW sweep test', () => {
 
   it('refuses a bad SF, capture or hold before anything is keyed', () => {
     const s = resolveObw({})
-    expect(obwTest.problem({ ...s, rows: [{ ...s.rows[0], datarate: 13 }] })).toMatch(/spreading factor/)
+    expect(obwTest.problem({ ...s, rows: [{ ...s.rows[0], datarate: 13 }] })).toMatch(/an SF outside/)
     expect(obwTest.problem({ ...s, capture: { ...s.capture, holdS: '0' } })).toMatch(/hold/)
     const byBw = s.capture.byBw.map((b, i) => (i === 0 ? { ...b, rbwKhz: '' } : b))
     expect(obwTest.problem({ ...s, capture: { ...s.capture, byBw } })).toMatch(/125 kHz/)

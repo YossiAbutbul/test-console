@@ -117,7 +117,7 @@ export function buildSeries(
     const id = groupId(g, cfg)
     if (groups.has(id)) continue
     const base = axis === 'set' ? freqName(g) : powerText(g)
-    const label = showConfig ? `${base} · ${cfg || '—'}` : base
+    const label = showConfig ? `${base} · ${cfg || 'n/a'}` : base
     groups.set(id, { g, cfg, key: '', label })
   }
   const ordered = [...groups.values()].sort(
@@ -145,7 +145,7 @@ export function buildSeries(
   return {
     series: ordered.map(({ key, label }) => ({ key, label })),
     data,
-    xLabel: axis === 'set' ? 'Set (dBm)' : 'Freq (MHz)',
+    xLabel: axis === 'set' ? 'Set [dBm]' : 'Freq [MHz]',
     xText: axis === 'set' ? (x) => String(x) : (x) => pointText.get(x) ?? x.toFixed(1),
   }
 }

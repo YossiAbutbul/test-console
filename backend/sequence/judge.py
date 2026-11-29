@@ -89,7 +89,7 @@ def off_air_reason(read_end_ms: float, tone_end_ms: Optional[float], read_ms: fl
     late = (read_end_ms - tone_end_ms) / 1000
     return (
         f"reading finished {late:.1f} s after the tone ended (read took "
-        f"{read_ms / 1000:.1f} s) — not recorded as the tone's power; "
+        f"{read_ms / 1000:.1f} s), so it was not recorded as the tone's power; "
         "lengthen the tone, or stop other readers of the instruments"
     )
 
