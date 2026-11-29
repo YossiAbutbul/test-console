@@ -61,6 +61,9 @@ turns that heading into the version and date.
   keys show "Rig busy" and Send greys out, naming the run on hover.
 
 ### Changed
+- Tables, app-wide: clicking a row whose text is cut off ("...") opens it to
+  full height so every cell reads whole; a second click closes it. A row
+  with nothing cut off, or a click on a control in the row, is left alone.
 - Wording: no em or en dashes on screen or in exported workbooks. Empty
   values are blank in tables and "Not read" in readout tiles; ranges read
   "0 to 39"; messages use a colon. One name per quantity (SF, "PA mode",
@@ -80,6 +83,9 @@ turns that heading into the version and date.
 - The app sidebar's scrollbar shows only while the pointer is over it.
 
 ### Fixed
+- The Current tile says "supply off (0 V)" instead of "0.0 mA at 0.000 V"
+  when the supply output is off. Clear on Load Pull and Test Sequence can be
+  undone, as on the sweep pages.
 - Runs: a run the backend lost (restarted or crashed mid-run) is reported as
   failed instead of the page going quiet; a standing notice says when the
   backend stops answering. A run that ended while its page was closed has

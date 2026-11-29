@@ -1,4 +1,5 @@
 import { createRoot } from 'react-dom/client'
+import { installExpandableRows } from './lib/expandRows'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { BrowserRouter } from 'react-router-dom'
 import { ThemeModeProvider } from './context/ThemeModeContext'
@@ -33,6 +34,9 @@ const queryClient = new QueryClient({
 // StrictMode intentionally omitted: it double-mounts every component and
 // double-fires every useEffect in dev, which made hardware-heavy pages feel
 // laggy on tab switches. Re-add if you need to audit effect cleanups.
+// Any table row with cut-off text opens on a click (lib/expandRows).
+installExpandableRows()
+
 createRoot(document.getElementById('root')!).render(
   <QueryClientProvider client={queryClient}>
     <ThemeModeProvider>

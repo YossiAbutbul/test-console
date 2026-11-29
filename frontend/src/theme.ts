@@ -1,4 +1,5 @@
 import { alpha, createTheme, type Theme } from '@mui/material/styles'
+import { EXPANDED_ROW_SX } from './lib/expandRows'
 import Fade from '@mui/material/Fade'
 import ExpandMoreRoundedIcon from '@mui/icons-material/ExpandMoreRounded'
 import { CONTROL_H } from './ui/tokens'
@@ -338,6 +339,9 @@ export function makeTheme(mode: ThemeMode): Theme {
           // proportional 1 beside an 8 makes "11/18" and "1m 12s" shift width
           // as they count, and labels like "18 points" jitter between runs.
           body: { fontVariantNumeric: 'tabular-nums' },
+          // A table row opened by a click shows every cell whole
+          // (lib/expandRows).
+          ...EXPANDED_ROW_SX,
           // Once for every input -- see MuiInputBase's disableInjectingGlobalStyles.
           // MUI's InputBase starts these on autofill to notice it; the names
           // must stay as MUI uses them.

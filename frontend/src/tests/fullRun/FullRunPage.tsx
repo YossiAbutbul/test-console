@@ -207,9 +207,22 @@ export function FullRunPage() {
 
   // ---- sequence edits
   // One step of undo for the edits that throw an order or a step away:
-  // Remove and Group by setup. The key is always in the bar, so it appearing
-  // moves nothing.
-  const [undo, setUndo] = useState<{ label: string; steps: FullRunStep[] } | null>(null)
+  // Remove and Group by setup -- and for Clear, which threw the results away
+  // with no way back. The key is always in the bar, so it appearing moves
+  // nothing.
+  const [undo, setUndo] = useState<
+    { label: string; steps: FullRunStep[]; results?: undefined }
+    | { label: string; steps?: undefined; results: Record<string, StepResult> }
+    | null
+  >(null)
+  // A new run's results replace the old ones; undoing a Clear from before it
+  // would bring back a table from a different run. Adjusted while rendering,
+  // as React documents for state that follows a prop.
+  const [wasRunning, setWasRunning] = useState(running)
+  if (running !== wasRunning) {
+    setWasRunning(running)
+    if (running && undo?.results) setUndo(null)
+  }
   // The step added last, which the list brings in with a short arrival.
   const [arrived, setArrived] = useState<string | null>(null)
   /** Add a test at `at`, or at the end. The end is read inside the update,
@@ -448,7 +461,12 @@ export function FullRunPage() {
                       <MiniAction
                         startIcon={<UndoIcon />}
                         disabled={running || !undo}
-                        onClick={() => { if (undo) { setSteps(undo.steps); setUndo(null) } }}
+                        onClick={() => {
+                          if (!undo) return
+                          if (undo.steps) setSteps(undo.steps)
+                          else setResults(undo.results)
+                          setUndo(null)
+                        }}
                       >
                         Undo
                       </MiniAction>
@@ -494,7 +512,7 @@ export function FullRunPage() {
                     tone="destructive"
                     startIcon={<DeleteSweepIcon />}
                     disabled={!ranAny || running}
-                    onClick={() => setResults({})}
+                    onClick={() => { setUndo({ label: 'Undo clear', results }); setResults({}) }}
                   >
                     Clear
                   </MiniAction>

@@ -68,6 +68,10 @@ function num(v: number | null | undefined, digits: number): string {
   return v.toFixed(digits)
 }
 
+
+/** Below this the supply output is off, not merely low. */
+const UNPOWERED_V = 0.05
+
 export function MeasurementCard({
   freqHz, triggerId, settleMs = DEFAULT_SETTLE_MS, onResult, staticData,
   targetDbm, toleranceDb = 1, wants = MEASURE_ALL, action, powerSource,
@@ -199,6 +203,11 @@ export function MeasurementCard({
   const [sensorRange] = useSensorRange()
   const offRange = !isStatic && powerId === 'power-sensor' ? outsideSensorRange(live, sensorRange) : null
   const cur_mA = cur != null ? cur * 1000 : null
+  // The analyzer answers with its output off too, and "0.0 mA at 0.000 V" in
+  // large type read as a real measurement of a DUT drawing nothing. With no
+  // voltage on the output there is no current to report, so the tile says
+  // why it is empty instead.
+  const unpowered = volt != null && Math.abs(volt) < UNPOWERED_V
 
   // Show the voltage tile whenever there's a DC channel in play (live or
   // static). Power-only static rows (e.g. a mode-sweep point) stay two-up.
@@ -372,14 +381,16 @@ export function MeasurementCard({
             fifth tile pushed the strip into a ragged second row. */}
         <StatTile
           label="Current"
-          value={dc ? num(cur_mA, 1) : DASH}
-          unit={dc && cur_mA != null ? 'mA' : undefined}
+          value={dc && !unpowered ? num(cur_mA, 1) : DASH}
+          unit={dc && !unpowered && cur_mA != null ? 'mA' : undefined}
           sub={
-            showVolt && volt != null
-              ? `at ${volt.toFixed(3)} V`
-              : isStatic ? undefined : dc ? (failure ? 'read failed' : 'not read yet') : 'DC off'
+            unpowered
+              ? 'supply off (0 V)'
+              : showVolt && volt != null
+                ? `at ${volt.toFixed(3)} V`
+                : isStatic ? undefined : dc ? (failure ? 'read failed' : 'not read yet') : 'DC off'
           }
-          off={!dc || cur_mA == null}
+          off={!dc || cur_mA == null || unpowered}
         />
       </StatRow>
     </Section>

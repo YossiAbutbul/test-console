@@ -11,6 +11,7 @@ import {
 import FirstPageIcon from '@mui/icons-material/FirstPageRounded'
 import LastPageIcon from '@mui/icons-material/LastPageRounded'
 import DeleteSweepIcon from '@mui/icons-material/DeleteSweepRounded'
+import UndoIcon from '@mui/icons-material/UndoRounded'
 import DownloadIcon from '@mui/icons-material/DownloadRounded'
 import UploadFileIcon from '@mui/icons-material/UploadFileRounded'
 import ScatterPlotIcon from '@mui/icons-material/ScatterPlotRounded'
@@ -478,6 +479,12 @@ export function LoadPullPage({ protocol, group, active }: TestPageProps) {
   // Cleared by Clear and by starting a run, so it can never outlive the
   // rows it describes.
   const [importedName, setImportedName] = useState<string | null>(null)
+  // What Clear threw away, for one Undo. Only offered while the table is
+  // still empty: once a run or an import has filled it, bringing the old
+  // table back would mix two runs.
+  const [cleared, setCleared] = useState<{
+    results: LoadPullResultRow[]; importedName: string | null; runKey: string | null; runTimes: RunTimes
+  } | null>(null)
   const csvInput = useRef<HTMLInputElement | null>(null)
 
   /**
@@ -1481,9 +1488,24 @@ export function LoadPullPage({ protocol, group, active }: TestPageProps) {
                   panel: it is the one action here that throws results away. */}
               <Divider orientation="vertical" flexItem sx={{ mx: 0.5, my: 0.5 }} />
               <MiniAction
+                startIcon={<UndoIcon />}
+                disabled={!cleared || results.length > 0 || running}
+                onClick={() => {
+                  if (!cleared) return
+                  setResults(cleared.results); setImportedName(cleared.importedName)
+                  setRunKey(cleared.runKey); runTimesRef.current = cleared.runTimes
+                  setCleared(null)
+                }}
+              >
+                Undo
+              </MiniAction>
+              <MiniAction
                 tone="destructive"
                 startIcon={<DeleteSweepIcon />}
-                onClick={() => { setResults([]); setImportedName(null); setRunKey(null); runTimesRef.current = null }}
+                onClick={() => {
+                  setCleared({ results, importedName, runKey, runTimes: runTimesRef.current })
+                  setResults([]); setImportedName(null); setRunKey(null); runTimesRef.current = null
+                }}
                 disabled={results.length === 0 || running}
               >
                 Clear

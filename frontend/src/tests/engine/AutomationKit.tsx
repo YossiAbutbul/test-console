@@ -8,7 +8,8 @@
  * results table, extra header controls (unit, bands, tone), and the
  * estimate's wording.
  */
-import { memo, useContext, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { memo, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { collapseRows } from '../../lib/expandRows'
 import { createPortal } from 'react-dom'
 import {
   Box, Button, Divider, IconButton, Popover, Stack, Table, TableBody, TableHead, TableRow,
@@ -456,7 +457,13 @@ export function ResultsCard<Row extends JudgedRow>({
     setWasRunning(running)
     if (running) setUndo(null)
   }
-  const keep = (label: string) => guard && setUndo({ label, rows: results, saved: !guard.unsaved })
+  const keep = (label: string) => {
+    collapseRows(scrollRef.current)
+    if (guard) setUndo({ label, rows: results, saved: !guard.unsaved })
+  }
+  // Rows keep their index across runs, so a row opened (lib/expandRows) in
+  // the last run would stay open on the new run's point.
+  useEffect(() => { if (running) collapseRows(scrollRef.current) }, [running])
 
   const empty = results.length === 0
   return (
