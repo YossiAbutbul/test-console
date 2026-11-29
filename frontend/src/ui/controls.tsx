@@ -1,3 +1,4 @@
+import { useTxBelief } from '../lib/txState'
 import {
   Box, Button, CircularProgress, Divider, Stack, Tabs, Tooltip,
   Typography, type ButtonProps, type TabsProps,
@@ -183,9 +184,12 @@ export function EmergencyStop({
           (this and the ordinary Stop) were the one thing on the page that
           could be confused. Wider than Stop and red, so it is also the
           easiest of the two to hit. */}
-      <Tooltip title="Stops motor, run and RF" placement="bottom">
+      <Tooltip title="Stops motor, runs and RF · Shift+Esc on any page" placement="bottom">
         <Button
-          aria-label={title}
+          // Starts with the visible word, so voice control ("click E-Stop")
+          // finds it; the rest says what it does.
+          aria-label={`E-Stop: ${title.toLowerCase()}`}
+          aria-keyshortcuts="Shift+Escape"
           variant="contained"
           disableElevation
           onClick={onStop}
@@ -247,6 +251,11 @@ export function SendStopControls({
   busy, sending, stopping, canSend = true, canStop = true, sendDisabledReason, onSend, onStop,
 }: SendStopControlsProps) {
   const gated = useDutGated()
+  // The DUT gate closes when a status poll says the link is down, but a timed
+  // LTE test or a CW already sent keeps going regardless. While it is
+  // believed on air, Stop stays live: the premise "no DUT, nothing to stop"
+  // does not hold for something already transmitting.
+  const onAir = !!useTxBelief()
   // A run on the backend holds the DUT, which refuses a manual command
   // meanwhile (409, backend/api/runs.py). Stop is never held back: it is the
   // way out, and the backend lets it through.
@@ -273,7 +282,7 @@ export function SendStopControls({
         // greyed "Needs DUT" read as the one key that still did something.
         // Once the DUT is up it is never held back by the gate, so the safe
         // way out stays available.
-        disabled={busy || !canStop || gated}
+        disabled={busy || !canStop || (gated && !onAir)}
         onClick={onStop}
         sx={actionSx(ACTION_W.default)}
       >

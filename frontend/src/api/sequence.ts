@@ -12,6 +12,7 @@ import { http } from './client'
 
 export type SequenceTestId =
   | 'power' | 'modulated' | 'lte-cw' | 'lte-modulated' | 'ble-cw' | 'freq-accuracy' | 'lte-freq-accuracy'
+  | 'lora-obw'
 
 /** What reads power, as PowerSource on the backend. */
 export interface SequencePower {
@@ -34,6 +35,9 @@ export interface WiredStep {
     stages: Array<{ span_hz: number; rbw_hz: number; vbw_hz: number }>
     stage_limits_ppm: Array<number | null>
   }
+  /** Occupied bandwidth only: how long the analyzer max-holds, and with
+   *  which detector (ObwSettings in backend/sequence/models.py). */
+  obw?: { hold_s: number; detector: 'POS' | 'RMS' | 'APE' | 'SAMP' }
 }
 
 export interface SequenceStepIn extends WiredStep {

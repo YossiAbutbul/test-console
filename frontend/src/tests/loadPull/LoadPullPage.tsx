@@ -2,7 +2,8 @@ import { PowerSourceFields } from '../../components/PowerSourceFields'
 import {
   powerInstrument, powerSourceOf, powerSourceValid, spectrumSettingsOf, type PowerSourceState,
 } from '../../lib/powerSource'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
+import { ESTOP_EVENT } from '../../lib/emergencyStop'
 import {
   Autocomplete, Box, Button, Divider, Stack, TextField,
   Tooltip, Typography,
@@ -978,6 +979,21 @@ export function LoadPullPage({ protocol, group, active }: TestPageProps) {
     if (!isLte) void device.stop().catch(() => { /* ignore */ })
     log('Motor', 'EMERGENCY STOP — run aborted, motor halted', 'error')
   }
+
+  // The app-wide E-Stop (toolbar on other pages, Shift+Esc anywhere) halts the
+  // motor and cancels the run on the backend itself; what only this page can
+  // do is drop its own jog, prompt and in-flight request, so the UI does not
+  // keep believing the carriage is being jogged.
+  const onAppEStop = useEffectEvent(() => {
+    attPrompt.cancel()
+    abortRef.current.abort()
+    stopJog()
+  })
+  useEffect(() => {
+    const h = () => onAppEStop()
+    window.addEventListener(ESTOP_EVENT, h)
+    return () => window.removeEventListener(ESTOP_EVENT, h)
+  }, [])
 
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', flexGrow: 1, minHeight: 0 }}>

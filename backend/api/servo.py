@@ -9,6 +9,7 @@ from pydantic import BaseModel, Field
 
 from .. import servo as svc
 from .errors import handle_driver_errors
+from .runs import refuse_if_rig_busy
 
 router = APIRouter(prefix="/servo", tags=["servo"])
 
@@ -96,6 +97,10 @@ async def disconnect() -> ServoStatus:
 
 @router.post("/move", response_model=ServoStatus)
 async def move(req: MoveRequest) -> ServoStatus:
+    # A run drives this axis itself; a manual move under it corrupts the
+    # run's data and moves hardware the sequence believes is still. Stop
+    # is not guarded: it is the way out.
+    refuse_if_rig_busy("moving the RF switch")
     with handle_driver_errors("servo move"):
         await asyncio.to_thread(svc.move_angle, req.angle)
     return await _status()
@@ -103,6 +108,7 @@ async def move(req: MoveRequest) -> ServoStatus:
 
 @router.post("/goto", response_model=ServoStatus)
 async def goto(req: TargetRequest) -> ServoStatus:
+    refuse_if_rig_busy("moving the RF switch")
     with handle_driver_errors("servo goto"):
         await asyncio.to_thread(svc.goto, req.target)
     return await _status()
@@ -110,6 +116,7 @@ async def goto(req: TargetRequest) -> ServoStatus:
 
 @router.post("/save", response_model=ServoStatus)
 async def save(req: TargetRequest) -> ServoStatus:
+    refuse_if_rig_busy("moving the RF switch")
     with handle_driver_errors("servo save"):
         await asyncio.to_thread(svc.save, req.target)
     return await _status()

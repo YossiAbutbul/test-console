@@ -225,6 +225,47 @@ def _keying_routes():
     ]
 
 
+def _moving_routes():
+    """Every manual command that moves the trombone or the RF switch."""
+    from backend.api import motor, servo
+
+    req = type("Req", (), {})()
+    return [
+        ("motor move", lambda: motor.move(req)),
+        ("motor home", lambda: motor.home(req)),
+        ("motor limits", lambda: motor.set_limits(req)),
+        ("motor jog start", lambda: motor.jog_start(req)),
+        ("switch move", lambda: servo.move(req)),
+        ("switch goto", lambda: servo.goto(req)),
+        ("switch store preset", lambda: servo.save(req)),
+    ]
+
+
+@pytest.mark.parametrize("name, call", _moving_routes(), ids=[n for n, _ in _moving_routes()])
+def test_the_trombone_and_switch_hold_still_while_a_run_holds_the_rig(idle, name, call) -> None:
+    idle.setattr(load_pull_runner, "status", lambda: _Status(RunState.RUNNING))
+    with pytest.raises(HTTPException) as e:
+        asyncio.run(call())
+    assert e.value.status_code == 409
+    assert "Load Pull is running" in e.value.detail
+    assert "moving the" in e.value.detail
+
+
+def test_motor_stop_is_never_refused_during_a_run(idle) -> None:
+    """Stop and jog stop are the way out of a runaway; the run guard must not
+    stand in front of them."""
+    from backend.api import motor as motor_api
+
+    idle.setattr(load_pull_runner, "status", lambda: _Status(RunState.RUNNING))
+    for call in (motor_api.stop, motor_api.jog_stop):
+        try:
+            asyncio.run(call())
+        except HTTPException as e:
+            assert "is running" not in str(e.detail), e.detail
+        except Exception:
+            pass  # no motor connected: anything but the run guard
+
+
 @pytest.mark.parametrize("name, call", _keying_routes(), ids=[n for n, _ in _keying_routes()])
 def test_manual_commands_are_refused_while_a_run_holds_the_rig(idle, name, call) -> None:
     idle.setattr(sequence_runner, "running", lambda: True)

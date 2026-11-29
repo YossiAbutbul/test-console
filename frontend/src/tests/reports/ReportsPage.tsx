@@ -120,7 +120,7 @@ export function ReportsPage({ protocol, group }: TestPageProps) {
       <PageHeader
         protocol={protocol}
         group={group}
-        label="Product reports"
+        label="Product Reports"
         actions={
           <Tooltip title={prod ? '' : 'Create a report first'}>
             <span>

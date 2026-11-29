@@ -3,7 +3,8 @@
  *
  * A modal task, so it dims the page: nothing else should be done on the bench
  * until the cable has moved. It stops below the toolbar (`keepToolbar`), so
- * the header's Stop and E-STOP stay in reach while it is up.
+ * the header's Stop and the app-wide E-Stop stay in reach while it is up.
+ * Portalled, so it shows over whatever page is open, not only Test Sequence.
  */
 import { Box, Button, Stack, Typography } from '@mui/material'
 import ArrowIcon from '@mui/icons-material/ArrowForwardRounded'
@@ -30,8 +31,11 @@ export function RecablePrompt({ open, stepLabel, from, to, onContinue, onStop }:
       maxWidth="xs"
       keepToolbar
       footer={{
-        secondary: <Button onClick={onStop}>Stop run</Button>,
-        primary: <Button variant="contained" onClick={onContinue} autoFocus>Cabled — continue</Button>,
+        // Focus lands on Stop, not Continue: the prompt opens mid-run, and an
+        // Enter or Space still on its way from the last key would otherwise
+        // resume transmitting into a cable nobody has moved yet.
+        secondary: <Button onClick={onStop} autoFocus>Stop run</Button>,
+        primary: <Button variant="contained" onClick={onContinue}>Cabled, continue run</Button>,
       }}
     >
       <Stack spacing={2} sx={{ pt: 0.5 }}>

@@ -9,7 +9,7 @@ exports[`LoRa modulated automation panel > hands the backend each row signal, an
   },
   "steps": [
     {
-      "label": "LoRa modulated",
+      "label": "LoRa Modulated",
       "points": [
         {
           "bandwidth": 1,

@@ -113,6 +113,11 @@ const THEME_OPTIONS: { value: ThemePreference; label: string }[] = [
   { value: 'system', label: 'Match system' },
 ]
 
+/** The highest voltage the sidebar footer will put on the DUT. The LoRa,
+ *  LTE and BLE units on this bench run from a 3.6 V cell; 5 V leaves room for
+ *  a USB-powered unit and still stops a mistyped 36. */
+const DUT_SUPPLY_MAX_V = 5
+
 function DcSupplySection() {
   const { mode } = useThemeMode()
   const p = getAppPalette(mode)
@@ -157,7 +162,7 @@ function DcSupplySection() {
     try {
       await instrumentsApi.setDcSupply(en, v)
     } catch (e: any) {
-      setErr(String(e?.message ?? e))
+      setErr(`Supply command failed: ${String(e?.message ?? e)}`)
     } finally {
       setBusy(false)
     }
@@ -183,7 +188,16 @@ function DcSupplySection() {
 
   const commitVoltage = () => {
     const n = Number(draft)
-    if (!Number.isFinite(n) || n < 0 || n > 60) { setDraft(String(voltage)); return }
+    if (!Number.isFinite(n) || n < 0) { setDraft(String(voltage)); return }
+    // This footer powers the DUT and applies on leaving the field while the
+    // supply is on, so a slip ("36" for "3.6") went straight to the DUT; the
+    // analyzer itself allows 60 V. Anything above the DUT ceiling is refused
+    // here. A higher voltage, for another load, is set on the DC Analyzer page.
+    if (n > DUT_SUPPLY_MAX_V) {
+      setDraft(String(voltage))
+      setErr(`${n} V is above the ${DUT_SUPPLY_MAX_V} V DUT limit; kept ${voltage} V. Use the DC Analyzer page for more.`)
+      return
+    }
     setVoltage(n)
     if (enabled) void apply(true, n)
   }
@@ -196,7 +210,7 @@ function DcSupplySection() {
   // in the tooltip, so the footer keeps one height.
   const shownConnectErr = dcConnected ? null : connectErr
   const reason = err
-    ? `Supply command failed: ${err}`
+    ? err
     : shownConnectErr ? `DC analyzer: ${shownConnectErr}`
     : dcConnected ? (enabled ? 'DC analyzer supply is on' : 'Turn the DC analyzer supply on')
       : dcConnecting ? 'Connecting the DC analyzer…' : 'Connect the DC analyzer'
@@ -206,7 +220,7 @@ function DcSupplySection() {
           the full width of the footer in two even parts. */}
       <Stack direction="row" alignItems="center" sx={{ mb: 0.75, gap: 0.75 }}>
         <Typography sx={{ fontSize: 12, fontWeight: 600, color: s.textDim }}>
-          DC supply
+          DC Supply
         </Typography>
         <Box sx={{ display: 'flex', color: p.data.bad, visibility: err || shownConnectErr ? 'visible' : 'hidden' }}>
           <ErrorOutlineRoundedIcon sx={{ fontSize: 15 }} />
@@ -267,7 +281,7 @@ function DcSupplySection() {
           onBlur={commitVoltage}
           onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur() }}
           onFocus={selectOnFocus}
-          inputProps={{ step: 0.1, min: 0, max: 60, 'aria-label': 'DC supply voltage' }}
+          inputProps={{ step: 0.1, min: 0, max: DUT_SUPPLY_MAX_V, 'aria-label': 'DC supply voltage' }}
           InputProps={{ endAdornment: <Typography sx={{ fontSize: 12, color: s.textDim }}>V</Typography> }}
           // Tight inner padding: in a 240 px sidebar the default 14 px each
           // side left room for one digit, and "3.6" read as "3".

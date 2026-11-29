@@ -93,7 +93,7 @@ describe('Full Run page', () => {
     expect(seq.bodies).toHaveLength(1)
     expect(seq.bodies[0]).toMatchSnapshot()
 
-    act(() => { fireEvent.click(screen.getByRole('button', { name: 'Cabled — continue' })) })
+    act(() => { fireEvent.click(screen.getByRole('button', { name: 'Cabled, continue run' })) })
     await waitFor(() => expect((runButton() as HTMLButtonElement).disabled).toBe(false), { timeout: 8000 })
 
     expect(backend.to('POST', '/sequence/recable').map((c) => c.body)).toEqual([{ seq: 3, ok: true }])
@@ -159,8 +159,8 @@ describe('Full Run page', () => {
   it('offers frequency accuracy under LoRa and LTE in the library', async () => {
     installFakeBackend()
     renderPage()
-    expect(screen.getByRole('button', { name: 'Add LoRa frequency accuracy' })).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: 'Add LTE frequency accuracy' }))
+    expect(screen.getByRole('button', { name: 'Add LoRa Frequency Accuracy' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Add LTE Frequency Accuracy' }))
     await waitFor(() => expect(fullRunSnapshot.steps?.map((x) => x.testId)).toEqual(['lte-freq-accuracy']))
     // Opened, its Sweep tab is the page's plan table, and Measure its stages.
     fireEvent.click(screen.getByRole('button', { name: 'Edit step 1' }))
@@ -334,7 +334,7 @@ describe('Full Run page', () => {
     await screen.findByText('Re-cable the bench', undefined, { timeout: 8000 })
     await waitFor(() => expect(fullRunSnapshot.results?.a?.outcome.verdict).toBe('pass'))
     expect(runButton().textContent).toMatch(/Running/)
-    act(() => { fireEvent.click(screen.getByRole('button', { name: 'Cabled — continue' })) })
+    act(() => { fireEvent.click(screen.getByRole('button', { name: 'Cabled, continue run' })) })
     await waitFor(() => expect(seq.status().state).toBe('done'), { timeout: 8000 })
     expect(seq.bodies).toHaveLength(1)
   }, 20000)
@@ -370,9 +370,9 @@ describe('Full Run page', () => {
     installFakeBackend()
     renderPage()
     const add = (label: string) => fireEvent.click(screen.getByRole('button', { name: `Add ${label}` }))
-    add('BLE CW'); add('LTE CW'); add('LoRa CW'); add('LTE modulated')
+    add('BLE CW'); add('LTE CW'); add('LoRa CW'); add('LTE Modulated')
     // Double-click adds, as + does.
-    fireEvent.doubleClick(screen.getByRole('button', { name: 'Add LoRa modulated' }).closest('[draggable]')!)
+    fireEvent.doubleClick(screen.getByRole('button', { name: 'Add LoRa Modulated' }).closest('[draggable]')!)
     await waitFor(() => expect(fullRunSnapshot.steps?.map((s) => s.testId))
       .toEqual(['power', 'modulated', 'lte-cw', 'lte-modulated', 'ble-cw']))
   }, 20000)

@@ -1,0 +1,65 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`LoRa OBW panel > hands the backend the points with their capture and FCC limits, and shows the judged rows 1`] = `
+{
+  "bench": "main",
+  "path_loss": {
+    "default_db": 0,
+    "points": [],
+  },
+  "steps": [
+    {
+      "label": "LoRa Occupied BW",
+      "obw": {
+        "detector": "POS",
+        "hold_s": 10,
+      },
+      "points": [
+        {
+          "bandwidth": 0,
+          "datarate": 7,
+          "edge_hi_mhz": null,
+          "edge_lo_mhz": null,
+          "freq_mhz": 915,
+          "limit_label": "FCC 15.247(a)(1) · 20 dB BW ≤ 500 kHz",
+          "obw_max_hz": null,
+          "obw_min_hz": null,
+          "percent": 99,
+          "power_dbm": 14,
+          "rbw_hz": 3000,
+          "span_hz": 500000,
+          "vbw_hz": 10000,
+          "x_db": 20,
+          "xdb_max_hz": 500000,
+          "xdb_min_hz": null,
+        },
+        {
+          "bandwidth": 2,
+          "datarate": 8,
+          "edge_hi_mhz": null,
+          "edge_lo_mhz": null,
+          "freq_mhz": 903,
+          "limit_label": "FCC 15.247(a)(2) · 6 dB BW ≥ 500 kHz",
+          "obw_max_hz": null,
+          "obw_min_hz": null,
+          "percent": 99,
+          "power_dbm": 14,
+          "rbw_hz": 10000,
+          "span_hz": 1500000,
+          "vbw_hz": 30000,
+          "x_db": 6,
+          "xdb_max_hz": null,
+          "xdb_min_hz": 500000,
+        },
+      ],
+      "power": {
+        "source": "spectrum",
+      },
+      "settle_ms": 400,
+      "setup": "main",
+      "test": "lora-obw",
+      "uid": "run:lora-obw",
+    },
+  ],
+}
+`;

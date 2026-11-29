@@ -9,7 +9,7 @@
  * touched.
  */
 import { useState } from 'react'
-import { Box, MenuItem, Stack, Tab } from '@mui/material'
+import { Box, MenuItem, Stack, Tab, Tooltip } from '@mui/material'
 import { DenseTabs, MiniAction } from '../../ui'
 import CopyIcon from '@mui/icons-material/ContentCopyRounded'
 import DeleteIcon from '@mui/icons-material/DeleteOutlineRounded'
@@ -99,8 +99,20 @@ export function StepDetail({
             <Tab
               key={v}
               value={v}
-              label={label}
+              label={v === 'results' && !results ? (
+                // Says why it is grey, on hover: a disabled tab used to give
+                // no hint that a run is what fills it.
+                <Tooltip
+                  title={running ? 'No points measured yet' : "Run the sequence to see this step's results"}
+                  describeChild
+                >
+                  <Box component="span" sx={{ display: 'block' }}>{label}</Box>
+                </Tooltip>
+              ) : label}
               disabled={v === 'results' ? !results : running}
+              // A disabled tab ignores the pointer; this one still takes a
+              // hover for its tooltip (a click does nothing: it is disabled).
+              sx={v === 'results' && !results ? { '&.Mui-disabled': { pointerEvents: 'auto', cursor: 'default' } } : undefined}
             />
           ))}
         </DenseTabs>

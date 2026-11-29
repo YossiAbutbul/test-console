@@ -18,6 +18,7 @@ from ..sweep.models import RunState, SpectrumSettings
 
 TestId = Literal[
     "power", "modulated", "lte-cw", "lte-modulated", "ble-cw", "freq-accuracy", "lte-freq-accuracy",
+    "lora-obw",
 ]
 SetupId = Literal["main", "ble", "load-pull"]
 
@@ -98,7 +99,45 @@ class FreqSettings(BaseModel):
     stage_limits_ppm: list[Optional[float]] = Field(default_factory=list)
 
 
-Point = Union[LoraCwPoint, LoraModPoint, LteCwPoint, LteModPoint, BlePoint, FreqPoint]
+class ObwPoint(BaseModel):
+    """A LoRa occupied-bandwidth point: the modulated signal, the analyzer
+    settings its LoRa bandwidth calls for, and the limits it is judged by.
+
+    The page resolves the limit profile (FCC, ETSI, custom) into these, so a
+    point carries what it is judged against and the backend applies no
+    standard of its own (frontend/src/tests/loraObw/limits.ts)."""
+
+    freq_mhz: float = Field(gt=0)
+    power_dbm: int
+    #: LoRa bandwidth code, 0/1/2 = 125/250/500 kHz, as the modulated command.
+    bandwidth: int = Field(ge=0, le=2)
+    #: Spreading factor.
+    datarate: int = Field(ge=6, le=12)
+    span_hz: float = Field(gt=0, le=100_000_000)
+    rbw_hz: float = Field(gt=0)
+    vbw_hz: float = Field(gt=0)
+    percent: float = Field(default=99.0, gt=0, lt=100)
+    x_db: float = Field(default=20.0, gt=0, le=100)
+    #: Limits; None is not judged.
+    obw_min_hz: Optional[float] = None
+    obw_max_hz: Optional[float] = None
+    xdb_min_hz: Optional[float] = None
+    xdb_max_hz: Optional[float] = None
+    #: Both 99 % edges must lie inside these (ETSI: the sub-band).
+    edge_lo_mhz: Optional[float] = None
+    edge_hi_mhz: Optional[float] = None
+    #: What the limits are, for the results table: "FCC 15.247 · 20 dB ≤ 500 kHz".
+    limit_label: str = ""
+
+
+class ObwSettings(BaseModel):
+    """How long the analyzer holds the trace, and with which detector."""
+
+    hold_s: float = Field(default=10.0, ge=0.2, le=60)
+    detector: Literal["POS", "RMS", "APE", "SAMP"] = "POS"
+
+
+Point = Union[LoraCwPoint, LoraModPoint, LteCwPoint, LteModPoint, BlePoint, FreqPoint, ObwPoint]
 
 
 class PowerSource(BaseModel):
@@ -121,6 +160,8 @@ class StepIn(BaseModel):
     tone_s: Optional[int] = Field(default=None, ge=1, le=255)
     #: Frequency accuracy only: the zoom stages and their tolerances.
     freq: Optional[FreqSettings] = None
+    #: Occupied bandwidth only: the capture.
+    obw: Optional[ObwSettings] = None
 
 
 class PathLossPoint(BaseModel):

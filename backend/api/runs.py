@@ -53,12 +53,13 @@ def refuse_if_running(starting: str) -> None:
     raise HTTPException(409, f"{other} is running; stop it before starting {starting}")
 
 
-def refuse_if_rig_busy() -> None:
+def refuse_if_rig_busy(doing: str = "sending commands to the DUT") -> None:
     """409 when a run holds the rig, for a manual command that would key the
-    DUT or change its setup mid-run. Not for stop, abort or modem off."""
+    DUT, move the trombone or the RF switch, or change the setup mid-run. Not
+    for stop, abort or modem off: those are the way out and always go."""
     other = active_run()
     if other is not None:
-        raise HTTPException(409, f"{other} is running; stop it before sending commands to the DUT")
+        raise HTTPException(409, f"{other} is running; stop it before {doing}")
 
 
 @router.get("/active")

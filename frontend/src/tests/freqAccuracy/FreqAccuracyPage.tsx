@@ -243,7 +243,7 @@ function FreqAccuracy({ protocol, group, radioId }: TestPageProps & { radioId: R
       <PageHeader
         protocol={protocol}
         group={group}
-        label="Frequency accuracy"
+        label="Frequency Accuracy"
         actions={
           <Tooltip title={running ? '' : problems[0] ?? ''}>
             <span>

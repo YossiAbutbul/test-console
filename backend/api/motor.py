@@ -9,6 +9,7 @@ from pydantic import BaseModel, Field
 
 from .. import motor as svc
 from .errors import handle_driver_errors
+from .runs import refuse_if_rig_busy
 
 router = APIRouter(prefix="/motor", tags=["motor"])
 
@@ -83,6 +84,10 @@ async def disconnect() -> MotorStatus:
 
 @router.post("/move", response_model=MotorStatus)
 async def move(req: MoveRequest) -> MotorStatus:
+    # A run drives this axis itself; a manual move under it corrupts the
+    # run's data and moves hardware the sequence believes is still. Stop
+    # is not guarded: it is the way out.
+    refuse_if_rig_busy("moving the trombone")
     with handle_driver_errors("motor move"):
         await asyncio.to_thread(svc.move, req.position, req.absolute)
     return await _status()
@@ -90,6 +95,7 @@ async def move(req: MoveRequest) -> MotorStatus:
 
 @router.post("/home", response_model=MotorStatus)
 async def home(req: HomeRequest) -> MotorStatus:
+    refuse_if_rig_busy("moving the trombone")
     with handle_driver_errors("motor home"):
         await asyncio.to_thread(svc.home, req.direction == "positive")
     return await _status()
@@ -97,6 +103,7 @@ async def home(req: HomeRequest) -> MotorStatus:
 
 @router.post("/limits", response_model=MotorStatus)
 async def set_limits(req: LimitsRequest) -> MotorStatus:
+    refuse_if_rig_busy("moving the trombone")
     with handle_driver_errors("motor set limits"):
         await asyncio.to_thread(svc.set_limits, req.soft_min, req.soft_max)
     return await _status()
@@ -104,6 +111,7 @@ async def set_limits(req: LimitsRequest) -> MotorStatus:
 
 @router.post("/jog/start", response_model=MotorStatus)
 async def jog_start(req: JogRequest) -> MotorStatus:
+    refuse_if_rig_busy("moving the trombone")
     with handle_driver_errors("motor jog start"):
         await asyncio.to_thread(svc.jog_start, req.positive, req.speed)
     return await _status()

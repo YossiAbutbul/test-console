@@ -53,6 +53,36 @@ def _f(v: Any) -> float | None:
     return None if abs(x) >= INVALID else x
 
 
+#: A trace level outside this is not a level: the bytes were read in the
+#: wrong order (or are not a trace at all).
+_PLAUSIBLE_DBM = (-400.0, 100.0)
+
+
+def parse_ascii_trace(raw: str) -> list[float]:
+    try:
+        return [float(v) for v in raw.split(",") if v.strip()]
+    except ValueError:
+        raise ValueError(f"unreadable trace from the analyzer: {raw[:40]!r}") from None
+
+
+def decode_real32(payload: bytes) -> list[float]:
+    """A REAL,32 trace block's payload as dBm values. R&S send it
+    little-endian by default (FORM:BORD SWAP); big-endian is tried when that
+    reads as nonsense, rather than assumed."""
+    import math
+    import struct
+
+    if len(payload) % 4:
+        raise ValueError(f"binary trace of {len(payload)} bytes is not whole 32-bit values")
+    n = len(payload) // 4
+    lo, hi = _PLAUSIBLE_DBM
+    for order in ("<", ">"):
+        vals = list(struct.unpack(f"{order}{n}f", payload))
+        if all(math.isfinite(v) and lo < v < hi for v in vals):
+            return vals
+    raise ValueError("binary trace from the analyzer does not read as levels in either byte order")
+
+
 class Analyzer:
     def __init__(self, host: str, port: int, link: Callable[..., Any] = Scpi) -> None:
         self.host, self.port = host, port
@@ -71,7 +101,7 @@ class Analyzer:
     def connect(self) -> str:
         self.s = self._link(self.host, self.port)
         self.idn = self.s.query("*IDN?")
-        self.s.error()                       # drain whatever was queued
+        self.clear_errors()                  # drain whatever was queued
         if "FSV" in self.idn.upper():
             # The FSV keeps its trace format across sessions, and a program
             # that left it REAL would hand TRAC:DATA? back as binary. ASCII is
@@ -101,6 +131,31 @@ class Analyzer:
             self.s = None
 
     # --------------------------------------------------------- plumbing
+    #: More stale errors than this and the queue is not draining: give up
+    #: rather than loop on a link that answers something else.
+    _DRAIN_MAX = 16
+
+    def clear_errors(self) -> list[str]:
+        """Empty the analyzer's error queue; return what was in it.
+
+        `send` reports a command's refusal by reading SYST:ERR?, which hands
+        back the OLDEST queued error -- so leftovers are blamed on whatever is
+        sent next. Measured: after a link desync the FSC3 kept a row of -410
+        "Query interrupted" through a backend restart (the queue is the
+        instrument's, not the session's), and the OBW setup's first three
+        commands each reported one. *CLS (already sent by sweep_once) clears
+        the queue; the reads after it confirm, and catch an analyzer that
+        ignored it.
+        """
+        self.s.write("*CLS")
+        stale: list[str] = []
+        for _ in range(self._DRAIN_MAX):
+            e = self.s.error()
+            if e is None:
+                break
+            stale.append(e)
+        return stale
+
     def send(self, cmd: str) -> str | None:
         """Write and return the instrument's complaint, or None if clean."""
         self.s.write(cmd)
@@ -335,8 +390,13 @@ class Analyzer:
         The point count comes from the data - SWE:POIN? is not implemented on
         this firmware and querying it would never answer.
         """
-        raw = self.q("TRAC:DATA? TRACE1", 25)
-        values = [float(v) for v in raw.split(",") if v.strip()]
+        # ASCII or a REAL,32 block, whichever the analyzer's data format is:
+        # nothing here sets the format on the FSC3 (FORM is not on its
+        # verified list), and one was found set to REAL. A link without block
+        # reads (VISA: the FSV is put in ASCII at connect) reads text.
+        block = getattr(self.s, "query_block", None)
+        raw = block("TRAC:DATA? TRACE1", 25) if block else self.q("TRAC:DATA? TRACE1", 25)
+        values = decode_real32(raw) if isinstance(raw, bytes) else parse_ascii_trace(raw)
         return values, _f(self.q("FREQ:STAR?")), _f(self.q("FREQ:STOP?"))
 
     def read_trace(self, single: bool = False) -> dict:

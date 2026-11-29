@@ -161,6 +161,29 @@ class FakeRig:
     async def zoom_end(self):
         self.trace.append("zoom end")
 
+    # The OBW capture: hands back `obw_trace`, or raises `obw_read_error`.
+    obw_trace: Any = None
+    obw_read_error: Optional[str] = None
+
+    async def obw_begin(self):
+        self.trace.append("obw begin")
+
+    async def obw_prepare(self, center_hz, span_hz, rbw_hz, vbw_hz, ref_level_dbm, detector):
+        self.trace.append(f"obw prepare center={_n(center_hz)} span={_n(span_hz)} rbw={_n(rbw_hz)} "
+                          f"vbw={_n(vbw_hz)} ref={_n(ref_level_dbm)} det={detector}")
+
+    async def obw_clear(self):
+        self.trace.append("obw clear")
+
+    async def obw_read(self):
+        self.trace.append("obw read")
+        if self.obw_read_error:
+            raise RuntimeError(self.obw_read_error)
+        return self.obw_trace
+
+    async def obw_end(self):
+        self.trace.append("obw end")
+
 
 def lora_cw(uid: str, points: list[tuple[float, int, int, Optional[float]]], **kw: Any) -> dict:
     return {

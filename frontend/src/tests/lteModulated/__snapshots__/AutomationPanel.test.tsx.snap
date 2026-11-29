@@ -9,7 +9,7 @@ exports[`LTE modulated automation panel > hands the backend its points and takes
   },
   "steps": [
     {
-      "label": "LTE modulated",
+      "label": "LTE Modulated",
       "points": [
         {
           "band": 2,

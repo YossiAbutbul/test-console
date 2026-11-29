@@ -10,6 +10,8 @@ import MenuOpenIcon from '@mui/icons-material/MenuOpenRounded'
 import { BenchPane } from './components/BenchInspector'
 import { DutLinkProvider } from './context/DutLinkContext'
 import { LogPanel } from './components/LogPanel'
+import { RigStatus } from './components/RigStatus'
+import { GlobalEStop } from './components/GlobalEStop'
 import { ChatPanel } from './components/ChatPanel'
 import { useChat } from './context/ChatContext'
 import { InstrumentsModal } from './components/InstrumentsModal'
@@ -588,7 +590,10 @@ export default function App() {
               page already shows its own output's state. This slot sits between
               the title and the keys, so what it holds takes its room from the
               title and never moves a key (see ToolbarSlots). */}
-          <Box sx={{ flex: '0 1 auto', minWidth: 0, overflow: 'hidden', display: 'flex', gap: 0.5 }}>
+          <Box sx={{ flex: '0 1 auto', minWidth: 0, maxWidth: '55%', overflow: 'hidden', display: 'flex', alignItems: 'center', gap: 0.5 }}>
+            {/* The two exceptions to "no pills": the DUT on air after a
+                manual Send, and a run going on another page (RigStatus). */}
+            <RigStatus activeId={activeId} onGo={setActiveId} />
             {/* With the inspector closed (the default below 1200 px) a page
                 waiting for the DUT had its only Connect control out of sight
                 behind an unlabelled glyph. This names the missing step and
@@ -604,6 +609,12 @@ export default function App() {
                 Connect DUT
               </Button>
             )}
+          </Box>
+          {/* On every page, left of the page's own keys as Load Pull has it.
+              Load Pull draws its own (it also clears its jog), so the key is
+              left out there; the Shift+Esc shortcut works on every page. */}
+          <Box sx={{ flexShrink: 0, display: 'flex', alignItems: 'center', ml: 1 }}>
+            <GlobalEStop showKey={activeId !== 'load-pull' && activeId !== 'lte-load-pull'} />
           </Box>
           <Box ref={setActionsEl} sx={{ flexShrink: 0, display: 'flex', alignItems: 'center' }} />
           <Tooltip title={paneOpen ? 'Hide inspector' : 'Show inspector'} placement="bottom-end">
@@ -690,8 +701,11 @@ export default function App() {
                   boxShadow: '-8px 0 24px rgba(0,0,0,0.18)',
                 }
               : null),
-            top: 0,
-            height: '100vh',
+            // Floating, it starts below the toolbar: from the top it covered
+            // the right-hand 320 px of the toolbar, which is where Run, Stop
+            // and E-Stop sit, so opening the Log mid-run hid the way out.
+            top: narrow ? TOP_BAR_H : 0,
+            height: narrow ? `calc(100vh - ${TOP_BAR_H}px)` : '100vh',
           },
         }}
       >

@@ -1,4 +1,4 @@
-"""The five sweeps and frequency accuracy, one point at a time: line-for-line ports of each test's
+"""The five sweeps, frequency accuracy and LoRa occupied bandwidth, one point at a time: line-for-line ports of each test's
 `createRun` in `frontend/src/tests/<id>/sweepTest.ts`.
 
 Each executor knows its points, the row a point produces, and the commands
@@ -22,8 +22,12 @@ from .judge import (
     AUTO_TONE_MAX_S, auto_tone_seconds, find_loss, off_air_reason, point_verdict, verdict_of,
     verdict_within_margin,
 )
+from ..obw import live as obw_live
+from ..obw.calc import compute_obw
+from ..obw.verdict import Unmeasured, judge as judge_obw
 from .models import (
-    BlePoint, FreqPoint, FreqSettings, LoraCwPoint, LoraModPoint, LteCwPoint, LteModPoint, PathLoss, StepIn,
+    BlePoint, FreqPoint, FreqSettings, LoraCwPoint, LoraModPoint, LteCwPoint, LteModPoint, ObwPoint,
+    ObwSettings, PathLoss, StepIn,
 )
 from .rig import Rig
 
@@ -224,6 +228,147 @@ class LoraModulated(_LoraBase):
         return await self.ctx.rig.lora_modulated(
             p.bandwidth, round(p.freq_mhz * 1_000_000), p.power_dbm, p.modem, p.datarate,
         )
+
+
+#: The modem field of the modulated command: LoRa, not FSK (device/lora.py Modem).
+MODEM_LORA = 1
+#: Allowed for the analyzer's setup and its trace read (a 25 s query at worst).
+_OBW_ANALYZER_S = 40.0
+
+
+class LoraObw(_LoraBase):
+    """LoRa occupied bandwidth: key the modulated signal, let the analyzer
+    hold its spectrum, read the trace and work the bandwidth out from it
+    (obw/calc.py). The analyzer is set up before the DUT keys and handed back
+    to clear write at the end of the step (obw/capture.py)."""
+
+    @property
+    def points(self) -> list[ObwPoint]:
+        return [ObwPoint(**p) for p in self.ctx.step.points]
+
+    @property
+    def settings(self) -> ObwSettings:
+        return self.ctx.step.obw or ObwSettings()
+
+    def step_timeout_s(self) -> float:
+        return self.ctx.settle_s + self.settings.hold_s + LORA_OVERHEAD_S + _OBW_ANALYZER_S
+
+    def blank_row(self, p: ObwPoint) -> Row:
+        return {
+            "freq_mhz": p.freq_mhz, "set_power_dbm": p.power_dbm, "bandwidth": p.bandwidth, "datarate": p.datarate,
+            "span_hz": p.span_hz, "rbw_set_hz": p.rbw_hz, "vbw_hz": p.vbw_hz, "percent": p.percent, "x_db": p.x_db,
+            "obw_min_hz": p.obw_min_hz, "obw_max_hz": p.obw_max_hz, "xdb_min_hz": p.xdb_min_hz,
+            "xdb_max_hz": p.xdb_max_hz, "edge_lo_mhz": p.edge_lo_mhz, "edge_hi_mhz": p.edge_hi_mhz,
+            "limit_label": p.limit_label,
+            "obw_hz": None, "obw_low_hz": None, "obw_high_hz": None, "center_offset_hz": None,
+            "xdb_hz": None, "xdb_low_hz": None, "xdb_high_hz": None,
+            "peak_dbm": None, "peak_hz": None, "channel_power_dbm": None, "noise_floor_dbm": None, "rbw_hz": None,
+            "trace_dbm": None, "trace_start_hz": None, "trace_stop_hz": None,
+            "note": "", "verdict": None, "ok": False, "status": None, "error": None,
+        }
+
+    async def before(self) -> None:
+        await self.ctx.rig.obw_begin()
+
+    async def measure(self, p: ObwPoint) -> Row:
+        """Analyzer set up -> TX on -> settle -> clear the hold -> hold ->
+        read the trace -> TX off, then the bandwidth from the trace."""
+        ctx = self.ctx
+        rig = ctx.rig
+        row = self.blank_row(p)
+        if ctx.cancel.is_set():
+            return row
+        freq_hz = round(p.freq_mhz * 1_000_000)
+        # The last point's trace is not this one's.
+        obw_live.clear()
+        try:
+            # Ranged to the power as it arrives after the cable, as a power read.
+            await rig.obw_prepare(
+                freq_hz, p.span_hz, p.rbw_hz, p.vbw_hz,
+                ref_level_for(p.power_dbm - ctx.expected_loss(p.freq_mhz)), self.settings.detector,
+            )
+            tx = await rig.lora_modulated(p.bandwidth, freq_hz, p.power_dbm, MODEM_LORA, p.datarate)
+            row["ok"] = tx.ok
+            row["status"] = tx.status
+            if not tx.ok:
+                row["error"] = f"tx status={tx.status}"
+                return row
+            await ctx.sleep(ctx.settle_s)
+            if ctx.cancel.is_set():
+                return row
+            await rig.obw_clear()
+            # Held for hold_s, the trace read every LIVE_EVERY_S on the way so
+            # the page can watch the max hold fill in; the last read is the
+            # point's result.
+            hold = self.settings.hold_s
+            held = 0.0
+            while True:
+                step = min(obw_live.LIVE_EVERY_S, hold - held)
+                await ctx.sleep(step)
+                held += step
+                if ctx.cancel.is_set():
+                    return row
+                cap = await rig.obw_read()
+                if held >= hold - 1e-9:
+                    break
+                obw_live.publish(ctx.step.uid, self._analysed(p, cap, ctx.expected_loss(p.freq_mhz)), held, hold)
+        except Exception as e:
+            row["ok"] = False
+            # A cancelled request is the operator stopping, not a fault.
+            row["error"] = None if ctx.cancel.is_set() else message(e)
+            return row
+        finally:
+            # Keyed down before the arithmetic: the trace is all it needs.
+            try:
+                await rig.stop()
+            except Exception:
+                pass  # reported by the end-of-run stop
+
+        result = self._analysed(p, cap, ctx.loss(p.freq_mhz), row)
+        obw_live.publish(ctx.step.uid, result, self.settings.hold_s, self.settings.hold_s)
+        return result
+
+    def _analysed(self, p: ObwPoint, cap: Any, loss: float, row: Optional[Row] = None) -> Row:
+        """The row for a captured trace: the bandwidths, the verdict, the notes.
+        Used for each live read during the hold and for the final one."""
+        row = dict(row) if row is not None else {**self.blank_row(p), "ok": True, "status": 0}
+        freq_hz = round(p.freq_mhz * 1_000_000)
+        row["trace_dbm"] = [round(v, 2) for v in cap.values_dbm]
+        row["trace_start_hz"] = cap.start_hz
+        row["trace_stop_hz"] = cap.stop_hz
+        try:
+            r = compute_obw(cap.values_dbm, cap.start_hz, cap.stop_hz, percent=p.percent, x_db=p.x_db,
+                            rbw_hz=cap.rbw_hz or p.rbw_hz)
+        except ValueError as e:
+            row["ok"] = False
+            row["error"] = f"OBW: {e}"
+            return row
+        # Widths and edges are relative: path loss moves only the levels.
+        row.update({
+            "obw_hz": r.obw_hz, "obw_low_hz": r.low_hz, "obw_high_hz": r.high_hz,
+            "center_offset_hz": r.center_hz - freq_hz,
+            "xdb_hz": r.xdb_hz, "xdb_low_hz": r.xdb_low_hz, "xdb_high_hz": r.xdb_high_hz,
+            "peak_dbm": r.peak_dbm + loss, "peak_hz": r.peak_hz,
+            "channel_power_dbm": None if r.channel_power_dbm is None else r.channel_power_dbm + loss,
+            "noise_floor_dbm": r.noise_floor_dbm, "rbw_hz": cap.rbw_hz,
+        })
+        notes = list(r.warnings)
+        try:
+            verdict, fails = judge_obw(r, p)
+            row["verdict"] = verdict
+            notes = fails + notes
+        except Unmeasured as e:
+            row["error"] = str(e)
+        row["note"] = "; ".join(notes)
+        return row
+
+    async def after(self) -> None:
+        await super().after()
+        obw_live.clear()
+        try:
+            await self.ctx.rig.obw_end()
+        except Exception as e:
+            self.ctx.note(f"could not hand the analyzer back: {message(e)}", "warn")
 
 
 # ---------------------------------------------------------------- LTE
@@ -639,9 +784,10 @@ EXECUTORS: dict[str, type[Executor]] = {
     "ble-cw": BleCw,
     "freq-accuracy": LoraFreqAccuracy,
     "lte-freq-accuracy": LteFreqAccuracy,
+    "lora-obw": LoraObw,
 }
 
 PROTOCOL_OF: dict[str, str] = {
     "power": "LoRa", "modulated": "LoRa", "lte-cw": "LTE", "lte-modulated": "LTE", "ble-cw": "BLE",
-    "freq-accuracy": "LoRa", "lte-freq-accuracy": "LTE",
+    "freq-accuracy": "LoRa", "lte-freq-accuracy": "LTE", "lora-obw": "LoRa",
 }

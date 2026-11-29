@@ -264,7 +264,7 @@ export const rowInvalid = (r: SweepRow): boolean => r.earfcn.trim() !== '' && (!
 
 export const lteModulatedTest: SweepTest<LteModulatedRaw, LteModulatedSettings, PlanPoint, ResultRow> = {
   id: 'lte-modulated',
-  label: 'LTE modulated',
+  label: 'LTE Modulated',
   protocol: 'LTE',
   setup: 'main',
   needs: 'lte-modem',

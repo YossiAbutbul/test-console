@@ -11,6 +11,19 @@ turns that heading into the version and date.
 ## [Unreleased]
 
 ### Added
+- LoRa Occupied BW page (LoRa → TX): keys LoRa modulation per row (frequency,
+  power, bandwidth, SF), max-holds it on the spectrum analyzer with the peak
+  detector (125 kHz: 500 kHz span, RBW 3 kHz, 10 s hold, as the bench's
+  existing OBW script), and works out the 99 % power bandwidth and the x dB bandwidth
+  from the trace itself (interpolated between bins, independent of the point
+  count). Judged by a chosen standard: FCC 15.247 (20 dB BW for 125/250 kHz,
+  6 dB BW for 500 kHz), ETSI EN 300 220-1 (99 % inside the operating
+  channel, fc ± OCW/2, held in the sub-band; measured its own way: RMS
+  detector, RBW 1–3 % of the channel, so 3 kHz at 250 kHz), custom
+  limits, or report only. The trace is drawn live, twice a second, as the
+  max hold fills in; afterwards the picked row's trace shows the occupied band
+  shaded with its edges and limits; results export and go to a report as the
+  other sweeps'. Analyzer only.
 - Test Sequence page (sidebar, Runs & Reports): chains the LoRa CW, LoRa
   modulated, LTE CW, LTE modulated and BLE CW sweeps into one run. Tests come
   from a library grouped by protocol (click +, double-click, or drag one
@@ -48,6 +61,8 @@ turns that heading into the version and date.
   keys show "Rig busy" and Send greys out, naming the run on hover.
 
 ### Changed
+- Sidebar headers use a capital on every word: Frequency Accuracy, Product
+  Reports, DC Supply (and the matching page titles).
 - Sidebar: Product reports' section is now Runs & Reports, with the Test
   Sequence above it.
 - The sweeps' planning moved out of their panels into one module per test
@@ -58,6 +73,31 @@ turns that heading into the version and date.
 - The app sidebar's scrollbar shows only while the pointer is over it.
 
 ### Fixed
+- Safety: an "On air" indicator in the toolbar after any manual Send (LoRa,
+  LTE, BLE), on every page, with its own Stop; it says "Maybe on air" when the
+  command got no answer. A run going on another page shows as "Running".
+- Safety: E-Stop on every page (Load Pull keeps its own), and Shift+Esc fires
+  it from anywhere. It halts the motor, cancels every run, stops the DUT,
+  powers an LTE modem down if an LTE test is on air, and turns the signal
+  generator's RF off.
+- Safety: the trombone and the RF switch refuse manual moves while a run holds
+  the rig (409 on the backend, keys disabled on their pages). Their Stop is
+  never held back.
+- Safety: the sidebar DC supply refuses more than 5 V (the analyzer allows 60);
+  higher voltages are set on the DC Analyzer page.
+- Safety: the re-cable prompt focuses Stop, not Continue, so a stray Enter
+  cannot resume the run. Manual Stop stays live while the DUT is on air even
+  if the link status says it is down. The floating inspector no longer covers
+  the toolbar keys below 1200 px.
+- Run on the sweep pages answered "HTTP 404" under `npm run dev`: the dev
+  server did not forward `/sequence` and `/runs` to the backend.
+- An FSC3 whose data format is set to binary (REAL) no longer breaks trace
+  reads: TRAC:DATA? is read as a length-prefixed block and decoded, rather
+  than as a text line that failed to parse and, at a newline byte inside the
+  data, left the rest of the block answering the session's later queries.
+- Errors left in the spectrum analyzer's error queue (it keeps them across a
+  reconnect) are cleared on connect and before an OBW setup, instead of
+  being reported as refusals of the next commands sent.
 - Opening a Test Sequence step froze the page for about half a second: every
   text field mounted its own copy of MUI's autofill keyframes, and with every
   page mounted each one restyled the whole app. They are added once now,

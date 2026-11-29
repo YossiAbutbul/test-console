@@ -36,6 +36,7 @@ SHEET_NAMES: dict[str, str] = {
     "lte-modulated-automation": "LTE Modulated",
     "lte-frequency-accuracy": "LTE Freq accuracy",
     "ble-cw-automation": "BLE CW",
+    "lora-occupied-bandwidth": "LoRa Occupied BW",
 }
 
 #: The columns in front of every test's own, in this order.

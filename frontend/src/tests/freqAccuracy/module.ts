@@ -5,7 +5,7 @@ import { FreqAccuracyPage } from './FreqAccuracyPage'
 
 export const freqAccuracyModule: TestModule = {
   id: 'freq-accuracy',
-  label: 'Frequency accuracy',
+  label: 'Frequency Accuracy',
   protocol: 'LoRa',
   group: 'TX',
   icon: createElement(TrackChangesIcon, { fontSize: 'small' }),

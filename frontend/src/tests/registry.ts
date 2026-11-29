@@ -7,6 +7,7 @@ import { powerSweepModule } from './powerSweep/module'
 import { freqAccuracyModule } from './freqAccuracy/module'
 import { lteFreqAccuracyModule } from './freqAccuracy/lteModule'
 import { modulatedModule } from './modulated/module'
+import { loraObwModule } from './loraObw/module'
 import { loadPullModule } from './loadPull/module'
 import { lteLoadPullModule } from './loadPull/lteModule'
 import { tromboneModule } from './trombone/module'
@@ -23,6 +24,7 @@ import type { TestModule } from './types'
 export const testRegistry: TestModule[] = [
   powerModule,
   modulatedModule,
+  loraObwModule,
   cwDebugModule,
   freqAccuracyModule,
   lteCwModule,

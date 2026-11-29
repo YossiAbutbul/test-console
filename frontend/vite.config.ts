@@ -25,6 +25,11 @@ export default defineConfig({
       '^/motor(/|$)': { target: backend, changeOrigin: true },
       '^/reports(/|$)': { target: backend, changeOrigin: true },
       '^/servo(/|$)': { target: backend, changeOrigin: true },
+      // The sweep pages and Test Sequence run through these. Unproxied, a
+      // GET fell through to index.html with a 200 (so polling looked fine)
+      // and Run's POST /sequence/run got Vite's own 404.
+      '^/sequence(/|$)': { target: backend, changeOrigin: true },
+      '^/runs(/|$)': { target: backend, changeOrigin: true },
       '^/test(/|$)': { target: backend, changeOrigin: true },
       '^/health$': { target: backend, changeOrigin: true },
     },

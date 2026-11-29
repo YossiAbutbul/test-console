@@ -133,7 +133,10 @@ function LibraryItem({ label, ariaLabel, first, color, count, disabled, onAdd, o
         ...(live ? {
           '&:hover': { bgcolor: alpha(t.palette.text.primary, 0.04) },
           '&:hover .lib-grip': { opacity: 0.55 },
-          '&:hover .lib-add': { bgcolor: color, color: t.palette.getContrastText(color) },
+          // The + fills in its protocol's colour only when the row is
+          // pointed at or the key has focus: at rest seven tinted keys
+          // in a column competed with the counts beside them.
+          '&:hover .lib-add, & .lib-add.Mui-focusVisible': { bgcolor: color, color: t.palette.getContrastText(color) },
           // Feedback on the press itself, not on release.
           '&:active': { cursor: 'grabbing', bgcolor: alpha(t.palette.text.primary, 0.07), transform: 'scale(0.985)' },
         } : null),
@@ -147,14 +150,16 @@ function LibraryItem({ label, ariaLabel, first, color, count, disabled, onAdd, o
         aria-hidden
         sx={{ fontSize: 18, width: 22, flexShrink: 0, color: 'text.secondary', opacity: 0, transition: 'opacity 120ms' }}
       />
-      <Typography noWrap sx={{ fontSize: 13, fontWeight: 500, flexGrow: 1, minWidth: 0 }}>{label}</Typography>
+      <Typography noWrap sx={{ fontSize: 13, fontWeight: 500, minWidth: 0 }}>{label}</Typography>
+      {/* The count beside the name it counts, not beside the +: crowded
+          against the key, the two read as one control. */}
       {count > 0 && (
         <Tooltip title={`${count} step${count === 1 ? '' : 's'} in the sequence`} enterDelay={400}>
           <Box
             component="span"
             aria-label={`${count} in the sequence`}
             sx={{
-              minWidth: 20, height: 18, px: 0.75, borderRadius: 9, flexShrink: 0,
+              minWidth: 20, height: 18, px: 0.75, ml: 0.5, borderRadius: 9, flexShrink: 0,
               display: 'inline-grid', placeItems: 'center',
               fontSize: 11, fontWeight: 600, fontVariantNumeric: 'tabular-nums',
               color, bgcolor: alpha(color, 0.14),
@@ -164,6 +169,7 @@ function LibraryItem({ label, ariaLabel, first, color, count, disabled, onAdd, o
           </Box>
         </Tooltip>
       )}
+      <Box sx={{ flexGrow: 1 }} />
       <Tooltip title="Add to the end" enterDelay={500}>
         <span>
           <IconButton
@@ -174,7 +180,7 @@ function LibraryItem({ label, ariaLabel, first, color, count, disabled, onAdd, o
             onClick={onAdd}
             sx={{
               width: 24, height: 24, ml: 0.25,
-              color, bgcolor: alpha(color, 0.12),
+              color: 'text.secondary', bgcolor: 'transparent',
               transition: 'background-color 120ms, color 120ms, transform 100ms ease-out',
               '&:hover': { bgcolor: color },
               '&:active': { transform: 'scale(0.9)' },

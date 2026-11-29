@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { useActiveRun } from '../../lib/useRunStatus'
 import { Box, Button, Stack, Tooltip, Typography } from '@mui/material'
 import ArrowBackIcon from '@mui/icons-material/ArrowBackRounded'
 import ArrowForwardIcon from '@mui/icons-material/ArrowForwardRounded'
@@ -149,6 +150,10 @@ export function TrombonePage({ group, active }: TestPageProps) {
     connectM.isPending || disconnectM.isPending || moveM.isPending ||
     jogPosM.isPending || jogNegM.isPending || goMinM.isPending ||
     goMaxM.isPending || stopM.isPending
+  // A run drives this axis itself, so every manual move waits for it to end
+  // (the backend refuses them too). Stop is never held back.
+  const run = useActiveRun()
+  const locked = !!run
 
   // Press-and-hold jog, as on Load Pull: hold an arrow (or focus the pad and
   // hold ← / →) to run the motor, release to stop. Blocked while a step or
@@ -195,7 +200,9 @@ export function TrombonePage({ group, active }: TestPageProps) {
               // key keeps its word and its width while the stop is in flight.
               startIcon={stopM.isPending ? <KeySpinner /> : <StopIcon />}
               onClick={() => stopM.mutate()}
-              disabled={!connected || stopM.isPending}
+              // Not held back by a disconnected status: a status poll that failed
+              // mid-move would otherwise grey out the one key that halts it.
+              disabled={stopM.isPending}
               sx={{ width: ACTION_W.default, minWidth: ACTION_W.default, height: CONTROL_H.md }}
             >
               Stop
@@ -297,7 +304,7 @@ export function TrombonePage({ group, active }: TestPageProps) {
                   <Button
                     variant="contained"
                     onClick={() => moveM.mutate()}
-                    disabled={!connected || busy || !targetInRange}
+                    disabled={!connected || busy || locked || !targetInRange}
                     startIcon={moveM.isPending ? <KeySpinner /> : <HazardGlyph kind="move" />}
                     sx={[{ width: ACTION_W.default, height: CONTROL_H.md, flexShrink: 0 }, hazardRingSx('move')]}
                   >
@@ -334,7 +341,9 @@ export function TrombonePage({ group, active }: TestPageProps) {
           <Section
             title="Step"
             panel
-            hint={hasLimits
+            hint={run
+              ? `${run} is running: the trombone is held still until it ends. Stop stays live.`
+              : hasLimits
               ? `Steps of ${JOG_STEP_MM} mm (${pulseNum(JOG_STEP_PULSES)}), clamped to the soft limits.`
               : `Steps of ${JOG_STEP_MM} mm. No soft limits set — travel is not bounded.`}
           >
@@ -346,7 +355,7 @@ export function TrombonePage({ group, active }: TestPageProps) {
                 <JogPad
                   dir={jog.dir}
                   focused={jog.focused}
-                  disabled={!connected || busy}
+                  disabled={!connected || busy || locked}
                   onStart={jog.start}
                   onStop={jog.stop}
                   onKeyDown={jog.onKeyDown}
@@ -365,14 +374,14 @@ export function TrombonePage({ group, active }: TestPageProps) {
                   value={String(jogSpeed)}
                   options={JOG_SPEEDS}
                   onChange={(v) => setJogSpeed(Number(v))}
-                  disabled={!connected || busy}
+                  disabled={!connected || busy || locked}
                 />
               </Box>
               <Button
                 variant="outlined"
                 startIcon={jogNegM.isPending ? <KeySpinner /> : <ArrowBackIcon />}
                 onClick={() => jogNegM.mutate()}
-                disabled={!connected || busy}
+                disabled={!connected || busy || locked}
                 aria-label={`Step down ${JOG_STEP_MM} mm`}
                 sx={[STEP_KEY_SX, hazardRingSx('move')]}
               >
@@ -382,7 +391,7 @@ export function TrombonePage({ group, active }: TestPageProps) {
                 variant="outlined"
                 endIcon={jogPosM.isPending ? <KeySpinner /> : <ArrowForwardIcon />}
                 onClick={() => jogPosM.mutate()}
-                disabled={!connected || busy}
+                disabled={!connected || busy || locked}
                 aria-label={`Step up ${JOG_STEP_MM} mm`}
                 sx={[STEP_KEY_SX, hazardRingSx('move')]}
               >
@@ -396,7 +405,7 @@ export function TrombonePage({ group, active }: TestPageProps) {
                     variant="outlined"
                     startIcon={goMinM.isPending ? <KeySpinner /> : <FirstPageIcon />}
                     onClick={() => goMinM.mutate()}
-                    disabled={!connected || busy || !hasLimits}
+                    disabled={!connected || busy || locked || !hasLimits}
                     sx={[STEP_KEY_SX, hazardRingSx('move')]}
                   >
                     Go min
@@ -409,7 +418,7 @@ export function TrombonePage({ group, active }: TestPageProps) {
                     variant="outlined"
                     endIcon={goMaxM.isPending ? <KeySpinner /> : <LastPageIcon />}
                     onClick={() => goMaxM.mutate()}
-                    disabled={!connected || busy || !hasLimits}
+                    disabled={!connected || busy || locked || !hasLimits}
                     sx={[STEP_KEY_SX, hazardRingSx('move')]}
                   >
                     Go max

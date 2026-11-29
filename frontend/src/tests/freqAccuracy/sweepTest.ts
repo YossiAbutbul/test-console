@@ -73,7 +73,7 @@ function makeTest(radioId: RadioId): SweepTest<FreqRaw, FreqSettings, PlanPoint,
   return {
     // The page's registry ids, so a step's report lands on its page's tab.
     id: lte ? 'lte-freq-accuracy' : 'freq-accuracy',
-    label: `${radioId} frequency accuracy`,
+    label: `${radioId} Frequency Accuracy`,
     protocol: radioId,
     setup: 'main',
     fromPage: () => {

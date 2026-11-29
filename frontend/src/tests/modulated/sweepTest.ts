@@ -143,7 +143,7 @@ export const rowInvalid = (r: SweepRow): boolean =>
 
 export const modulatedTest: SweepTest<ModulatedRaw, ModulatedSettings, PlanPoint, ResultRow> = {
   id: 'modulated',
-  label: 'LoRa modulated',
+  label: 'LoRa Modulated',
   protocol: 'LoRa',
   setup: 'main',
   fromPage: () => {

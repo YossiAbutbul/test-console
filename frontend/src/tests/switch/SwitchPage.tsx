@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { useActiveRun } from '../../lib/useRunStatus'
 import {
   Autocomplete, Box, Button, Stack, TextField, Tooltip, Typography,
 } from '@mui/material'
@@ -135,6 +136,10 @@ export function SwitchPage({ group, active }: TestPageProps) {
   const busy =
     connectM.isPending || disconnectM.isPending || moveM.isPending ||
     gotoM.isPending || saveM.isPending
+  // A run drives this axis itself, so every manual move waits for it to end
+  // (the backend refuses them too). Stop is never held back.
+  const run = useActiveRun()
+  const locked = !!run
 
   const statusDetail = [s?.port, s?.idn].filter(Boolean).join(' · ')
   const nudge = (by: number) => setAngle((a) => clampAngle(a + by))
@@ -152,7 +157,7 @@ export function SwitchPage({ group, active }: TestPageProps) {
         <Button
           variant="outlined"
           sx={nudgeSx}
-          disabled={!connected || busy || (by < 0 ? angle <= ANGLE_MIN : angle >= ANGLE_MAX)}
+          disabled={!connected || busy || locked || (by < 0 ? angle <= ANGLE_MIN : angle >= ANGLE_MAX)}
           onClick={() => nudge(by)}
           aria-label={aria}
         >
@@ -240,12 +245,12 @@ export function SwitchPage({ group, active }: TestPageProps) {
               hazard key. A filled Go key used to mean "current path" while a
               filled Move meant "primary" -- one colour, two meanings. The
               Selected tile is what says which path is on. */}
-          <Section title="Presets" panel hint="Positions stored on the servo itself.">
+          <Section title="Presets" panel hint={run ? `${run} is running: the switch is held still until it ends.` : 'Positions stored on the servo itself.'}>
             <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
               <Button
                 variant="outlined"
                 onClick={() => gotoM.mutate('VNA')}
-                disabled={!connected || busy}
+                disabled={!connected || busy || locked}
                 startIcon={gotoPending('VNA') ? <KeySpinner /> : <HazardGlyph kind="path" />}
                 sx={[{ width: ACTION_W.default, height: CONTROL_H.md }, hazardRingSx('path')]}
               >
@@ -254,7 +259,7 @@ export function SwitchPage({ group, active }: TestPageProps) {
               <Button
                 variant="outlined"
                 onClick={() => gotoM.mutate('PCB')}
-                disabled={!connected || busy}
+                disabled={!connected || busy || locked}
                 startIcon={gotoPending('PCB') ? <KeySpinner /> : <HazardGlyph kind="path" />}
                 sx={[{ width: ACTION_W.default, height: CONTROL_H.md }, hazardRingSx('path')]}
               >
@@ -283,7 +288,7 @@ export function SwitchPage({ group, active }: TestPageProps) {
                 }}
                 onFocus={selectOnFocus}
                 inputProps={{ min: ANGLE_MIN, max: ANGLE_MAX, step: 1 }}
-                disabled={!connected || busy}
+                disabled={!connected || busy || locked}
                 sx={{
                   width: 82,
                   '& input': { fontFamily: MONO, textAlign: 'center', fontWeight: 600 },
@@ -295,7 +300,7 @@ export function SwitchPage({ group, active }: TestPageProps) {
               <Button
                 variant="outlined"
                 onClick={() => moveM.mutate()}
-                disabled={!connected || busy}
+                disabled={!connected || busy || locked}
                 // Drives the servo, so it is a hazard key like Go VNA / Go PCB.
                 startIcon={moveM.isPending ? <KeySpinner /> : <HazardGlyph kind="path" />}
                 sx={[{ width: ACTION_W.default, height: CONTROL_H.md }, hazardRingSx('path')]}
@@ -311,7 +316,7 @@ export function SwitchPage({ group, active }: TestPageProps) {
                 variant="outlined"
                 startIcon={savePending('VNA') ? <KeySpinner /> : <SaveIcon />}
                 onClick={() => saveM.mutate('VNA')}
-                disabled={!connected || busy}
+                disabled={!connected || busy || locked}
                 sx={actionSx(ACTION_W.wide)}
               >
                 Store as VNA
@@ -320,7 +325,7 @@ export function SwitchPage({ group, active }: TestPageProps) {
                 variant="outlined"
                 startIcon={savePending('PCB') ? <KeySpinner /> : <SaveIcon />}
                 onClick={() => saveM.mutate('PCB')}
-                disabled={!connected || busy}
+                disabled={!connected || busy || locked}
                 sx={actionSx(ACTION_W.wide)}
               >
                 Store as PCB

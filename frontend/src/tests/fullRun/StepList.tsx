@@ -124,9 +124,11 @@ interface Drag {
   to: number
   startY: number
   dy: number
-  /** Each item's top and height as the drag began. */
+  /** Each item's top and height as the drag began, and the part of that
+   *  height that is its group's heading (0 for a row without one). */
   tops: number[]
   heights: number[]
+  heads: number[]
 }
 
 export function StepList({
@@ -185,18 +187,22 @@ export function StepList({
     const m = measure()
     setDrag({
       uid, from: index, to: index, startY: e.clientY, dy: 0,
-      tops: m.map((x) => x.top), heights: m.map((x) => x.height),
+      tops: m.map((x) => x.top), heights: m.map((x) => x.height), heads: steps.map((_, j) => headOf(j)),
     })
   }
+  /** A row's own height and middle, without the heading above it: the
+   *  headings stay where they are while rows move under them. */
+  const rowH = (d: Drag, i: number) => d.heights[i] - d.heads[i]
+  const rowMid = (d: Drag, i: number) => d.tops[i] + d.heads[i] + rowH(d, i) / 2
   const onPointerMove = (e: PointerEvent<HTMLButtonElement>) => {
     if (!drag) return
     const dy = e.clientY - drag.startY
     // The place whose middle the dragged row's middle has passed.
-    const mid = drag.tops[drag.from] + drag.heights[drag.from] / 2 + dy
+    const mid = rowMid(drag, drag.from) + dy
     let to = 0
     for (let i = 0; i < n; i++) {
       if (i === drag.from) continue
-      if (drag.tops[i] + drag.heights[i] / 2 < mid) to++
+      if (rowMid(drag, i) < mid) to++
     }
     // Within its protocol's group: the sequence is kept grouped, so a place
     // in another group is one it would not stay in.
@@ -205,15 +211,22 @@ export function StepList({
   }
   const onPointerUp = () => {
     if (!drag) return
-    const { uid, from, to, dy, tops, heights } = drag
+    const { uid, from, to, dy, tops, heads } = drag
     setDrag(null)
     if (to === from) {
       setSettle({ uid, offset: dy })
       return
     }
     onMove(from, to)
-    const newTop = to > from ? tops[to] + heights[to] - heights[from] : tops[to]
-    setSettle({ uid, offset: tops[from] + dy - newTop })
+    // Where the row lands, in rows: its group's heading stays at the top of
+    // the group, whichever row is first, and the rows stack under it in the
+    // new order.
+    const [lo, hi] = groupOf(from)
+    const order = Array.from({ length: hi - lo + 1 }, (_, k) => lo + k).filter((j) => j !== from)
+    order.splice(to - lo, 0, from)
+    let newRowTop = tops[lo] + heads[lo]
+    for (const j of order.slice(0, to - lo)) newRowTop += rowH(drag, j)
+    setSettle({ uid, offset: tops[from] + heads[from] + dy - newRowTop })
   }
 
   /** The first and last index of the protocol group step `i` is in. */
@@ -252,7 +265,8 @@ export function StepList({
     if (dropAt && i >= dropAt.index) return ROW_H
     if (!drag) return 0
     if (uid === drag.uid) return drag.dy
-    const h = drag.heights[drag.from]
+    // By the dragged row's own height: a heading it carries stays put.
+    const h = rowH(drag, drag.from)
     if (drag.from < drag.to && i > drag.from && i <= drag.to) return -h
     if (drag.to < drag.from && i >= drag.to && i < drag.from) return h
     return 0
@@ -407,16 +421,17 @@ export function StepList({
           >
             {/* The setup's heading over its group, as a grouped list heads
                 its sections: name, and the re-cable getting here costs.
-                Hidden, not removed, while a row is dragged -- it describes
-                the order being dragged away from. */}
+                Drawn in the group's first row but held in place while rows
+                are dragged and settle: it moves by the opposite of its row,
+                on the same curve, so the rows slide under a still heading. */}
             {s.group && (
               <Box
                 sx={{
                   height: GROUP_H, display: 'flex', alignItems: 'center', gap: 1, px: 1.5,
-                  visibility: drag ? 'hidden' : 'visible',
-                  // The row moves down to make the gap; its heading stays
-                  // where it was, so the gap opens inside its own group.
-                  transform: dropAt?.underHead && dropAt.index === i ? `translateY(${-ROW_H}px)` : 'none',
+                  // A test from the library: the row moves down to make the
+                  // gap and its heading stays, so the gap opens in its group.
+                  transform: dropAt?.underHead && dropAt.index === i ? `translateY(${-ROW_H}px)`
+                    : drag || settle ? `translateY(${-offsetOf(s.uid, i)}px)` : 'none',
                   transition: animate ? SLIDE : 'none',
                   [REDUCED_MOTION]: { transition: 'none' },
                 }}

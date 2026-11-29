@@ -3,6 +3,7 @@
     POST /sequence/run       start (409 while any run holds the rig)
     GET  /sequence/status    where it is: steps, the point in hand, a prompt
     GET  /sequence/rows      one step's rows, from index `since`
+    GET  /sequence/obw-live  the OBW trace being held now
     POST /sequence/recable   answer a re-cable prompt
     POST /sequence/cancel    Stop
 
@@ -24,13 +25,15 @@ from ..device.device import Device
 from ..sequence import runner
 from ..sequence.runner import PAGE_RUN_PREFIX
 from ..sequence.models import (
-    BlePoint, FreqPoint, FreqStage, LoraCwPoint, LoraModPoint, LteCwPoint, LteModPoint, PowerSource,
+    BlePoint, FreqPoint, FreqStage, LoraCwPoint, LoraModPoint, LteCwPoint, LteModPoint, ObwPoint, PowerSource,
     RecableAnswer,
     SequenceIn, SequenceStatus,
 )
 from ..sequence.rig import BlePowerSet, BleWrite, Reading, TxResult
 from ..sweep.models import MIN_SETTLE_MS
 from ..freqacc import zoom
+from ..obw import capture as obw_capture
+from ..obw import live as obw_live_slot
 from .errors import handle_driver_errors
 from .instruments._bus import bus
 from .instruments._state import state as instrument_state
@@ -56,6 +59,7 @@ _POINT_MODELS = {
     "power": LoraCwPoint, "modulated": LoraModPoint, "lte-cw": LteCwPoint,
     "lte-modulated": LteModPoint, "ble-cw": BlePoint,
     "freq-accuracy": FreqPoint, "lte-freq-accuracy": FreqPoint,
+    "lora-obw": ObwPoint,
 }
 
 
@@ -210,6 +214,31 @@ class LiveRig:
 
         await bus("spectrum").call(release, timeout=15.0)
 
+    # The occupied-bandwidth capture, likewise on the analyzer's bus.
+    async def obw_begin(self) -> None:
+        self._analyzer()
+        # Span, RBW, detector and trace mode all change: the next power read
+        # sets the analyzer up again rather than trusting it.
+        instrument_state.spectrum_applied = None
+
+    async def obw_prepare(self, center_hz: float, span_hz: float, rbw_hz: float, vbw_hz: float,
+                          ref_level_dbm: float, detector: str) -> None:
+        await bus("spectrum").call(obw_capture.prepare, self._analyzer(), center_hz, span_hz, rbw_hz, vbw_hz,
+                                   ref_level_dbm, detector, timeout=30.0)
+
+    async def obw_clear(self) -> None:
+        await bus("spectrum").call(obw_capture.clear, self._analyzer(), timeout=15.0)
+
+    async def obw_read(self) -> obw_capture.Capture:
+        # TRAC:DATA? is given 25 s by the driver; the rest is one query.
+        return await bus("spectrum").call(obw_capture.read, self._analyzer(), timeout=35.0)
+
+    async def obw_end(self) -> None:
+        an = instrument_state.spectrum
+        if an is None:
+            return
+        await bus("spectrum").call(obw_capture.release, an, timeout=15.0)
+
 
 def _check_points(seq: SequenceIn) -> None:
     """Every step's points as its test reads them, before anything is keyed: a
@@ -225,6 +254,8 @@ def _check_points(seq: SequenceIn) -> None:
             raise HTTPException(422, f"step {i + 1} ({step.label}) has no points")
         if step.test in ("freq-accuracy", "lte-freq-accuracy"):
             _check_freq(i, step)
+        if step.test == "lora-obw" and step.obw is None:
+            raise HTTPException(422, f"step {i + 1} ({step.label}): no OBW capture settings")
 
 
 def _check_freq(i: int, step) -> None:
@@ -263,6 +294,13 @@ async def status() -> SequenceStatus:
 @router.get("/rows")
 async def rows(step: str, since: int = 0) -> list[dict]:
     return runner.rows(step, max(0, since))
+
+
+@router.get("/obw-live")
+async def obw_live() -> dict:
+    """The OBW point being held right now, analysed, or {} between points:
+    the page draws the max hold as it fills in (obw/live.py)."""
+    return obw_live_slot.get() or {}
 
 
 @router.post("/recable", response_model=SequenceStatus)

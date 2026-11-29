@@ -6,7 +6,7 @@ import { LteFreqAccuracyPage } from './FreqAccuracyPage'
 /** The LoRa page's twin on the LTE CW command; see FreqAccuracyPage. */
 export const lteFreqAccuracyModule: TestModule = {
   id: 'lte-freq-accuracy',
-  label: 'Frequency accuracy',
+  label: 'Frequency Accuracy',
   protocol: 'LTE',
   group: 'TX',
   icon: createElement(TrackChangesIcon, { fontSize: 'small' }),

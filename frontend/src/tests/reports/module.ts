@@ -10,7 +10,7 @@ const ReportsPage = lazyNamed(() => import('./ReportsPage'), 'ReportsPage')
  *  `protocol` is required by the type and means nothing here. */
 export const reportsModule: TestModule = {
   id: 'reports',
-  label: 'Product reports',
+  label: 'Product Reports',
   protocol: 'LoRa',
   group: 'Runs & Reports',
   root: true,
