@@ -1,0 +1,222 @@
+/**
+ * Takes the annotated screenshots for docs/user-guide/ from the running app.
+ * Every shot is the whole app window at 1440 x 900, as on the bench PC, in the
+ * Light theme, with the buttons to press boxed and numbered in red.
+ *
+ * SAFETY: the rig is live. Every request the page makes other than a GET is
+ * aborted in the browser, so nothing this script clicks can transmit, move
+ * the trombone, switch the RF path or power anything. GETs are status reads.
+ * The DUT link is faked (GET /ble/status answered here) so test pages show
+ * Send / Run as they look with a unit connected.
+ *
+ * Usage (backend on :8000 and `npm run dev` on :5173 already running):
+ *
+ *   npm i --no-save --prefix %TEMP%\pw playwright-core
+ *   set NODE_PATH=%TEMP%\pw\node_modules
+ *   node docs\user-guide\tools\capture.cjs [shot names...]
+ */
+const path = require('path')
+const { chromium } = require('playwright-core')
+
+const BASE = 'http://localhost:5173'
+const OUT = path.join(__dirname, '..', 'img')
+const W = 1440
+const H = 900
+
+const DUT = { connected: true, address: 'D4:A1:B2:C3:E4:F5', name: 'Sonata2IL', transport_ready: true, transport_error: null }
+
+// Target forms: { aria }, { text | anyText | starts, sel?, i? }, { heading }
+// (the card holding that title), { rect: [x, y, w, h] }, { css }, { primary }
+// (the page's main key: Send / Run / Measure). maxY, minX, maxX and inDialog
+// narrow the match; up / card widen it to an ancestor.
+const MAIN_KEY = { primary: true }
+const STOP = { text: 'Stop', maxY: 60 }
+const ESTOP = { aria: 'E-Stop: emergency stop' }
+const CONNECT = { text: 'Connect', minX: 300, maxX: 1120 }
+
+const SHOTS = [
+  { name: 'overview', page: 'power', marks: [
+    { rect: [6, 46, 228, 752] }, { rect: [612, 6, 450, 40] }, { rect: [1133, 4, 296, 720] },
+    { rect: [8, 808, 224, 64] }, { aria: 'Settings' }] },
+  { name: 'instruments', page: 'power', clicks: [{ aria: 'Manage all instruments' }], marks: [
+    { text: 'Connect', inDialog: true }, { starts: 'Connect all' }] },
+  { name: 'dc-supply', page: 'power', marks: [{ aria: 'DC supply voltage', up: '.MuiInputBase-root' }, { aria: 'Connect the DC analyzer' }] },
+  { name: 'dut-connect', page: 'power', marks: [
+    { css: '[role=combobox]', minX: 1100 }, { text: 'Scan' }, { css: 'input[placeholder^="Pick from scan"]', up: '.MuiInputBase-root' },
+    { text: 'Connect', minX: 1100 }] },
+  { name: 'path-loss', page: 'power', clicks: [{ aria: 'Edit path loss per frequency' }], marks: [
+    { css: 'input', inDialog: true, up: '.MuiInputBase-root' }, { text: 'Add row' }, { text: 'Save' }] },
+
+  { name: 'lora-cw-manual', page: 'power', dut: true, marks: [{ heading: 'Transmit' }, { heading: 'Measure' }, MAIN_KEY, { text: 'Read' }, STOP, ESTOP] },
+  { name: 'lora-cw-auto', page: 'power', dut: true, tab: 'Automation', marks: [
+    { heading: 'Sweep' }, { aria: 'Sweep settings' }, MAIN_KEY, { text: 'Graph' }, { text: 'Export' }, { text: 'Add to report' }] },
+  { name: 'power-source', page: 'power', dut: true, tab: 'Automation', clicks: [MAIN_KEY], marks: [
+    { text: 'Power sensor', inDialog: true, up: '.MuiToggleButtonGroup-root, [role=group]' }, { text: 'Start Run' }] },
+  { name: 'lora-modulated', page: 'modulated', dut: true, marks: [{ heading: 'Transmit' }, MAIN_KEY, STOP] },
+  { name: 'lora-obw', page: 'lora-obw', dut: true, marks: [{ heading: 'Sweep' }, { heading: 'Measure' }, MAIN_KEY, { heading: 'Trace' }] },
+  { name: 'freq-accuracy', page: 'freq-accuracy', dut: true, marks: [{ heading: 'Transmit' }, { heading: 'Measure' }, MAIN_KEY, { heading: 'Measurement' }] },
+  { name: 'voltage-sweep', page: 'supply-cw', dut: true, marks: [{ heading: 'Sweep' }, { heading: 'Supply' }, MAIN_KEY] },
+  { name: 'mode-sweep', page: 'power-sweep', dut: true, marks: [{ heading: 'Sweep ranges' }, { heading: 'Common settings' }, MAIN_KEY, { text: 'Graph' }, { text: 'Export' }] },
+  { name: 'load-pull-setup', page: 'load-pull', dut: true, marks: [
+    { aria: 'Instruments: Blocking', card: true }, { heading: 'Connections' }, { text: 'Confirm path' }, { text: 'View setup' }, { heading: 'Test point', i: 1 }, ESTOP] },
+  { name: 'load-pull-trombone', page: 'load-pull', dut: true, scrollTo: 'Move trombone', marks: [
+    { heading: 'Move trombone' }, { heading: 'Controls' }, { text: 'Set…' }, MAIN_KEY, ESTOP] },
+  { name: 'lora-debug', page: 'cw-debug', dut: true, marks: [{ heading: 'Transmit' }, MAIN_KEY, STOP] },
+
+  { name: 'lte-cw-manual', page: 'lte-cw', dut: true, marks: [
+    { anyText: ['Modem off', 'Modem on'], maxY: 60 }, { text: 'EARFCN', maxY: 200 }, { aria: 'Bands in use' }, { heading: 'Transmit' }, MAIN_KEY] },
+  { name: 'lte-cw-auto', page: 'lte-cw', dut: true, tab: 'Automation', marks: [{ heading: 'Sweep' }, MAIN_KEY, { anyText: ['Modem off', 'Modem on'], maxY: 60 }] },
+  { name: 'lte-modulated', page: 'lte-modulated', dut: true, marks: [{ heading: 'Transmit' }, MAIN_KEY, STOP] },
+  { name: 'lte-freq-accuracy', page: 'lte-freq-accuracy', dut: true, marks: [{ heading: 'Transmit' }, { heading: 'Measure' }, MAIN_KEY, { anyText: ['Modem off', 'Modem on'], maxY: 60 }] },
+  { name: 'lte-voltage-sweep', page: 'lte-supply-cw', dut: true, marks: [{ heading: 'Sweep' }, { heading: 'Supply' }, MAIN_KEY] },
+  { name: 'lte-load-pull', page: 'lte-load-pull', dut: true, marks: [{ heading: 'Test point', i: 1 }, { text: 'EARFCN', minX: 300 }, MAIN_KEY] },
+
+  { name: 'ble-cw-manual', page: 'ble-cw', dut: true, marks: [{ text: 'Channel', maxY: 200 }, { heading: 'Transmit' }, MAIN_KEY, STOP] },
+  { name: 'ble-cw-auto', page: 'ble-cw', dut: true, tab: 'Automation', marks: [{ heading: 'Sweep' }, MAIN_KEY] },
+  { name: 'ble-voltage-sweep', page: 'ble-supply-cw', dut: true, marks: [{ heading: 'Sweep' }, { heading: 'Supply' }, MAIN_KEY] },
+
+  { name: 'test-sequence', page: 'full-run', dut: true, marks: [
+    { heading: 'Tests' }, { aria: 'Add LoRa CW' }, { text: 'Open steps' }, { text: 'Save steps' }, MAIN_KEY] },
+  { name: 'sequence-setups', page: 'full-run', dut: true, clicks: [{ text: 'Setups' }], marks: [] },
+  { name: 'reports', page: 'reports', marks: [{ aria: 'Switch report' }, { text: 'Remove results' }, { anyText: ['Export Excel'] }] },
+
+  { name: 'trombone', page: 'trombone', marks: [CONNECT, { heading: 'Move to' }, { heading: 'Step' }, STOP] },
+  { name: 'switch', page: 'switch', marks: [CONNECT, { text: 'Go VNA' }, { text: 'Go PCB' }, { heading: 'Manual angle' }] },
+  { name: 'network-analyzer', page: 'network-analyzer', marks: [CONNECT, { heading: 'Sweep range' }, { heading: 'Markers' }, { text: 'Sweep S11' }, { text: 'To path loss' }] },
+  { name: 'signal-generator', page: 'signal-generator', marks: [{ text: 'Config', minX: 300 }, CONNECT, { heading: 'Output' }, { anyText: ['RF off', 'RF on'], maxY: 60 }] },
+  { name: 'power-meter', page: 'power-meter', marks: [CONNECT, { text: 'Read', sel: '[role=tab]' }, { text: 'Continuous' }, { text: 'Read', maxY: 60 }] },
+  { name: 'dc-analyzer', page: 'dc-analyzer', marks: [CONNECT, { heading: 'Output' }, { anyText: ['Output off', 'Output on'], maxY: 60 }] },
+  { name: 'spectrum', page: 'spectrum', marks: [CONNECT, { heading: 'Frequency' }, { text: 'Sweep once' }, { text: 'Go live' }, { text: 'Peak search' }] },
+]
+
+/** In the page: find a visible element for a target and return its rect. */
+function locate(t) {
+  const vis = (el) => {
+    if (!el.getClientRects().length) return false
+    const r = el.getBoundingClientRect()
+    return r.width > 0 && r.height > 0
+  }
+  const ok = (el) => {
+    if (!vis(el)) return false
+    const r = el.getBoundingClientRect()
+    if (t.maxY != null && r.y > t.maxY) return false
+    if (t.minX != null && r.x < t.minX) return false
+    if (t.maxX != null && r.x > t.maxX) return false
+    if (t.inDialog && !el.closest('[role=dialog]')) return false
+    return true
+  }
+  const border = (a) => { const cs = getComputedStyle(a); return parseFloat(cs.borderTopWidth) > 0 && cs.borderTopStyle !== 'none' }
+  const ownText = (el) => [...el.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).join('').trim()
+  const box = (el) => { const r = el.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height } }
+  if (t.rect) { const [x, y, w, h] = t.rect; return { x, y, width: w, height: h } }
+  if (t.primary) {
+    const hide = [...document.querySelectorAll('[aria-label="Hide Connection panel"],[aria-label="Show Connection panel"]')].find(vis)
+    const lim = hide ? hide.getBoundingClientRect().x : 1100
+    const bs = [...document.querySelectorAll('button')].filter((b) => vis(b) && b.getBoundingClientRect().y >= 0 && b.getBoundingClientRect().y < 60
+      && b.getBoundingClientRect().x < lim && b.getBoundingClientRect().x > 300)
+    bs.sort((a, b) => b.getBoundingClientRect().x - a.getBoundingClientRect().x)
+    return bs[0] ? box(bs[0]) : null
+  }
+  let list = []
+  if (t.aria) list = [...document.querySelectorAll(`[aria-label="${t.aria}"]`)]
+  else if (t.css) list = [...document.querySelectorAll(t.css)]
+  else if (t.text || t.anyText || t.starts) {
+    const want = t.anyText || [t.text]
+    list = [...document.querySelectorAll(t.sel || 'button,[role=tab],[role=button],a')]
+      .filter((el) => { const x = el.innerText.trim().replace(/\s+/g, ' '); return want.includes(x) || (t.starts && x.startsWith(t.starts)) })
+  } else if (t.heading) {
+    list = [...document.querySelectorAll('h1,h2,h3,h4,h5,h6,p,span,div')]
+      .filter((el) => ownText(el) === t.heading)
+      .map((el) => {
+        for (let a = el.parentElement; a && a !== document.body; a = a.parentElement) {
+          if (border(a) && a.getBoundingClientRect().height > 60) return a // the card
+        }
+        return el
+      })
+  }
+  list = list.filter(ok)
+  let el = list[t.i || 0]
+  if (!el) return null
+  if (t.up) el = el.closest(t.up) || el
+  if (t.card) for (let a = el.parentElement; a && a !== document.body; a = a.parentElement) if (border(a)) { el = a; break }
+  return box(el)
+}
+
+function drawMarks(rects) {
+  const RED = '#E11D48'
+  for (const [n, r] of rects.entries()) {
+    if (!r) continue
+    const frame = document.createElement('div')
+    Object.assign(frame.style, {
+      position: 'fixed', left: `${r.x - 4}px`, top: `${r.y - 4}px`, width: `${r.width + 8}px`, height: `${r.height + 8}px`,
+      border: `3px solid ${RED}`, borderRadius: '9px', zIndex: 2147483646, pointerEvents: 'none', boxSizing: 'border-box',
+    })
+    const b = document.createElement('div')
+    b.textContent = String(n + 1)
+    Object.assign(b.style, {
+      position: 'fixed', left: `${Math.max(2, r.x - 18)}px`, top: `${Math.max(2, r.y - 18)}px`, width: '30px', height: '30px', borderRadius: '50%',
+      background: RED, color: '#fff', font: '700 16px/30px Segoe UI, sans-serif', textAlign: 'center',
+      border: '2px solid #fff', boxSizing: 'content-box', zIndex: 2147483647, pointerEvents: 'none',
+    })
+    document.body.append(frame, b)
+  }
+}
+
+async function click(page, t) {
+  const r = await page.evaluate(locate, t)
+  if (!r) throw new Error(`no element to click for ${JSON.stringify(t)}`)
+  await page.mouse.click(r.x + r.width / 2, r.y + r.height / 2)
+  await page.waitForTimeout(900)
+}
+
+;(async () => {
+  const only = process.argv.slice(2)
+  const browser = await chromium.launch({ channel: 'chrome' })
+  for (const s of SHOTS) {
+    if (only.length && !only.includes(s.name)) continue
+    const ctx = await browser.newContext({ viewport: { width: W, height: H }, deviceScaleFactor: 1.5, colorScheme: 'light' })
+    await ctx.addInitScript((id) => {
+      localStorage.setItem('app-theme-pref', JSON.stringify('light'))
+      localStorage.setItem('active-page-v1', JSON.stringify(id))
+    }, s.page)
+    const page = await ctx.newPage()
+    await page.route('**/*', (route) => {
+      const req = route.request()
+      if (req.method() !== 'GET') return route.abort()
+      if (s.dut && new URL(req.url()).pathname === '/ble/status') return route.fulfill({ json: DUT })
+      return route.continue()
+    })
+    try {
+      await page.goto(BASE)
+      await page.waitForLoadState('networkidle').catch(() => {})
+      await page.waitForTimeout(1500)
+      if (s.tab) await click(page, { text: s.tab, sel: '[role=tab]' })
+      if (s.scrollTo) {
+        await page.evaluate((h) => {
+          const el = [...document.querySelectorAll('*')].find((e) => e.getClientRects().length
+            && [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim() === h))
+          el?.scrollIntoView({ block: 'start' })
+          // Leave a little of the card above in view, under the page header.
+          let sc = el?.parentElement
+          while (sc && !(sc.scrollHeight > sc.clientHeight && /auto|scroll/.test(getComputedStyle(sc).overflowY))) sc = sc.parentElement
+          if (sc) sc.scrollTop -= 90
+        }, s.scrollTo)
+        await page.waitForTimeout(500)
+      }
+      for (const c of s.clicks || []) await click(page, c)
+      const rects = []
+      for (const m of s.marks) {
+        const r = await page.evaluate(locate, m)
+        if (!r) console.log('  miss', s.name, JSON.stringify(m))
+        rects.push(r)
+      }
+      await page.evaluate(drawMarks, rects)
+      await page.screenshot({ path: path.join(OUT, `${s.name}.png`) })
+      console.log('ok  ', s.name)
+    } catch (e) {
+      console.log('FAIL', s.name, '-', e.message.split('\n')[0])
+    }
+    await ctx.close()
+  }
+  await browser.close()
+})()

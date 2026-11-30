@@ -13,11 +13,7 @@
  * table of contents (docx-js can only write the field; Word computes it) and,
  * with --pdf <path>, to export a PDF for review.
  *
- * --guide builds the Testing Guide instead: the operator-only subset (how to
- * run each test, read and save results) from testing-guide/*.md, sharing img/
- * and this layout so the two documents look like one set.
- *
- * Usage: node docs\manual\tools\build-docx.cjs [--guide] [--pdf out.pdf]
+ * Usage: node docs\manual\tools\build-docx.cjs [--pdf out.pdf]
  */
 const fs = require('fs')
 const path = require('path')
@@ -36,14 +32,8 @@ const EDITIONS = {
     title: 'Operator Manual',
     blurb: 'Installation, configuration, supported hardware and step-by-step test procedures for the BLE-driven PA test rig.',
   },
-  guide: {
-    src: 'testing-guide',
-    out: 'Test-Console-Testing-Guide.docx',
-    title: 'Testing Guide',
-    blurb: 'How to set up the bench, run each test, read the results and save them. For operators; no technical background needed.',
-  },
 }
-const EDITION = EDITIONS[process.argv.includes('--guide') ? 'guide' : 'manual']
+const EDITION = EDITIONS.manual
 
 const ROOT = path.join(__dirname, '..')
 const SRC = path.join(ROOT, EDITION.src)

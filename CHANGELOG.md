@@ -10,6 +10,38 @@ turns that heading into the version and date.
 
 ## [Unreleased]
 
+### Changed
+
+- "Measure power from" is two compact choices side by side, Power sensor and
+  Spectrum analyzer (with its settings in a line), that set every test at
+  once. The
+  analyzer's fields and a choice per test wait behind "Edit per test"
+  ("Edit analyzer settings" on a page's own run), which open a grouped list,
+  a row per test.
+  The dialog keeps one width as the details open, and opens them with a
+  smooth ease rather than growing sideways and down at once.
+  It now dims the whole window, top bar included, like every other dialog
+  that comes up before a run.
+- Test Sequence library: the + key turns the protocol's colour on hover,
+  with no filled disc behind it; its press area is unchanged.
+- Docs: a short operator user guide (docs/user-guide, Markdown and PDF,
+  with marked screenshots) replaces the old testing guide; README points to
+  it.
+
+### Added
+
+- User Guide (`docs/user-guide/User-Guide.md`): a short, standalone guide for
+  the operator, covering daily setup and every test page, with screenshots
+  whose buttons are numbered in red, also as a styled PDF
+  (`Test-Console-User-Guide.pdf`, built by `tools/build-pdf.cjs`).
+  `docs/user-guide/tools/capture.cjs` retakes the pictures; it blocks every
+  request but status reads, so it cannot drive the rig.
+
+### Removed
+
+- The old Testing Guide (`docs/manual/testing-guide/`, its .docx and the
+  `--guide` build option), replaced by the User Guide.
+
 ## [1.8.0] - 2026-11-30
 
 ### Added

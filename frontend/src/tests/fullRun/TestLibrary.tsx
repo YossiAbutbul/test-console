@@ -133,10 +133,13 @@ function LibraryItem({ label, ariaLabel, first, color, count, disabled, onAdd, o
         ...(live ? {
           '&:hover': { bgcolor: alpha(t.palette.text.primary, 0.04) },
           '&:hover .lib-grip': { opacity: 0.55 },
-          // The + fills in its protocol's colour only when the row is
-          // pointed at or the key has focus: at rest seven tinted keys
-          // in a column competed with the counts beside them.
-          '&:hover .lib-add, & .lib-add.Mui-focusVisible': { bgcolor: color, color: t.palette.getContrastText(color) },
+          // The + takes its protocol's colour only when the row is pointed at
+          // or the key has focus: at rest seven tinted keys in a column
+          // competed with the counts beside them. Colour only, no fill: a
+          // filled disc on every hovered row was louder than the row it adds.
+          // The key keeps its full 24 px to press, and focus keeps a ring.
+          '&:hover .lib-add': { color },
+          '& .lib-add.Mui-focusVisible': { color, outline: `2px solid ${color}`, outlineOffset: 1 },
           // Feedback on the press itself, not on release.
           '&:active': { cursor: 'grabbing', bgcolor: alpha(t.palette.text.primary, 0.07), transform: 'scale(0.985)' },
         } : null),
@@ -182,7 +185,7 @@ function LibraryItem({ label, ariaLabel, first, color, count, disabled, onAdd, o
               width: 24, height: 24, ml: 0.25,
               color: 'text.secondary', bgcolor: 'transparent',
               transition: 'background-color 120ms, color 120ms, transform 100ms ease-out',
-              '&:hover': { bgcolor: color },
+              '&:hover': { bgcolor: 'transparent', color },
               '&:active': { transform: 'scale(0.9)' },
               '&.Mui-disabled': { color: 'text.disabled', bgcolor: 'transparent' },
               [REDUCED]: { '&:active': { transform: 'none' } },

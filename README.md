@@ -6,7 +6,14 @@ RF instruments, an Arcus trombone motor, and an Arduino RF switch.
 See [`docs/architecture.md`](docs/architecture.md) for the structural overview
 and conventions used across the codebase.
 
-**Operators:** the full user manual — setup, every supported device and
+**Operators:** start with the short
+[`docs/user-guide/User-Guide.md`](docs/user-guide/User-Guide.md) — daily setup
+and how to run every test, with marked screenshots — or the printable
+[`Test-Console-User-Guide.pdf`](docs/user-guide/Test-Console-User-Guide.pdf).
+Pictures are retaken by `docs/user-guide/tools/capture.cjs`; the PDF is rebuilt
+by `docs/user-guide/tools/build-pdf.cjs`.
+
+The full user manual — setup, every supported device and
 connection, and a step-by-step guide to each test with screenshots — is in
 [`docs/manual/Test-Console-User-Manual.docx`](docs/manual/Test-Console-User-Manual.docx).
 It is generated from `docs/manual/source/` by the scripts in `docs/manual/tools/`.

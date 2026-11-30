@@ -147,7 +147,6 @@ application:
 | Path | Holds |
 |---|---|
 | `docs/manual/source/*.md` | The text of each chapter |
-| `docs/manual/testing-guide/*.md` | The Testing Guide: the operator-only subset (running tests, reading and saving results) |
 | `docs/manual/img/` | Screenshots and rendered diagrams |
 | `docs/manual/tools/` | The scripts below |
 
@@ -165,7 +164,6 @@ Then run:
 node docs\manual\tools\capture-screenshots.cjs
 node docs\manual\tools\render-diagrams.cjs
 node docs\manual\tools\build-docx.cjs
-node docs\manual\tools\build-docx.cjs --guide
 ```
 
 1. `capture-screenshots.cjs` re-takes every screenshot in the Light theme,
@@ -175,6 +173,4 @@ node docs\manual\tools\build-docx.cjs --guide
 2. `render-diagrams.cjs` turns the setup diagrams in chapter 2 into images.
 3. `build-docx.cjs` assembles `Test-Console-User-Manual.docx`. When Microsoft
    Word is installed, it also fills in the table of contents and exports a
-   PDF. With `--guide` it builds `Test-Console-Testing-Guide.docx` from
-   `testing-guide/` instead, using the same screenshots and layout. When a
-   page changes, update both.
+   PDF.

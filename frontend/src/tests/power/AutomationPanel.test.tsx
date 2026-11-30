@@ -77,7 +77,7 @@ describe('LoRa CW automation panel', () => {
 
     act(() => controls!.onRun())
     const dialog = (await screen.findByText('Measure power from')).closest('[role="dialog"]') as HTMLElement
-    act(() => within(dialog).getByRole('button', { name: 'Spectrum analyzer' }).click())
+    act(() => within(dialog).getByRole('radio', { name: /^Spectrum analyzer/ }).click())
     act(() => within(dialog).getByRole('button', { name: 'Start Run' }).click())
     await runAnyway()
     await waitFor(() => expect(seq.bodies).toHaveLength(1))
