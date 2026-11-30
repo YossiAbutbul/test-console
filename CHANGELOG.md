@@ -10,6 +10,11 @@ turns that heading into the version and date.
 
 ## [Unreleased]
 
+### Changed
+
+- User Guide: section 3.3 shows the new "Measure power from" window (the two
+  choices, Edit analyzer settings, Start Run), and the cover text is shorter.
+
 ## [1.8.1] - 2026-11-30
 
 ### Changed

@@ -1,12 +1,9 @@
 # Test Console User Guide
 
-How to set up the bench and run every test in the Test Console. Each section
-is one page: a picture of the app with the buttons to press numbered in red,
-and the steps beside it with the same numbers.
+Press the buttons in the order of the red numbers.
 
-> **The rig is live.** Send, Run, Measure, the trombone jog keys, Go VNA /
-> Go PCB, RF on and the DC supply key act at once, with no "are you sure?".
-> The red **E-Stop** at the top of every page stops everything.
+> **The rig is live.** Keys that transmit, move or power act at once.
+> **E-Stop** stops everything.
 
 ---
 
@@ -137,9 +134,12 @@ A frequency not in the table uses the default and is marked
 ![Measure power from](img/power-source.png)
 
 1. Press **Run**. The **Measure power from** window opens.
-2. ① Check the source: **Power sensor** or **Spectrum analyzer**.
-3. ② Press **Start Run**.
-4. Watch the table fill in. **Stop** ends the run early.
+2. ① Pick **Power sensor** or **Spectrum analyzer**. The tick shows the one
+   in use.
+3. ② **Edit analyzer settings** opens span, RBW, VBW and detector, for the
+   spectrum analyzer. In a Test Sequence this reads **Edit per test**, to pick
+   a source for each test.
+4. ③ Press **Start Run**. Watch the table fill in; **Stop** ends the run early.
 
 If a frequency has no path loss entry, you are asked first: **Run anyway** or
 **Cancel**.

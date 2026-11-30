@@ -51,7 +51,7 @@ const SHOTS = [
   { name: 'lora-cw-auto', page: 'power', dut: true, tab: 'Automation', marks: [
     { heading: 'Sweep' }, { aria: 'Sweep settings' }, MAIN_KEY, { text: 'Graph' }, { text: 'Export' }, { text: 'Add to report' }] },
   { name: 'power-source', page: 'power', dut: true, tab: 'Automation', clicks: [MAIN_KEY], marks: [
-    { text: 'Power sensor', inDialog: true, up: '.MuiToggleButtonGroup-root, [role=group]' }, { text: 'Start Run' }] },
+    { css: '[role=radiogroup][aria-label="Measure power from"]' }, { starts: 'Edit analyzer settings', badge: 'right' }, { text: 'Start Run' }] },
   { name: 'lora-modulated', page: 'modulated', dut: true, marks: [{ heading: 'Transmit' }, MAIN_KEY, STOP] },
   { name: 'lora-obw', page: 'lora-obw', dut: true, marks: [{ heading: 'Sweep' }, { heading: 'Measure' }, MAIN_KEY, { heading: 'Trace' }] },
   { name: 'freq-accuracy', page: 'freq-accuracy', dut: true, marks: [{ heading: 'Transmit' }, { heading: 'Measure' }, MAIN_KEY, { heading: 'Measurement' }] },
@@ -154,7 +154,7 @@ function drawMarks(rects) {
     const b = document.createElement('div')
     b.textContent = String(n + 1)
     Object.assign(b.style, {
-      position: 'fixed', left: `${Math.max(2, r.x - 18)}px`, top: `${Math.max(2, r.y - 18)}px`, width: '30px', height: '30px', borderRadius: '50%',
+      position: 'fixed', left: `${r.right ? r.x + r.width - 8 : Math.max(2, r.x - 18)}px`, top: `${Math.max(2, r.y - 18)}px`, width: '30px', height: '30px', borderRadius: '50%',
       background: RED, color: '#fff', font: '700 16px/30px Segoe UI, sans-serif', textAlign: 'center',
       border: '2px solid #fff', boxSizing: 'content-box', zIndex: 2147483647, pointerEvents: 'none',
     })
@@ -208,7 +208,8 @@ async function click(page, t) {
       for (const m of s.marks) {
         const r = await page.evaluate(locate, m)
         if (!r) console.log('  miss', s.name, JSON.stringify(m))
-        rects.push(r)
+        // A badge on the left edge would cover the start of a text link.
+        rects.push(r && m.badge === 'right' ? { ...r, right: true } : r)
       }
       await page.evaluate(drawMarks, rects)
       await page.screenshot({ path: path.join(OUT, `${s.name}.png`) })
