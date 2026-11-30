@@ -25,6 +25,8 @@ import { useThemeMode } from './context/ThemeModeContext'
 import { getAppPalette } from './theme'
 import { testRegistry } from './tests/registry'
 import { Sidebar, TOP_BAR_H } from './components/Sidebar'
+import { QuickSwitcher } from './components/QuickSwitcher'
+import { isQuickSwitcherKey } from './lib/pageSearch'
 import { TabBadgesProvider } from './context/TabBadgesContext'
 import { PageIdContext } from './context/tabBadges'
 import { SHELL_NARROW_W } from './ui/tokens'
@@ -194,6 +196,24 @@ const PageSlot = memo(function PageSlot({ mod, shown, active, gated }: {
         flexGrow: 1, minHeight: 0, minWidth: 0,
         display: shown ? 'flex' : 'none',
         flexDirection: 'column',
+        // Switching pages: the new one settles in, a short fade with a 4 px
+        // rise, and the old one is simply gone. Nothing waits on it: there is
+        // no exit to sit through, input is never held, and a quick run of
+        // clicks just restarts it on each page, since a box going from
+        // display:none to shown starts its animation over. A curve with no
+        // overshoot, as for anything that did not arrive with momentum. Short
+        // enough to read as smoothness rather than as an animation.
+        // `both` would leave a transform on the page after it ends, making it
+        // the containing block for any position:fixed inside; `backwards`
+        // holds only the first frame, before it starts.
+        animation: `page-in 200ms cubic-bezier(0.32, 0.72, 0, 1) backwards`,
+        '@keyframes page-in': { from: { opacity: 0, transform: 'translateY(4px)' }, to: { opacity: 1, transform: 'none' } },
+        // Reduced motion: no movement, a quicker fade only.
+        '@media (prefers-reduced-motion: reduce)': {
+          animationName: 'page-fade',
+          animationDuration: '120ms',
+          '@keyframes page-fade': { from: { opacity: 0 }, to: { opacity: 1 } },
+        },
       }}
     >
       {/* Send and Run read the gate to say what they are waiting for
@@ -343,6 +363,18 @@ export default function App() {
    * every time the pointer nears the corner is worse than no hint at all.
    */
   const [navHint, setNavHint] = useState(false)
+  /** Go to page (QuickSwitcher): Ctrl+Shift+K on every page, or the sidebar's key. */
+  const [findOpen, setFindOpen] = useState(false)
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!isQuickSwitcherKey(e)) return
+      e.preventDefault()
+      setFindOpen((v) => !v)
+    }
+    // Capture, so a focused field or an open menu cannot keep it.
+    window.addEventListener('keydown', onKey, true)
+    return () => window.removeEventListener('keydown', onKey, true)
+  }, [])
   const [toggleHover, setToggleHover] = useState(false)
   // Always opens on Bench, not on whichever tab was last left up: Bench is
   // where a session starts (DUT, path loss, instruments), and coming back to
@@ -497,6 +529,16 @@ export default function App() {
           setActiveId(id)
           // A floating menu covers the page it just navigated to, so getting
           // out of the way is part of the selection.
+          if (narrow) setNavOpen(false)
+        }}
+        onFind={() => setFindOpen(true)}
+      />
+      <QuickSwitcher
+        open={findOpen}
+        onClose={() => setFindOpen(false)}
+        activeId={activeId}
+        onSelect={(id) => {
+          setActiveId(id)
           if (narrow) setNavOpen(false)
         }}
       />

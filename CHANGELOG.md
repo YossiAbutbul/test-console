@@ -10,6 +10,17 @@ turns that heading into the version and date.
 
 ## [Unreleased]
 
+### Added
+
+- Go to page: Ctrl+Shift+K (Cmd+Shift+K on a Mac), or the search key beside
+  Settings, opens a Spotlight-style switcher. Type part of a section and page
+  ("lte cw", "volt"), arrows to move, Enter to go. Results sit under their
+  section (LoRa, LTE and BLE with their colour dots), in sidebar order, with
+  greyed-out pages as the sidebar has them. Not Ctrl+K, which Chrome keeps.
+- Switching pages: the new page settles in with a 200 ms fade and a 4 px rise,
+  no overshoot. The old one goes at once, input is never held, and with
+  reduced motion it is a shorter fade only.
+
 ### Changed
 
 - User Guide: section 3.3 shows the new "Measure power from" window (the two
