@@ -10,6 +10,8 @@ turns that heading into the version and date.
 
 ## [Unreleased]
 
+## [1.8.0] - 2026-11-30
+
 ### Added
 
 - LTE and BLE Voltage Sweep pages have a results graph, one line per
@@ -984,7 +986,8 @@ The first versioned release.
 - DESIGN.md, the user manual and the testing guide describe this release.
   Manual screenshots still show the previous design.
 
-[Unreleased]: https://github.com/YossiAbutbul/test-console/compare/v1.7.0...HEAD
+[Unreleased]: https://github.com/YossiAbutbul/test-console/compare/v1.8.0...HEAD
+[1.8.0]: https://github.com/YossiAbutbul/test-console/releases/tag/v1.8.0
 [1.7.0]: https://github.com/YossiAbutbul/test-console/releases/tag/v1.7.0
 [1.6.0]: https://github.com/YossiAbutbul/test-console/releases/tag/v1.6.0
 [1.5.0]: https://github.com/YossiAbutbul/test-console/releases/tag/v1.5.0
