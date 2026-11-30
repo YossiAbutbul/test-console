@@ -264,13 +264,13 @@ export function PathLossModal({ open, onClose }: Props) {
           </Box>
 
           {duplicates.size > 0 && (
-            <Alert severity="error" sx={{ py: 0.25, fontSize: 12.5 }}>
+            <Alert severity="error" sx={{ py: 0.25, fontSize: 13 }}>
               Two rows share the same frequency ({[...duplicates].join(', ')} MHz).
               Only one loss can apply at a frequency.
             </Alert>
           )}
           {invalid.length > 0 && duplicates.size === 0 && (
-            <Alert severity="error" sx={{ py: 0.25, fontSize: 12.5 }}>
+            <Alert severity="error" sx={{ py: 0.25, fontSize: 13 }}>
               Every filled-in row needs a positive frequency and a numeric loss.
             </Alert>
           )}

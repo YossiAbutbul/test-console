@@ -23,6 +23,7 @@ import {
 import { BODY_ROW_SX, CELL_SX, EDITOR_GAP, useAddRowFocus } from '../engine/automationLayout'
 import { wireStep, type SweepSettingsStore } from '../engine/sweepTest'
 import { DURATION_MAX_S, channelMhz } from '../ble/radio'
+import { BleGraphModal } from './LazyBleGraphModal'
 import type { BleLink } from '../ble/useBleLink'
 import { useSnapshotState } from '../../store/useSnapshotState'
 import {
@@ -136,6 +137,7 @@ export function BleAutomationPanel({
   const settings: BleCwSettings = { rows, settleMs, powerSrc, toneSeconds, unit }
   const preflight = useInstrumentPreflight(bleCwTest.instruments(settings))
   const [focusKey, setFocusKey] = useState<string | null>(null)
+  const [graphOpen, setGraphOpen] = useState(false)
   const addFocus = useAddRowFocus(rows.length)
 
   // Rows are rewritten into the new unit on its rising edge, during render
@@ -335,6 +337,7 @@ export function BleAutomationPanel({
         results={results}
         running={running}
         totalPoints={run.totalPoints}
+        onGraph={() => setGraphOpen(true)}
         onExport={() => downloadCsv(results, bleStatus?.address ?? null)}
         report={() => bleCwTest.report(settings, results)}
         onImport={(f) => void run.importFile(f)}
@@ -355,6 +358,7 @@ export function BleAutomationPanel({
         renderRow={renderResultRow}
       />}
 
+      {!editor && <BleGraphModal open={graphOpen} onClose={() => setGraphOpen(false)} results={results} />}
       {preflight.dialog}
     </Stack>
   )

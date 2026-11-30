@@ -3,7 +3,7 @@ import { Box, IconButton, Typography } from '@mui/material'
 import { alpha } from '@mui/material/styles'
 import ArrowBackIcon from '@mui/icons-material/ArrowBackRounded'
 import ArrowForwardIcon from '@mui/icons-material/ArrowForwardRounded'
-import { CONTROL_H } from './tokens'
+import { CONTROL_H, TEXT } from './tokens'
 import { focusRingOf } from './feel'
 
 interface JogPadProps {
@@ -70,7 +70,7 @@ export function JogPad({
       </IconButton>
       <Typography
         sx={{
-          fontSize: 12.5, fontWeight: 500,
+          fontSize: TEXT.dense.fontSize, fontWeight: 500,
           color: dir !== 0 ? 'warning.main' : (focused ? 'primary.main' : 'text.secondary'),
           whiteSpace: 'nowrap',
         }}

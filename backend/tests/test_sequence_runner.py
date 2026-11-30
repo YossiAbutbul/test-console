@@ -73,6 +73,8 @@ class FakeRig:
     ble_power: Optional[int] = None
     #: Called on every TX start, to act mid-run.
     on_tx: Optional[Callable[[], Any]] = None
+    #: Each power read: (freq_hz, expected_dbm, current).
+    reads: list[tuple] = field(default_factory=list)
 
     async def _tx(self, line: str) -> TxResult:
         self.trace.append(line)
@@ -134,9 +136,18 @@ class FakeRig:
     async def ble_relink(self):
         self.trace.append("relink")
 
-    async def measure(self, freq_hz, power, expected_dbm):
+    async def lora_cw(self, freq_hz, power_dbm, pa_duty_cycle, hp_max, pa_mode):
+        return await self._tx("/device/lora-cw " + _body(
+            timeout=5, freq_hz=freq_hz, power_dbm=power_dbm, pa_duty_cycle=pa_duty_cycle, hp_max=hp_max,
+            pa_mode=pa_mode))
+
+    async def measure(self, freq_hz, power, expected_dbm, current=True):
         self.trace.append(f"measure freq_hz={freq_hz}")
-        return Reading(power_dbm=self.power_at.get(freq_hz, self.power), current_a=0.1, voltage_v=3.6, error=None)
+        # Apart from the trace, which is the browser's format: what the
+        # analyzer was ranged to, and whether the DC analyzer was asked.
+        self.reads.append((freq_hz, expected_dbm, current))
+        return Reading(power_dbm=self.power_at.get(freq_hz, self.power), current_a=0.1 if current else None,
+                       voltage_v=3.6 if current else None, error=None)
 
     # The analyzer's zoom: each stage's peak sits `offset_hz` off the nominal.
     offset_hz: float = 0.0

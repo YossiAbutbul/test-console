@@ -1,7 +1,7 @@
 import { Box, Typography } from '@mui/material'
 import { alpha } from '@mui/material/styles'
 import { useAppPalette } from '../../../context/ThemeModeContext'
-import { ActivityIndicator, REDUCED_MOTION } from '../../../ui'
+import { ActivityIndicator, RADIUS, REDUCED_MOTION } from '../../../ui'
 
 /**
  * The working area's loading sheet: a small frosted panel over the figure,
@@ -26,7 +26,7 @@ export function AreaBusy({ show }: { show: boolean }) {
       aria-live="polite"
       sx={{
         position: 'absolute', left: '50%', top: 4, zIndex: 2, pointerEvents: 'none',
-        display: 'flex', alignItems: 'center', gap: 1, px: 1.75, py: 1.125, borderRadius: '12px',
+        display: 'flex', alignItems: 'center', gap: 1, px: 1.75, py: 1.125, borderRadius: RADIUS.card,
         color: 'text.secondary',
         bgcolor: alpha(pal.paper, 0.72),
         backdropFilter: 'blur(14px) saturate(170%)',
@@ -42,7 +42,7 @@ export function AreaBusy({ show }: { show: boolean }) {
       }}
     >
       {show && <ActivityIndicator size={16} label="Working out the area" />}
-      <Typography sx={{ fontSize: 12.5, fontWeight: 500, color: 'text.primary', whiteSpace: 'nowrap' }}>
+      <Typography sx={{ fontSize: 13, fontWeight: 500, color: 'text.primary', whiteSpace: 'nowrap' }}>
         Working out the area…
       </Typography>
     </Box>

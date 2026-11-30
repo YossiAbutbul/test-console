@@ -57,6 +57,12 @@ class Rig(Protocol):
         self, bandwidth: int, freq_hz: int, power_dbm: int, modem: int, datarate: int,
     ) -> TxResult: ...
     async def stop(self) -> None: ...
+    async def lora_cw(
+        self, freq_hz: int, power_dbm: int, pa_duty_cycle: int, hp_max: int, pa_mode: int,
+    ) -> TxResult:
+        """Mode Sweep's command: CW with the PA's duty cycle and HpMax, as
+        backend/sweep/runner.py sends it."""
+        ...
 
     # LTE
     async def lte_modem_off(self) -> TxResult: ...
@@ -77,8 +83,11 @@ class Rig(Protocol):
 
     # Instruments
     async def measure(
-        self, freq_hz: int, power: PowerSource, expected_dbm: Optional[float],
-    ) -> Reading: ...
+        self, freq_hz: int, power: PowerSource, expected_dbm: Optional[float], current: bool = True,
+    ) -> Reading:
+        """`current` False leaves the DC analyzer unread (Mode Sweep's
+        measure_current off), so a power-only step needs no analyzer."""
+        ...
 
     # The analyzer's frequency zoom (backend/freqacc/zoom.py), on its bus.
     async def zoom_begin(self) -> None:

@@ -427,7 +427,7 @@ export function MiniAction({ sx, tone, ...rest }: ButtonProps & { tone?: 'destru
       {...rest}
       sx={[
         {
-          minWidth: 0, height: CONTROL_H.sm, fontSize: 12.5, px: 1,
+          minWidth: 0, height: CONTROL_H.sm, fontSize: TEXT.dense.fontSize, px: 1,
           '& .MuiButton-startIcon': { mr: 0.5 },
           '& .MuiButton-startIcon > svg, & .MuiButton-endIcon > svg': { fontSize: 16 },
         },

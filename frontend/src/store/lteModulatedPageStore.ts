@@ -103,7 +103,7 @@ import type { PowerSourceState } from '../lib/powerSource'
 import { makePageStore } from './makePageStore'
 import { STORAGE_KEYS } from './keys'
 
-const store = makePageStore<LteModulatedPageSnapshot>(STORAGE_KEYS.lteModulatedPage, {})
+const store = makePageStore<LteModulatedPageSnapshot>(STORAGE_KEYS.lteModulatedPage, {}, { bulk: ['automation.results'] })
 
 export const lteModulatedPageSnapshot = store.snapshot
 export const persistLteModulatedPage = store.persist

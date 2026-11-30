@@ -62,7 +62,8 @@ Backend errors reach the UI as HTTP status codes:
 | Code | Meaning | Typical cause |
 |---|---|---|
 | 400 | Bad request | A value outside what the driver accepts |
-| 409 | Hardware in the wrong state | Not connected, already running, instrument busy, DUT rejected the command |
+| 403 | Cross-origin request refused | A web page from another site, or the API reached under a name other than this machine (`localhost`, `127.0.0.1`, `::1`) |
+| 409 | Hardware in the wrong state | Not connected, already running, instrument busy, DUT rejected the command; or another run holds the rig (*"<Run> is running; stop it before …"*) |
 | 422 | Validation failed | A field out of range, e.g. Settle below 400 or LTE power above 23 |
 | 501 | Driver unavailable | Vendor package not installed (DUT-only build) |
 | 504 | Timed out | The instrument or DUT did not answer |

@@ -11,6 +11,24 @@ turns that heading into the version and date.
 ## [Unreleased]
 
 ### Added
+- Test Sequence: each bench setup (Main, BLE, Load Pull) has its own path
+  loss table, edited under Setups; Main can use the app's table. Run is
+  blocked while a step's setup has no calibration, and the re-cable prompt
+  shows the table the next steps use.
+- Test Sequence: Occupied BW (LoRa) and Mode Sweep are steps, run by the
+  backend sequence runner. Mode Sweep is corrected per point by its setup's
+  path loss.
+- A run whose plan includes frequencies with no calibrated path loss point
+  asks before it starts (Run anyway / Cancel), on the sweep pages, Load Pull
+  and Mode Sweep.
+- "Add to report" on the Load Pull results bar (the export's columns; no
+  verdict, so the summary shows "-").
+- Frequency Accuracy results have Graph (error vs frequency), Import and
+  Undo; BLE CW results have a Graph (power as the 6 to 31 param).
+- LTE Frequency Accuracy has the Modem key the other LTE transmit pages have.
+- "Store as VNA / PCB" on the Switch page asks first, showing the old and
+  new angle, and confirms with a toast.
+- A test that fails on any font size under 12 px in frontend/src.
 - LoRa Occupied BW page (LoRa → TX): keys LoRa modulation per row (frequency,
   power, bandwidth, SF), max-holds it on the spectrum analyzer with the peak
   detector (125 kHz: 500 kHz span, RBW 3 kHz, 10 s hold, as the bench's
@@ -61,6 +79,30 @@ turns that heading into the version and date.
   keys show "Rig busy" and Send greys out, naming the run on hover.
 
 ### Changed
+- Results tables (sweep pages, LoRa OBW with its traces, Load Pull, Test
+  Sequence step rows) are kept in IndexedDB instead of localStorage, so they
+  can no longer fill the browser's 5 MB and stop settings being saved.
+  Existing results are moved over once. The Test Sequence plan is stored
+  apart from its results.
+- The sidebar DC supply no longer applies a changed voltage when you leave
+  the field while it is on: Enter or the field's Apply key applies it, and
+  leaving restores the applied value and says so.
+- The LTE channel unit and Bands are locked while any run is active,
+  including on LTE Load Pull; a sweep's rows are converted after it ends.
+- Sidebar: each protocol lists CW, Modulated, Occupied BW, Frequency
+  Accuracy, Mode Sweep, Load Pull Test, then Debug last; tighter rows so it
+  fits at 1440x900; Load Pull and Occupied BW have their own icons; only the
+  page you are on has a blue glyph; one label weight; blocked pages are
+  quiet by colour, not opacity.
+- One page header layout (BLE CW's link status moved to the title, so
+  Connect DUT, E-Stop and Send/Stop sit where they do on LoRa and LTE) and
+  one results toolbar order: Graph, Export, Add to report, Import | Undo,
+  Clear.
+- Spectrum and Occupied BW traces share one well, axis and tick style and
+  label their Y axis in dBm. Type sizes under 12 px raised and half steps
+  collapsed onto 12/13/15/17/20/24. RADIUS tokens.
+- Test Sequence step results use the shared table kit, with the PASS/FAIL
+  tally as the filter; protocol colours no longer use the action blue.
 - Tables, app-wide: clicking a row whose text is cut off ("...") opens it to
   full height so every cell reads whole; a second click closes it. A row
   with nothing cut off, or a click on a control in the row, is left alone.
@@ -83,6 +125,11 @@ turns that heading into the version and date.
 - The app sidebar's scrollbar shows only while the pointer is over it.
 
 ### Fixed
+- BLE and Load Pull steps in a Test Sequence were corrected by the Main
+  cabling's path loss.
+- Unknown GETs under /sequence, /runs and /reports answer 404 instead of
+  the app page.
+- Smith chart popovers use the theme's corner, shadow and Dark-mode ring.
 - The Current tile says "supply off (0 V)" instead of "0.0 mA at 0.000 V"
   when the supply output is off. Clear on Load Pull and Test Sequence can be
   undone, as on the sweep pages.

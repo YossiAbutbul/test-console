@@ -1,8 +1,8 @@
 /**
  * The layout half of a sweep panel, shared by the five automation panels:
  * the Sweep card (plan rows, Settle, Add, the syntax line and the estimate)
- * and the Results card (tally, table, Graph / Export / Report / Import /
- * Clear). The run half is `useAutomationRun`.
+ * and the Results card (tally, table, and `ResultsToolbar`: Graph / Export /
+ * Add to report / Import | Undo / Clear). The run half is `useAutomationRun`.
  *
  * Each panel still owns what is its own: the columns of its sweep rows and
  * results table, extra header controls (unit, bands, tone), and the
@@ -405,6 +405,100 @@ const ResultRow = memo(function ResultRow<Row>({ r, i, render }: {
 }) as <Row>(p: { r: Row; i: number; render: (r: Row, i: number) => ReactNode }) => ReactNode
 
 /**
+ * The Results card's keys, in the one order every results panel uses:
+ *
+ *     Graph · Export · Add to report · Import  |  Undo · Clear
+ *
+ * Its own component so a panel that draws its own results table (Frequency
+ * Accuracy) still gets the same keys in the same places; the toolbars had
+ * drifted, with Graph, Import and Add to report on some pages and not others
+ * for no reason the operator could see. A key a page cannot offer is left out
+ * and the rest keep their order: there is no ghost Graph on a page with
+ * nothing to plot.
+ */
+export function ResultsToolbar({
+  onGraph, empty, running, onExport, report, onAdded, onImport, undo, onClear,
+}: {
+  /** Absent on a panel without a graph. */
+  onGraph?: () => void
+  /** No rows: nothing to graph, export, add or clear. */
+  empty: boolean
+  /** A run is filling the table: nothing may replace or discard it. */
+  running: boolean
+  onExport: () => void
+  /** The table as Export writes it, into a product's report. */
+  report: () => ReportEntryDraft
+  onAdded?: () => void
+  /** Absent on a panel that cannot read its export back. */
+  onImport?: (f: File) => void
+  /** Absent on a panel with no undo. */
+  undo?: { disabled: boolean; title?: string; onUndo: () => void }
+  onClear: () => void
+}) {
+  const fileInput = useRef<HTMLInputElement | null>(null)
+  return (
+    <Stack direction="row" alignItems="center" spacing={0.75} sx={{ minWidth: 0 }}>
+      {onGraph && (
+        <MiniAction startIcon={<ShowChartIcon />} onClick={onGraph} disabled={empty}>
+          Graph
+        </MiniAction>
+      )}
+      <MiniAction startIcon={<DownloadIcon />} onClick={onExport} disabled={empty}>
+        Export
+      </MiniAction>
+      <AddToReport disabled={empty || running} build={report} onAdded={onAdded} />
+      {onImport && (
+        <>
+          <MiniAction
+            startIcon={<UploadIcon />}
+            onClick={() => fileInput.current?.click()}
+            disabled={running}
+          >
+            Import
+          </MiniAction>
+          <input
+            ref={fileInput}
+            type="file"
+            accept=".csv"
+            hidden
+            onChange={(e) => {
+              const f = e.target.files?.[0]
+              // Reset first: re-picking the same file fires no change event
+              // otherwise, so a second import would look ignored.
+              e.target.value = ''
+              if (f) onImport(f)
+            }}
+          />
+        </>
+      )}
+      {/* Clear last and apart: it is the one action here that throws
+          results away, and it used to sit between Import and Graph. */}
+      <Divider orientation="vertical" flexItem sx={{ mx: 0.5, my: 0.5 }} />
+      {/* Always drawn, greyed when there is nothing to undo, so it never
+          pushes Clear along when it appears. */}
+      {undo && (
+        <MiniAction
+          startIcon={<UndoIcon />}
+          disabled={undo.disabled || running}
+          onClick={undo.onUndo}
+          title={undo.title}
+        >
+          Undo
+        </MiniAction>
+      )}
+      <MiniAction
+        tone="destructive"
+        startIcon={<DeleteSweepIcon />}
+        onClick={onClear}
+        disabled={empty || running}
+      >
+        Clear
+      </MiniAction>
+    </Stack>
+  )
+}
+
+/**
  * The Results card: actions, the verdict tally (which also filters), and the
  * table, following the newest row unless the operator has scrolled up.
  */
@@ -435,7 +529,6 @@ export function ResultsCard<Row extends JudgedRow>({
    *  re-renders on every point. */
   renderRow: (r: Row, i: number) => ReactNode
 }) {
-  const fileInput = useRef<HTMLInputElement | null>(null)
   const scrollRef = useRef<HTMLDivElement | null>(null)
   // Follow the newest row, unless the operator has scrolled up to read one.
   const follow = useFollowBottom(scrollRef, results.length)
@@ -490,68 +583,28 @@ export function ResultsCard<Row extends JudgedRow>({
       panel
       grow
       action={
-        <Stack direction="row" alignItems="center" spacing={0.75} sx={{ minWidth: 0 }}>
-          {onGraph && (
-            <MiniAction startIcon={<ShowChartIcon />} onClick={onGraph} disabled={empty}>
-              Graph
-            </MiniAction>
-          )}
-          <MiniAction startIcon={<DownloadIcon />} onClick={() => { onExport(); guard?.markSaved() }} disabled={empty}>
-            Export
-          </MiniAction>
-          <AddToReport disabled={empty || running} build={report} onAdded={guard?.markSaved} />
-          <MiniAction
-            startIcon={<UploadIcon />}
-            onClick={() => fileInput.current?.click()}
-            disabled={running}
-          >
-            Import
-          </MiniAction>
-          {/* Clear last and apart: it is the one action here that throws
-              results away, and it used to sit between Import and Graph. */}
-          <Divider orientation="vertical" flexItem sx={{ mx: 0.5, my: 0.5 }} />
-          {/* Always drawn, greyed when there is nothing to undo, so it never
-              pushes Clear along when it appears. */}
-          {guard && (
-            <MiniAction
-              startIcon={<UndoIcon />}
-              disabled={!undo || running}
-              onClick={() => {
-                if (!undo) return
-                guard.restore(undo.rows)
-                if (undo.saved) guard.markSaved()
-                setUndo(null)
-              }}
-              title={undo?.label}
-            >
-              Undo
-            </MiniAction>
-          )}
-          <MiniAction
-            tone="destructive"
-            startIcon={<DeleteSweepIcon />}
-            onClick={() => { keep('Undo clear'); onClear() }}
-            disabled={empty || running}
-          >
-            Clear
-          </MiniAction>
-        </Stack>
+        <ResultsToolbar
+          onGraph={onGraph}
+          empty={empty}
+          running={running}
+          onExport={() => { onExport(); guard?.markSaved() }}
+          report={report}
+          onAdded={guard?.markSaved}
+          onImport={(f) => { keep('Undo import'); onImport(f) }}
+          undo={guard && {
+            disabled: !undo,
+            title: undo?.label,
+            onUndo: () => {
+              if (!undo) return
+              guard.restore(undo.rows)
+              if (undo.saved) guard.markSaved()
+              setUndo(null)
+            },
+          }}
+          onClear={() => { keep('Undo clear'); onClear() }}
+        />
       }
     >
-      <input
-        ref={fileInput}
-        type="file"
-        accept=".csv"
-        hidden
-        onChange={(e) => {
-          const f = e.target.files?.[0]
-          // Reset first: re-picking the same file fires no change event
-          // otherwise, so a second import would look ignored.
-          e.target.value = ''
-          if (f) { keep('Undo import'); onImport(f) }
-        }}
-      />
-
       {/* Shown with zeros before the first result too, so the first row of
           a run lands in a table that is already where it will stay. */}
       <VerdictTally

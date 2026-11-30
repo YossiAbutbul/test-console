@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { installFakeBackend, rigTrace } from '../../testing/fakeBackend'
 import { fakeSequence } from '../../testing/fakeSequence'
 import { renderWithApp } from '../../testing/renderWithApp'
+import { runAnyway } from '../../testing/preflight'
 import { bleCwPageSnapshot } from '../../store/bleCwPageStore'
 import type { BleLink } from '../ble/useBleLink'
 import { BleAutomationPanel, type AutomationControls } from './BleAutomationPanel'
@@ -73,6 +74,7 @@ describe('BLE CW automation panel', () => {
     expect(controls!.totalPoints).toBe(3)
 
     act(() => controls!.onRun())
+    await runAnyway()
     await waitFor(() => expect(seq.bodies).toHaveLength(1))
     expect(seq.bodies[0]).toMatchSnapshot()
     await waitFor(() => expect(bleCwPageSnapshot.automation?.results?.map((r) => [r.channel, r.verdict]))

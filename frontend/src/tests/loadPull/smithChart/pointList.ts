@@ -1,4 +1,4 @@
-import { MONO } from '../../../ui'
+import { MONO, TEXT } from '../../../ui'
 
 /** Point-list rows rendered beyond each edge of the view. */
 export const LIST_OVERSCAN = 10
@@ -8,7 +8,7 @@ export const LIST_ROW_H_GUESS = 26
 /** Shared by every list row, so they resolve to one class between them. */
 export const LIST_ROW_SX = {
   px: 1.25, py: 0.5, cursor: 'default',
-  fontFamily: MONO, fontSize: 11.5, fontVariantNumeric: 'tabular-nums',
+  fontFamily: MONO, fontSize: TEXT.micro.fontSize, fontVariantNumeric: 'tabular-nums',
   display: 'grid', columnGap: '6px', alignItems: 'center',
   '&:hover': { bgcolor: 'action.hover' },
   '&[data-on="true"]': { bgcolor: 'action.selected' },

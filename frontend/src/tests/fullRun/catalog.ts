@@ -1,8 +1,10 @@
 /**
- * The tests a sequence can chain: the five sweeps and frequency accuracy
- * (LoRa, LTE), each a step type of the backend's sequence runner
- * (backend/sequence/steps.py). In the order the sidebar lists them under each
- * protocol. Load Pull and Mode Sweep are not steps yet.
+ * The tests a sequence can chain: the five sweeps, frequency accuracy (LoRa,
+ * LTE), LoRa occupied bandwidth and Mode Sweep, each a step type of the
+ * backend's sequence runner (backend/sequence/steps.py). In the order the
+ * sidebar lists them under each protocol. Load Pull is not a step yet: its
+ * run moves the trombone and the RF switch and stops for the attenuator,
+ * which the sequence runner does not drive.
  */
 import type { AnySweepTest } from '../engine/sweepTest'
 import type { Protocol } from '../types'
@@ -12,9 +14,11 @@ import { lteModulatedTest } from '../lteModulated/sweepTest'
 import { modulatedTest } from '../modulated/sweepTest'
 import { loraCwTest } from '../power/sweepTest'
 import { loraFreqAccuracyTest, lteFreqAccuracyTest } from '../freqAccuracy/sweepTest'
+import { obwTest } from '../loraObw/sweepTest'
+import { modeSweepTest } from '../powerSweep/sweepTest'
 
 export const SUITE_TESTS: AnySweepTest[] = [
-  loraCwTest, modulatedTest, loraFreqAccuracyTest,
+  loraCwTest, modulatedTest, modeSweepTest, obwTest, loraFreqAccuracyTest,
   lteCwTest, lteModulatedTest, lteFreqAccuracyTest,
   bleCwTest,
 ]
@@ -27,9 +31,12 @@ export function suiteTest(id: string): AnySweepTest | undefined {
 export const PROTOCOLS: Protocol[] = ['LoRa', 'LTE', 'BLE']
 
 /** Each protocol's colour in a sequence -- its heading and its steps'
- *  numbers -- from the chart series, so it holds in both themes. */
+ *  numbers -- from the chart series, so it holds in both themes. Kept off
+ *  slot 0, the action blue: LoRa's step numbers looked selectable, and the
+ *  live and "new" marks (also blue) could not be told from the protocol. Off
+ *  slot 1 too, which reads as the warning amber. */
 export function protocolColor(p: Protocol, series: readonly string[]): string {
-  return p === 'LoRa' ? series[0] : p === 'LTE' ? series[3] : series[2]
+  return p === 'LoRa' ? series[4] : p === 'LTE' ? series[7] : series[2]
 }
 
 /** A test's label without its protocol ("LoRa CW" → "CW"), for a place that

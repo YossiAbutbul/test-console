@@ -77,6 +77,30 @@ function rootKey(group: string | undefined): string {
 /** The root sections, top to bottom; a group not named goes after them. */
 const ROOT_ORDER = ['Runs & Reports', 'Components']
 
+/**
+ * Each protocol's pages, top to bottom, by id: CW, Modulated, Occupied BW,
+ * Frequency Accuracy, Mode Sweep, Load Pull, then Debug. By registry order
+ * Debug sat between two qualification tests, inviting the wrong click from
+ * an operator scanning for the test rather than the protocol header. A page
+ * not named here goes after the named ones, but still before Debug.
+ */
+const PAGE_ORDER = [
+  'power', 'lte-cw', 'ble-cw',
+  'modulated', 'lte-modulated',
+  'lora-obw',
+  'freq-accuracy', 'lte-freq-accuracy',
+  'power-sweep',
+  'load-pull', 'lte-load-pull',
+]
+/** Always at the bottom of their protocol: a tool, not a test. */
+const DEBUG_IDS = ['cw-debug']
+
+function pageRank(id: string): number {
+  if (DEBUG_IDS.includes(id)) return Number.MAX_SAFE_INTEGER
+  const i = PAGE_ORDER.indexOf(id)
+  return i < 0 ? PAGE_ORDER.length : i
+}
+
 function useProtocolTree(): ProtocolTree {
   return useMemo(() => {
     // Rig-level pages sit below the protocols: they are not part of any
@@ -97,10 +121,17 @@ function useProtocolTree(): ProtocolTree {
       .sort((a, b) => rank(a.group) - rank(b.group))
       .map((g) => ({ protocol: null, groups: [g] }))
     return [
-      ...PROTOCOLS.map((protocol) => ({
-        protocol,
-        groups: byGroup(testRegistry.filter((m) => !m.root && m.protocol === protocol)),
-      })),
+      ...PROTOCOLS.map((protocol) => {
+        // One list per protocol in PAGE_ORDER, not its TX and Other groups
+        // one after the other: the sections render flat anyway, and grouping
+        // first put Debug (TX) above Load Pull (Other). Sorted here, like the
+        // root sections, so the registry -- the mount order -- is left alone.
+        // The sort is stable: unnamed pages keep their registry order.
+        const mods = testRegistry
+          .filter((m) => !m.root && m.protocol === protocol)
+          .sort((a, b) => pageRank(a.id) - pageRank(b.id))
+        return { protocol, groups: mods.length ? [{ group: protocol, mods }] : [] }
+      }),
       ...rootEntry,
     ] as ProtocolTree
   }, [])
@@ -118,7 +149,7 @@ const THEME_OPTIONS: { value: ThemePreference; label: string }[] = [
  *  a USB-powered unit and still stops a mistyped 36. */
 const DUT_SUPPLY_MAX_V = 5
 
-function DcSupplySection() {
+export function DcSupplySection() {
   const { mode } = useThemeMode()
   const p = getAppPalette(mode)
   const s = p.sidebar
@@ -186,20 +217,57 @@ function DcSupplySection() {
     }
   }
 
+  // The voltage as last committed, read by the blur that can follow a commit in
+  // the same tick (Enter, then the field disabling while the command is out)
+  // before `voltage` has re-rendered.
+  const voltageRef = useRef(voltage)
+  useEffect(() => { voltageRef.current = voltage }, [voltage])
+  // A quiet line beside the label: "Enter to apply" while a change waits, and
+  // what happened to it after leaving the field without applying.
+  const [hint, setHint] = useState<{ text: string; warn: boolean } | null>(null)
+  const hintTimer = useRef<number | undefined>(undefined)
+  useEffect(() => () => window.clearTimeout(hintTimer.current), [])
+  const [focused, setFocused] = useState(false)
+  const draftN = draft.trim() === '' ? NaN : Number(draft)
+  const differs = Number.isFinite(draftN) ? draftN !== voltage : draft.trim() !== String(voltage)
+  // A change typed while the supply is on, not yet sent.
+  const waiting = enabled && focused && differs
+
   const commitVoltage = () => {
-    const n = Number(draft)
-    if (!Number.isFinite(n) || n < 0) { setDraft(String(voltage)); return }
-    // This footer powers the DUT and applies on leaving the field while the
-    // supply is on, so a slip ("36" for "3.6") went straight to the DUT; the
-    // analyzer itself allows 60 V. Anything above the DUT ceiling is refused
-    // here. A higher voltage, for another load, is set on the DC Analyzer page.
+    const n = draftN
+    if (!Number.isFinite(n) || n < 0) { setDraft(String(voltageRef.current)); return }
+    // This footer powers the DUT, so a slip ("36" for "3.6") went straight to
+    // the DUT; the analyzer itself allows 60 V. Anything above the DUT
+    // ceiling is refused here. A higher voltage, for another load, is set on
+    // the DC Analyzer page.
     if (n > DUT_SUPPLY_MAX_V) {
-      setDraft(String(voltage))
-      setErr(`${n} V is above the ${DUT_SUPPLY_MAX_V} V DUT limit; kept ${voltage} V. Use the DC Analyzer page for more.`)
+      setDraft(String(voltageRef.current))
+      setErr(`${n} V is above the ${DUT_SUPPLY_MAX_V} V DUT limit; kept ${voltageRef.current} V. Use the DC Analyzer page for more.`)
       return
     }
+    setHint(null)
+    voltageRef.current = n
     setVoltage(n)
     if (enabled) void apply(true, n)
+  }
+
+  // While the supply is on, leaving the field no longer applies it: a stray
+  // click away re-programmed a live supply with whatever was half-typed. The
+  // change goes on Enter or the field's Apply key; leaving puts the applied
+  // value back and says so. While off nothing reaches the DUT, so leaving
+  // keeps the value for the next On, as before.
+  const onBlur = () => {
+    setFocused(false)
+    const n = draft.trim() === '' ? NaN : Number(draft)
+    if (Number.isFinite(n) && n === voltageRef.current) { setDraft(String(n)); return }
+    if (enabled) {
+      setDraft(String(voltageRef.current))
+      setHint({ text: `Not applied, kept ${voltageRef.current} V`, warn: true })
+      window.clearTimeout(hintTimer.current)
+      hintTimer.current = window.setTimeout(() => setHint(null), 5000)
+      return
+    }
+    commitVoltage()
   }
 
   // In the sidebar footer, on every page, rather than inside Settings: it
@@ -225,6 +293,18 @@ function DcSupplySection() {
         <Box sx={{ display: 'flex', color: p.data.bad, visibility: err || shownConnectErr ? 'visible' : 'hidden' }}>
           <ErrorOutlineRoundedIcon sx={{ fontSize: 15 }} />
         </Box>
+        {/* One line, on the label's own line, so the footer keeps its height
+            whatever it says. */}
+        <Typography
+          noWrap
+          role="status"
+          sx={{
+            flexGrow: 1, minWidth: 0, textAlign: 'right', fontSize: 12, lineHeight: '18px',
+            color: hint?.warn && !waiting ? p.data.warn : s.textDim,
+          }}
+        >
+          {waiting ? 'Enter to apply' : hint?.text ?? ''}
+        </Typography>
       </Stack>
       <Stack direction="row" alignItems="center" spacing={1}>
         <Tooltip title={reason} placement="top">
@@ -277,12 +357,43 @@ function DcSupplySection() {
           type="number"
           value={draft}
           disabled={busy}
-          onChange={(e) => setDraft(e.target.value)}
-          onBlur={commitVoltage}
-          onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur() }}
-          onFocus={selectOnFocus}
+          onChange={(e) => { setDraft(e.target.value); setHint(null) }}
+          onBlur={onBlur}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              // On: applied here, and the field keeps focus, so a second
+              // change can follow. Off: kept, and the field let go, as before.
+              commitVoltage()
+              if (!enabled) (e.target as HTMLInputElement).blur()
+            } else if (e.key === 'Escape') {
+              setDraft(String(voltageRef.current))
+            }
+          }}
+          onFocus={(e) => { setFocused(true); selectOnFocus(e) }}
           inputProps={{ step: 0.1, min: 0, max: DUT_SUPPLY_MAX_V, 'aria-label': 'DC supply voltage' }}
-          InputProps={{ endAdornment: <Typography sx={{ fontSize: 12, color: s.textDim }}>V</Typography> }}
+          InputProps={{
+            // One slot, the unit's width: the unit, or while a change waits
+            // on a live supply, the key that applies it. It holds focus on
+            // press (mousedown would blur the field, and blur now reverts).
+            endAdornment: (
+              <Box sx={{ width: 18, height: 18, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                {waiting ? (
+                  <Tooltip title={`Apply ${draft} V`} placement="top">
+                    <IconButton
+                      aria-label="Apply voltage"
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={commitVoltage}
+                      sx={{ p: 0, width: 18, height: 18, color: s.accent }}
+                    >
+                      <CheckIcon sx={{ fontSize: 16 }} />
+                    </IconButton>
+                  </Tooltip>
+                ) : (
+                  <Typography sx={{ fontSize: 12, color: s.textDim }}>V</Typography>
+                )}
+              </Box>
+            ),
+          }}
           // Tight inner padding: in a 240 px sidebar the default 14 px each
           // side left room for one digit, and "3.6" read as "3".
           sx={{ width: 80, '& .MuiInputBase-root': { color: s.text, pr: 1 }, '& input': { pl: 1.25, pr: 0.5 } }}
@@ -454,7 +565,8 @@ function StatusFoot() {
           sx={{
             ...PRESS_SX,
             flexShrink: 0, display: 'inline-block',
-            fontFamily: MONO, fontSize: 10.5, fontWeight: 600,
+            // 12, the app's floor: at 10.5 the version read as texture.
+            fontFamily: MONO, fontSize: 12, fontWeight: 600,
             lineHeight: '16px', px: 0.75, borderRadius: '5px',
             color: s.textDim, bgcolor: alpha(s.textDim, 0.12), textDecoration: 'none',
             transition: 'background-color .15s, color .15s',
@@ -566,7 +678,7 @@ export function Sidebar({ activeId, onSelect, open, floating, onClose }: Sidebar
         component="nav"
         aria-label="Pages"
         sx={(t) => ({
-          flexGrow: 1, overflowY: 'auto', px: 1.25, pb: 1.5,
+          flexGrow: 1, overflowY: 'auto', px: 1.25, pb: 0.5,
           // The bar shows only while the pointer is over the list (or a key
           // has focus in it), as a macOS sidebar's does. Its lane is kept
           // either way, so the items never shift when it appears.
@@ -612,14 +724,14 @@ export function Sidebar({ activeId, onSelect, open, floating, onClose }: Sidebar
             },
           }
           return (
-            <Box key={pkey} sx={{ mt: 1.5 }}>
+            <Box key={pkey}>
               <Stack
                 direction="row"
                 alignItems="center"
                 {...headerProps}
                 sx={{
                   position: 'relative',
-                  px: 1, height: 26, borderRadius: '6px',
+                  px: 1, height: 28, borderRadius: '6px',
                   color: s.textDim,
                   cursor: 'pointer',
                   // The chevron shows on hover, as in Finder: a section header
@@ -667,23 +779,31 @@ export function Sidebar({ activeId, onSelect, open, floating, onClose }: Sidebar
                           sx={{
                             position: 'relative',
                             borderRadius: '6px',
-                            px: 1, mx: 0, my: '1px',
-                            height: 30,
+                            px: 1, mx: 0, my: 0,
+                            height: 28,
                             gap: 1,
                             color: s.text,
                             '&:hover': { bgcolor: sel ? s.accentSoftHover : s.hover },
-                            '&.Mui-disabled': { opacity: 0.38 },
+                            // Quiet by colour, not opacity: at 0.38 the label fell to about
+                            // 2:1, the same fix the audit made for "coming soon".
+                            '&.Mui-disabled': { opacity: 1, color: 'text.disabled', '& .row-glyph': { color: 'text.disabled' } },
                           }}
                         >
                           <Box
                             component="span"
-                            sx={{ display: 'flex', width: 18, justifyContent: 'center', color: s.accent, '& svg': { fontSize: 17 } }}
+                            className="row-glyph"
+                            // Accent only on the page you are on: every glyph in blue
+                            // weakened the "you are here" cue the accent is for.
+                            sx={{ display: 'flex', width: 18, justifyContent: 'center', color: sel ? s.accent : s.textDim, '& svg': { fontSize: 17 } }}
                           >
                             {m.icon}
                           </Box>
                           <ListItemText
                             primary={m.label}
-                            primaryTypographyProps={{ fontSize: 13.5, fontWeight: sel ? 600 : 400, noWrap: true }}
+                            // One weight whether selected or not: a bolder selected label
+                            // widened and could start to truncate only when chosen. The
+                            // tint and the accent glyph mark the selection.
+                            primaryTypographyProps={{ fontSize: 13, fontWeight: 500, noWrap: true }}
                           />
                           {badges[m.id] && <TabBadge badge={badges[m.id]} />}
                         </ListItemButton>

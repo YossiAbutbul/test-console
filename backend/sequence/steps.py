@@ -1,5 +1,5 @@
-"""The five sweeps, frequency accuracy and LoRa occupied bandwidth, one point at a time: line-for-line ports of each test's
-`createRun` in `frontend/src/tests/<id>/sweepTest.ts`.
+"""The five sweeps, frequency accuracy, LoRa occupied bandwidth and Mode Sweep, one point at a time: line-for-line
+ports of each test's `createRun` in `frontend/src/tests/<id>/sweepTest.ts` (Mode Sweep: of backend/sweep/runner.py).
 
 Each executor knows its points, the row a point produces, and the commands
 around it. The loop that walks the points -- order, timeouts, Stop -- is the
@@ -26,8 +26,8 @@ from ..obw import live as obw_live
 from ..obw.calc import compute_obw
 from ..obw.verdict import Unmeasured, judge as judge_obw
 from .models import (
-    BlePoint, FreqPoint, FreqSettings, LoraCwPoint, LoraModPoint, LteCwPoint, LteModPoint, ObwPoint,
-    ObwSettings, PathLoss, StepIn,
+    BlePoint, FreqPoint, FreqSettings, LoraCwPoint, LoraModPoint, LteCwPoint, LteModPoint, ModeSweepPoint,
+    ModeSweepSettings, ObwPoint, ObwSettings, PathLoss, StepIn,
 )
 from .rig import Rig
 
@@ -369,6 +369,112 @@ class LoraObw(_LoraBase):
             await self.ctx.rig.obw_end()
         except Exception as e:
             self.ctx.note(f"could not hand the analyzer back: {message(e)}", "warn")
+
+
+#: Consecutive CW commands that raised before a Mode Sweep step gives up: the
+#: DUT link is gone. As _LINK_FAIL_LIMIT in backend/sweep/runner.py.
+_MODE_SWEEP_LINK_FAILS = 3
+
+
+class ModeSweep(Executor):
+    """LoRa Mode Sweep: the CW command over HpMax x PaDutyCycle x Power at one
+    frequency, power and current read at each, as backend/sweep/runner.py
+    walks it -- here as a step, so it is corrected by its setup's path loss
+    (per point, where the page's own run takes one figure) and read through
+    the instrument buses rather than sessions of its own.
+
+    Not judged: a sweep maps the PA, it has no limits. Its rows say N/A.
+
+    No stop between points, as the sweep: the DUT takes a new CW while keyed,
+    and measured on the bench a stop made no difference to the readings, only
+    cost 1.5 s a point. Keyed down at the end of the step, and on Stop.
+    """
+
+    def __init__(self, ctx: StepCtx) -> None:
+        super().__init__(ctx)
+        #: CW commands that raised in a row.
+        self._fails = 0
+        self._last_error: Optional[str] = None
+
+    @property
+    def points(self) -> list[ModeSweepPoint]:
+        return [ModeSweepPoint(**p) for p in self.ctx.step.points]
+
+    @property
+    def settings(self) -> ModeSweepSettings:
+        return self.ctx.step.mode_sweep or ModeSweepSettings()
+
+    def step_timeout_s(self) -> float:
+        return self.ctx.settle_s + LORA_OVERHEAD_S
+
+    def blank_row(self, p: ModeSweepPoint) -> Row:
+        # The sweep's own row fields (sweep/models.py ResultRow), so the Mode
+        # Sweep page's words for them carry over; the hex frames are not kept.
+        return {
+            "freq_hz": round(p.freq_mhz * 1_000_000), "freq_mhz": p.freq_mhz,
+            "power_dbm_setting": p.power_dbm, "pa_duty_cycle": p.pa_duty_cycle, "hp_max": p.hp_max,
+            "pa_mode": p.pa_mode, "tx_power_dbm": None, "tx_power_dbm_raw": None,
+            "current_a": None, "voltage_v": None, "verdict": None, "ok": False, "status": None, "error": None,
+        }
+
+    async def before_item(self, p: ModeSweepPoint, i: int) -> None:
+        # Several commands failed in a row: the link is gone, and every point
+        # after would fail in milliseconds and the step still read finished.
+        if self._fails >= _MODE_SWEEP_LINK_FAILS:
+            raise RuntimeError(
+                f"DUT not answering: {_MODE_SWEEP_LINK_FAILS} commands failed in a row, last: {self._last_error}"
+            )
+
+    async def measure(self, p: ModeSweepPoint) -> Row:
+        ctx = self.ctx
+        row = self.blank_row(p)
+        if ctx.cancel.is_set():
+            return row
+        freq_hz = row["freq_hz"]
+        try:
+            try:
+                tx = await ctx.rig.lora_cw(freq_hz, p.power_dbm, p.pa_duty_cycle, p.hp_max, p.pa_mode)
+            except Exception as e:
+                self._fails += 1
+                self._last_error = message(e)
+                raise
+            self._fails = 0
+            row["ok"] = tx.ok
+            row["status"] = tx.status
+            if not tx.ok:
+                # A refusal still measures cleanly as "no signal"; said so,
+                # rather than a reading of an unpowered DUT.
+                row["error"] = f"DUT rejected the command (status={tx.status})"
+            await ctx.sleep(ctx.settle_s)
+            if ctx.cancel.is_set():
+                return row
+            m = await ctx.rig.measure(
+                freq_hz, ctx.step.power, p.power_dbm - ctx.expected_loss(p.freq_mhz),
+                current=self.settings.measure_current,
+            )
+            loss = ctx.loss(p.freq_mhz)
+            row["tx_power_dbm_raw"] = m.power_dbm
+            row["tx_power_dbm"] = None if m.power_dbm is None else m.power_dbm + loss
+            if self.settings.measure_current:
+                row["current_a"] = m.current_a
+                row["voltage_v"] = m.voltage_v
+            if m.error and not row["error"]:
+                row["error"] = m.error
+        except Exception as e:
+            row["error"] = None if ctx.cancel.is_set() else message(e)
+        return row
+
+    async def after(self) -> None:
+        try:
+            await self.ctx.rig.stop()
+        except Exception:
+            pass  # reported by the end-of-run stop
+
+    async def on_stop(self) -> None:
+        try:
+            await self.ctx.rig.stop()
+        except Exception as e:
+            self.ctx.note(f"stop failed: {message(e)}", "error")
 
 
 # ---------------------------------------------------------------- LTE
@@ -785,9 +891,10 @@ EXECUTORS: dict[str, type[Executor]] = {
     "freq-accuracy": LoraFreqAccuracy,
     "lte-freq-accuracy": LteFreqAccuracy,
     "lora-obw": LoraObw,
+    "power-sweep": ModeSweep,
 }
 
 PROTOCOL_OF: dict[str, str] = {
     "power": "LoRa", "modulated": "LoRa", "lte-cw": "LTE", "lte-modulated": "LTE", "ble-cw": "BLE",
-    "freq-accuracy": "LoRa", "lte-freq-accuracy": "LTE", "lora-obw": "LoRa",
+    "freq-accuracy": "LoRa", "lte-freq-accuracy": "LTE", "lora-obw": "LoRa", "power-sweep": "LoRa",
 }

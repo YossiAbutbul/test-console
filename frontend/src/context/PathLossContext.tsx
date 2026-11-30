@@ -11,6 +11,13 @@ interface Ctx {
   /** Loss to add to a sensor reading at `freqMhz`, and whether it was measured. */
   lossAt: (freqMhz: number | null | undefined) => PathLossAt
   /**
+   * The frequencies among `freqsMhz` with no calibrated point, each once and
+   * in ascending order: what a run is about to correct with the default
+   * instead. Asked before a run starts (see useInstrumentPreflight), so a long
+   * sweep at uncalibrated frequencies is a decision rather than a log line.
+   */
+  uncalibrated: (freqsMhz: number[]) => number[]
+  /**
    * The default, under its old name.
    *
    * Kept so the places that only display "the" path-loss figure — the
@@ -34,6 +41,13 @@ export function PathLossProvider({ children }: { children: ReactNode }) {
     [points, defaultDb],
   )
 
+  const uncalibrated = useCallback(
+    (freqsMhz: number[]) => [...new Set(freqsMhz)]
+      .filter((f) => Number.isFinite(f) && !findLoss(points, defaultDb, f).calibrated)
+      .sort((a, b) => a - b),
+    [points, defaultDb],
+  )
+
   const value = useMemo<Ctx>(
     () => ({
       defaultDb,
@@ -41,10 +55,11 @@ export function PathLossProvider({ children }: { children: ReactNode }) {
       points,
       setPoints,
       lossAt,
+      uncalibrated,
       pathLossDb: defaultDb,
       setPathLossDb: setDefaultDb,
     }),
-    [defaultDb, setDefaultDb, points, setPoints, lossAt],
+    [defaultDb, setDefaultDb, points, setPoints, lossAt, uncalibrated],
   )
   return <PathLossCtx.Provider value={value}>{children}</PathLossCtx.Provider>
 }

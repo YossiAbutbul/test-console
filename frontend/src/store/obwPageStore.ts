@@ -116,7 +116,7 @@ export interface ObwPageSnapshot {
 import { makePageStore } from './makePageStore'
 import { STORAGE_KEYS } from './keys'
 
-const store = makePageStore<ObwPageSnapshot>(STORAGE_KEYS.obwPage, {})
+const store = makePageStore<ObwPageSnapshot>(STORAGE_KEYS.obwPage, {}, { bulk: ['results'] })
 
 export const obwPageSnapshot = store.snapshot
 export const persistObwPage = store.persist

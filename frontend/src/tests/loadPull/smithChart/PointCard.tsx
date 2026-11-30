@@ -3,7 +3,7 @@ import { Box, Stack, Typography } from '@mui/material'
 import { alpha } from '@mui/material/styles'
 import AdsClickIcon from '@mui/icons-material/AdsClickRounded'
 import { useAppPalette } from '../../../context/ThemeModeContext'
-import { MONO, TEXT } from '../../../ui'
+import { MONO, RADIUS, TEXT } from '../../../ui'
 import { VCC, dbmToW } from '../smith'
 import type { CursorStore } from './cursorStore'
 import { DASH_TXT, type Pt } from './model'
@@ -34,7 +34,7 @@ export const PointCard = memo(function PointCard({
                   start and does not grow and shrink as the cursor crosses
                   points. */}
               <Box sx={{
-                p: 1.75, borderRadius: 1.5, border: 1, borderColor: 'divider', bgcolor: 'background.paper',
+                p: 1.75, borderRadius: RADIUS.card, border: 1, borderColor: 'divider', bgcolor: 'background.paper',
                 display: 'grid',
               }}>
                 {/* Compact on purpose: it was nine stacked label/value rows,
@@ -138,7 +138,7 @@ export const PointCard = memo(function PointCard({
                       to see its measurement. Double-click to remeasure.
                     </Typography>
                   </Stack>
-                  <Box sx={{ borderRadius: '10px', bgcolor: alpha(pal.sidebar.text, 0.04), px: 1.25, py: 1 }}>
+                  <Box sx={{ borderRadius: RADIUS.inner, bgcolor: alpha(pal.sidebar.text, 0.04), px: 1.25, py: 1 }}>
                     {colorBy === 'pout' ? (
                       <>
                         <Typography sx={{ ...TEXT.micro, color: 'text.disabled', mb: 0.25 }}>Colour = Pout</Typography>
@@ -164,7 +164,7 @@ export const PointCard = memo(function PointCard({
 const FORMULA_SERIF = '"Cambria Math", "Latin Modern Math", Cambria, Georgia, "Times New Roman", serif'
 
 const Sub = ({ children }: { children: string }) => (
-  <Box component="span" sx={{ fontSize: '0.62em', verticalAlign: 'sub', fontStyle: 'normal' }}>{children}</Box>
+  <Box component="span" sx={{ fontSize: TEXT.micro.fontSize, verticalAlign: 'sub', fontStyle: 'normal' }}>{children}</Box>
 )
 
 /** η = P_out / (V_cc · I_cc), rendered as a stacked fraction like a math editor. */
@@ -182,15 +182,15 @@ function EfficiencyFormula({ vcc }: { vcc: number }) {
       <Box sx={{ display: 'inline-flex', flexDirection: 'column', alignItems: 'center', lineHeight: 1.1 }}>
         <Box component="span" sx={{ px: 0.75, whiteSpace: 'nowrap' }}>
           P<Sub>out</Sub>
-          <Box component="span" sx={{ fontStyle: 'normal', fontSize: '0.6em', ml: 0.5 }}>[W]</Box>
+          <Box component="span" sx={{ fontStyle: 'normal', fontSize: TEXT.micro.fontSize, ml: 0.5 }}>[W]</Box>
         </Box>
         <Box sx={{ width: '100%', borderTop: 1, borderColor: 'text.primary', my: 0.25 }} />
         <Box component="span" sx={{ px: 0.75, whiteSpace: 'nowrap' }}>
           <Box component="span" sx={{ fontStyle: 'normal' }}>{vcc}</Box>
-          <Box component="span" sx={{ fontStyle: 'normal', fontSize: '0.6em', mx: 0.25 }}>[V]</Box>
+          <Box component="span" sx={{ fontStyle: 'normal', fontSize: TEXT.micro.fontSize, mx: 0.25 }}>[V]</Box>
           <Box component="span" sx={{ fontStyle: 'normal', mx: 0.5 }}>·</Box>
           I<Sub>cc</Sub>
-          <Box component="span" sx={{ fontStyle: 'normal', fontSize: '0.6em', ml: 0.5 }}>[A]</Box>
+          <Box component="span" sx={{ fontStyle: 'normal', fontSize: TEXT.micro.fontSize, ml: 0.5 }}>[A]</Box>
         </Box>
       </Box>
     </Box>

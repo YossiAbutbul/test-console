@@ -18,7 +18,7 @@ from ..sweep.models import RunState, SpectrumSettings
 
 TestId = Literal[
     "power", "modulated", "lte-cw", "lte-modulated", "ble-cw", "freq-accuracy", "lte-freq-accuracy",
-    "lora-obw",
+    "lora-obw", "power-sweep",
 ]
 SetupId = Literal["main", "ble", "load-pull"]
 
@@ -137,7 +137,29 @@ class ObwSettings(BaseModel):
     detector: Literal["POS", "RMS", "APE", "SAMP"] = "POS"
 
 
-Point = Union[LoraCwPoint, LoraModPoint, LteCwPoint, LteModPoint, BlePoint, FreqPoint, ObwPoint]
+class ModeSweepPoint(BaseModel):
+    """A Mode Sweep point: one HpMax x PaDutyCycle x Power combination of the
+    LoRa CW command, as backend/sweep/runner.py walks its blocks. The page
+    flattens the blocks into these, in the runner's order."""
+
+    freq_mhz: float = Field(gt=0)
+    #: Ranges as backend/sweep/models.py POWER_RANGE, PA_DC_RANGE and
+    #: HP_MAX_RANGE: all 1-based, since a 0 hangs the DUT rather than being
+    #: refused by it.
+    power_dbm: int = Field(ge=1, le=22)
+    pa_duty_cycle: int = Field(ge=1, le=4)
+    hp_max: int = Field(ge=1, le=7)
+    pa_mode: int = Field(default=0, ge=0, le=2)
+
+
+class ModeSweepSettings(BaseModel):
+    """Off, the DC analyzer's readings are left out of the rows, as the
+    Mode Sweep page's own run does with `measure_current`."""
+
+    measure_current: bool = True
+
+
+Point = Union[LoraCwPoint, LoraModPoint, LteCwPoint, LteModPoint, BlePoint, FreqPoint, ObwPoint, ModeSweepPoint]
 
 
 class PowerSource(BaseModel):
@@ -162,6 +184,8 @@ class StepIn(BaseModel):
     freq: Optional[FreqSettings] = None
     #: Occupied bandwidth only: the capture.
     obw: Optional[ObwSettings] = None
+    #: Mode Sweep only.
+    mode_sweep: Optional[ModeSweepSettings] = None
 
 
 class PathLossPoint(BaseModel):
@@ -180,7 +204,21 @@ class SequenceIn(BaseModel):
     steps: list[StepIn] = Field(min_length=1)
     #: The setup the bench is on as the run starts, if known.
     bench: Optional[SetupId] = None
+    #: The one table for every step, when `setups` is not given: what a sweep
+    #: page's own one-step run sends (frontend useAutomationRun).
     path_loss: PathLoss = Field(default_factory=PathLoss)
+    #: Each bench setup's own path loss. The cabling differs per setup -- BLE
+    #: comes off another output, Load Pull adds the switch and tuner -- so a
+    #: BLE step judged against the Main table read the wrong cable. Given, a
+    #: step uses its setup's table and a step whose setup has none is refused
+    #: (api/sequence.py); the Test Sequence page sends it.
+    setups: Optional[dict[SetupId, PathLoss]] = None
+
+    def loss_for(self, setup: SetupId) -> PathLoss:
+        """The table a step on `setup` is corrected by."""
+        if self.setups is None:
+            return self.path_loss
+        return self.setups[setup]
 
 
 StepVerdict = Literal["pass", "fail", "na", "error", "stopped", "not-run", "running"]
@@ -206,6 +244,9 @@ class RecablePrompt(BaseModel):
     step_uid: str
     from_setup: Optional[SetupId] = None
     to_setup: SetupId
+    #: The path loss the steps on `to_setup` will be corrected by, so the
+    #: operator re-cabling can see it is that cabling's table.
+    path_loss: Optional[PathLoss] = None
 
 
 class Note(BaseModel):

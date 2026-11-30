@@ -13,6 +13,7 @@
  */
 import { useEffect, useRef, useState } from 'react'
 import { Box, Divider, Stack, Tooltip, Typography } from '@mui/material'
+import CableIcon from '@mui/icons-material/CableRounded'
 import DeleteSweepIcon from '@mui/icons-material/DeleteSweepRounded'
 import FolderOpenIcon from '@mui/icons-material/FolderOpenRounded'
 import SaveIcon from '@mui/icons-material/SaveOutlined'
@@ -21,6 +22,8 @@ import { PageHeader } from '../../components/PageHeader'
 import { AddToReport } from '../../components/reports/AddToReport'
 import type { ReportEntryDraft } from '../../api/reports'
 import { useNotify } from '../../context/NotifyContext'
+import { usePathLoss } from '../../context/PathLossContext'
+import type { PathLossTable } from '../../lib/pathLoss'
 import { alpha } from '@mui/material/styles'
 import { useAppPalette } from '../../context/ThemeModeContext'
 import { formatDuration } from '../../lib/async'
@@ -30,8 +33,9 @@ import {
   type CheckState,
 } from '../../ui'
 import { useSnapshotState } from '../../store/useSnapshotState'
+import { pageStoresLoaded } from '../../store/makePageStore'
 import {
-  fullRunSnapshot, persistFullRun, type FullRunStep, type StepResult,
+  fullRunSnapshot, persistFullRun, type FullRunStep, type SetupPathLoss, type StepResult,
 } from '../../store/fullRunStore'
 import type { SetupId } from '../engine/sweepTest'
 import type { JudgedRow } from '../engine/sweepTest'
@@ -39,7 +43,8 @@ import { LIBRARY_MIME, PROTOCOLS, protocolColor, shortLabel, suiteTest } from '.
 import { RecablePrompt } from './RecablePrompt'
 import { sequenceFromFile, sequenceToFile } from './sequenceFile'
 import { recablePoints } from './suiteVerdict'
-import { DEFAULT_SETUPS } from './setups'
+import { DEFAULT_SETUPS, SETUP_IDS, setupLoss, type SetupLoss } from './setups'
+import { SetupsSheet } from './SetupsSheet'
 import { StepDetail, type StepView as StepTabView } from './StepDetail'
 import { StepList, type StepView } from './StepList'
 import { TestLibrary } from './TestLibrary'
@@ -98,9 +103,23 @@ export function FullRunPage() {
     () => fullRunSnapshot.bench ?? null,
     (v) => { fullRunSnapshot.bench = v; persistFullRun() },
   )
+  // Each setup's own path loss; Main without one uses the app's table.
+  const [ownLoss, setOwnLoss] = useSnapshotState<Partial<Record<SetupId, SetupPathLoss>>>(
+    () => fullRunSnapshot.pathLoss ?? {},
+    (v) => { fullRunSnapshot.pathLoss = v; persistFullRun() },
+  )
+  const { points: appPoints, defaultDb: appDefault } = usePathLoss()
+  const appLoss: PathLossTable = { defaultDb: appDefault, points: appPoints }
+  const losses = Object.fromEntries(SETUP_IDS.map((id) => [id, setupLoss(id, ownLoss, appLoss)])) as Record<SetupId, SetupLoss>
+  const setupTables: Partial<Record<SetupId, PathLossTable>> = {}
+  for (const id of SETUP_IDS) { const t = losses[id].table; if (t) setupTables[id] = t }
+  const [setupsOpen, setSetupsOpen] = useState<SetupId | null>(null)
+  // In IndexedDB, apart from the steps (store/fullRunStore.ts), so they
+  // arrive a moment after mount: read again then, unless a run began since.
   const [results, setResults] = useSnapshotState<Record<string, StepResult>>(
     () => fullRunSnapshot.results ?? {},
     (v) => { fullRunSnapshot.results = v; persistFullRun() },
+    { source: pageStoresLoaded },
   )
   // Bumped when a step's settings are edited in place, to re-read them.
   const [, setEdits] = useState(0)
@@ -129,6 +148,7 @@ export function FullRunPage() {
   const run = useFullRun({
     steps,
     bench,
+    setupLoss: setupTables,
     onBench: setBench,
     onResult: (uid, r) => setResults((all) => ({ ...all, [uid]: { ...r, planKey: planKeyOf(uid) } })),
     onStart: () => { setOpen(null); setResults({}); fullRunSnapshot.lastRunAt = Date.now() },
@@ -161,6 +181,11 @@ export function FullRunPage() {
   const totalMs = active.reduce((a, x) => a + x.estimateMs, 0)
   const totalPoints = active.reduce((a, x) => a + x.plan.length, 0)
   const problems = active.filter((x) => x.problem)
+  // The setups the steps that run are on, in the bench's order, and those
+  // of them with no path loss at all: a step there cannot be corrected, so
+  // the run does not start.
+  const usedSetups = SETUP_IDS.filter((id) => active.some((x) => x.test.setup === id))
+  const uncalibrated = usedSetups.filter((id) => losses[id].source === 'none')
 
   const views: StepView[] = resolved.map((x, idx) => {
     // The setup the bench is on when this step comes up: the last step
@@ -349,7 +374,14 @@ export function FullRunPage() {
   const done = active.filter((x) => results[x.step.uid]).length
   const fails = active.filter((x) => results[x.step.uid]?.outcome.verdict === 'fail').length
 
-  const canRun = active.length > 0 && problems.length === 0
+  const lossState: CheckState = uncalibrated.length ? 'block' : usedSetups.length ? 'ok' : 'todo'
+  const lossSummaryText = uncalibrated.length
+    ? `${uncalibrated.map((id) => setups[id].name).join(', ')}: not calibrated`
+    : usedSetups.length
+      ? usedSetups.map((id) => `${setups[id].name}: ${losses[id].source === 'app' ? "app's table" : 'own table'}`).join(' · ')
+      : 'No step yet'
+
+  const canRun = active.length > 0 && problems.length === 0 && uncalibrated.length === 0
   const progress = run.live ? `${run.live.index + 1}/${active.length}` : ''
 
   return (
@@ -362,7 +394,7 @@ export function FullRunPage() {
             canRun={canRun}
             runLabel="Run sequence"
             progress={progress}
-            blockedBy={active.length === 0 ? 'a step' : 'settings'}
+            blockedBy={active.length === 0 ? 'a step' : problems.length ? 'settings' : 'path loss'}
             onRun={() => void run.start()}
             onStop={run.stop}
             starting={run.starting}
@@ -374,6 +406,12 @@ export function FullRunPage() {
       <PageBody width="fluid" grow>
         <CheckRail>
           <CheckStep state={planState} label="Sequence" summary={planSummary} />
+          <CheckStep
+            state={lossState}
+            label="Path loss"
+            summary={lossSummaryText}
+            onClick={running ? undefined : () => setSetupsOpen(uncalibrated[0] ?? usedSetups[0] ?? 'main')}
+          />
           <CheckStep
             state={recables.length === 0 ? 'ok' : 'warn'}
             label="Re-cabling"
@@ -456,6 +494,14 @@ export function FullRunPage() {
                   spacing={0.5}
                   sx={{ flexShrink: 0, overflow: 'hidden', scrollbarGutter: 'stable' }}
                 >
+                  <Tooltip title="Each bench setup's path loss">
+                    <span>
+                      <MiniAction startIcon={<CableIcon />} disabled={running} onClick={() => setSetupsOpen('main')}>
+                        Setups
+                      </MiniAction>
+                    </span>
+                  </Tooltip>
+                  <Divider orientation="vertical" flexItem sx={{ mx: 0.5, my: 0.75 }} />
                   <Tooltip title={undo?.label ?? 'Nothing to undo'}>
                     <span>
                       <MiniAction
@@ -584,10 +630,24 @@ export function FullRunPage() {
           stepLabel={`step ${run.prompt.index + 1} · ${resolved.find((x) => x.step.uid === run.prompt?.uid)?.fullTitle ?? ''}`}
           from={run.prompt.from ? setups[run.prompt.from] : null}
           to={setups[run.prompt.to]}
+          pathLoss={run.prompt.pathLoss}
+          pathLossSource={losses[run.prompt.to].source === 'app'
+            ? "the app's table"
+            : run.prompt.pathLoss ? `the ${setups[run.prompt.to].name} setup's own table` : 'none'}
           onContinue={() => run.prompt?.answer(true)}
           onStop={run.stop}
         />
       )}
+
+      <SetupsSheet
+        open={setupsOpen != null}
+        initial={setupsOpen ?? 'main'}
+        onClose={() => setSetupsOpen(null)}
+        saved={ownLoss}
+        app={appLoss}
+        inUse={new Set(usedSetups)}
+        onSave={setOwnLoss}
+      />
 
       {run.modem.dialog}
       {run.preflightDialog}

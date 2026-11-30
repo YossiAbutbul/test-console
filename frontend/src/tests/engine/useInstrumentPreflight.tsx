@@ -8,31 +8,49 @@
  * something is still missing — makes the operator decide explicitly rather
  * than discovering it in the results.
  *
+ * Given the frequencies a run measures at, it also names the ones with no
+ * calibrated path-loss point before the run starts. That used to be a log
+ * line once the run was under way, and a two-hour sweep corrected by the
+ * default figure produced a table that looked exactly like a calibrated one.
+ *
  * Usage:
  *
  *   const preflight = useInstrumentPreflight(['power-sensor', 'dc-analyzer'])
  *   ...
- *   if (!(await preflight.run())) return    // operator cancelled
+ *   if (!(await preflight.run({ freqsMhz }))) return    // operator cancelled
  *   ...
  *   {preflight.dialog}
  */
-import { useCallback, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 
 import {
-  PreflightDialog, type PreflightStep, type PreflightVerb,
+  PreflightDialog, type PreflightPathLoss, type PreflightStep, type PreflightVerb,
 } from '../../components/PreflightDialog'
 import {
   CONNECT_TIMEOUT_MS, useInstrumentsActions, useInstrumentsState,
   type InstrumentId,
 } from '../../context/InstrumentsContext'
+import { usePathLoss } from '../../context/PathLossContext'
+
+export interface PreflightRunOptions {
+  /**
+   * The frequencies (MHz) the run measures at. Any without a calibrated
+   * path-loss point are listed for the operator to accept or cancel. Left out
+   * by the manual Send paths: their card already says "uncalibrated" in
+   * place, for the one frequency on screen.
+   */
+  freqsMhz?: number[]
+}
 
 export interface Preflight {
   /**
    * Connect everything the test needs. Resolves `true` when the test should
-   * start — either every instrument came up, or the operator chose to run
-   * without the ones that didn't.
+   * start — either every instrument came up and every frequency is
+   * calibrated, or the operator chose to run anyway.
    */
-  run: () => Promise<boolean>
+  run: (opts?: PreflightRunOptions) => Promise<boolean>
+  /** Why the last `run` resolved `false`, for the caller's log line. */
+  cancelNote: () => string
   /** Render this somewhere in the page. */
   dialog: ReactNode
 }
@@ -42,6 +60,13 @@ interface PreflightOptions {
   /** Tailors the dialog's wording to what proceeding would cost. */
   verb?: PreflightVerb
 }
+
+/**
+ * The instruments whose readings path loss corrects: power at the sensor, and
+ * level at the analyzer. A run measuring neither (current only, or power as
+ * the DUT reports it) is not asked about path loss, as it never applies it.
+ */
+const LOSS_BEARING: readonly InstrumentId[] = ['power-sensor', 'spectrum']
 
 export function useInstrumentPreflight(
   required: InstrumentId[],
@@ -53,9 +78,15 @@ export function useInstrumentPreflight(
   // Run, including the refresh it performs itself, not as of its own render.
   const instrumentsRef = useRef(instruments)
   instrumentsRef.current = instruments
+  // The same for the path-loss table: edited in the Connection tab while the
+  // page sits mounted, and read as Run is pressed.
+  const { uncalibrated, defaultDb } = usePathLoss()
+  const lossRef = useRef({ uncalibrated, defaultDb })
+  useEffect(() => { lossRef.current = { uncalibrated, defaultDb } })
 
   const [open, setOpenDialog] = useState(false)
   const [steps, setSteps] = useState<PreflightStep[]>([])
+  const [pathLoss, setPathLoss] = useState<PreflightPathLoss | null>(null)
   const [busy, setBusy] = useState(false)
   // Fraction of the current instrument's timeout consumed, so a slow connect
   // reads as progressing rather than hung.
@@ -66,6 +97,8 @@ export function useInstrumentPreflight(
   // Without it a second click would overwrite `decide`, leaving the first
   // promise pending forever and wedging the page with Stop disabled.
   const inFlight = useRef(false)
+  // What the open decision was about, for `cancelNote`.
+  const asked = useRef({ instruments: false, pathLoss: false })
 
   // `required` is written as a literal at every call site, so a new array
   // arrives each render; key on contents to keep `run` stable.
@@ -78,12 +111,20 @@ export function useInstrumentPreflight(
     decide.current = null
   }, [])
 
-  const run = useCallback(async (): Promise<boolean> => {
+  const run = useCallback(async (opts?: PreflightRunOptions): Promise<boolean> => {
     const ids = requiredKey ? (requiredKey.split(',') as InstrumentId[]) : []
     if (ids.length === 0) return true
     // A preflight is already deciding; ignore the extra press.
     if (inFlight.current) return false
     inFlight.current = true
+
+    // Worked out before anything opens, so the dialog has its path-loss line
+    // from the first frame and does not grow when the connects settle.
+    const appliesLoss = ids.some((id) => LOSS_BEARING.includes(id))
+    const uncal = appliesLoss && opts?.freqsMhz ? lossRef.current.uncalibrated(opts.freqsMhz) : []
+    const loss = uncal.length ? { freqsMhz: uncal, defaultDb: lossRef.current.defaultDb } : null
+    setPathLoss(loss)
+    asked.current = { instruments: false, pathLoss: loss != null }
 
     // The backend owns the truth about what is connected — a session opened in
     // another tab, or before a reload, is real. Ask it before concluding that
@@ -93,8 +134,16 @@ export function useInstrumentPreflight(
     const current = () => instrumentsRef.current
 
     if (ids.every((id) => current()[id].status === 'connected')) {
-      inFlight.current = false
-      return true
+      if (!loss) {
+        inFlight.current = false
+        return true
+      }
+      // Only the path loss to decide: no instrument list, which would be a
+      // column of ticks around the one line that matters.
+      setSteps([])
+      setBusy(false)
+      setOpenDialog(true)
+      return new Promise<boolean>((resolve) => { decide.current = resolve })
     }
 
     setSteps(ids.map((id) => ({
@@ -135,8 +184,9 @@ export function useInstrumentPreflight(
     }
 
     setBusy(false)
+    asked.current.instruments = failures > 0
 
-    if (failures === 0) {
+    if (failures === 0 && !loss) {
       setOpenDialog(false)
       inFlight.current = false
       return true
@@ -145,10 +195,18 @@ export function useInstrumentPreflight(
     return new Promise<boolean>((resolve) => { decide.current = resolve })
   }, [requiredKey, connect, refreshStatus, timeoutMs])
 
+  const cancelNote = useCallback(() => {
+    const { instruments: i, pathLoss: p } = asked.current
+    return i && p ? 'instruments not connected and path loss not calibrated'
+      : p ? 'path loss not calibrated'
+        : 'instruments not connected'
+  }, [])
+
   const dialog = (
     <PreflightDialog
       open={open}
       steps={steps}
+      pathLoss={pathLoss}
       busy={busy}
       elapsed={elapsed}
       timeoutMs={timeoutMs}
@@ -159,5 +217,5 @@ export function useInstrumentPreflight(
     />
   )
 
-  return { run, dialog }
+  return { run, cancelNote, dialog }
 }

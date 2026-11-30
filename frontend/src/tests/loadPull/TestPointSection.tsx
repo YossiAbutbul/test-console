@@ -3,6 +3,7 @@ import { Box, MenuItem, Stack, Tooltip, Typography } from '@mui/material'
 import { LabeledField } from '../../components/LabeledField'
 import { MIN_SETTLE_MS, clampSettleMs } from '../../lib/settle'
 import { FieldGrid, MONO, MiniAction, Section, SegmentedChoice, TEXT } from '../../ui'
+import { useChannelHold } from '../lte/channel'
 import { convertChannelSpec, type ChannelUnit } from '../lte/channel'
 import { ATT_MAX_LIMIT_DB } from './attSpec'
 
@@ -81,6 +82,7 @@ export function TestPointSection({
   nAttSteps: number
   nPositions: number
 }) {
+  const hold = useChannelHold()
   return (
         <Section
           title="Test point"
@@ -101,7 +103,9 @@ export function TestPointSection({
                 setFreqSpec((spec) => convertChannelSpec(spec, channelUnit, next, lteBands))
                 setChannelUnit(next)
               }}
-              disabled={running}
+              // Held for any run, not only this page's: the unit is shared by
+              // every LTE page, and a sweep running elsewhere reads it.
+              disabled={running || hold != null}
             />
           )}
         >
@@ -220,7 +224,7 @@ export function TestPointSection({
           </Typography>
           )}
           {isLte && (
-            <MiniAction onClick={onEditBands} disabled={running}>
+            <MiniAction onClick={onEditBands} disabled={running || hold != null} title={hold ?? undefined}>
               Edit bands
             </MiniAction>
           )}

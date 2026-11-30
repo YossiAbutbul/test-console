@@ -15,7 +15,7 @@ import {
   Area, CartesianGrid, ComposedChart, ReferenceArea, ReferenceLine, ResponsiveContainer, XAxis, YAxis,
 } from 'recharts'
 import { fmt } from '../../lib/format'
-import { MONO, TEXT, VerdictMark, useChartTheme } from '../../ui'
+import { MONO, TEXT, VerdictMark, useTraceChart } from '../../ui'
 import type { ObwResultRow } from '../../store/obwPageStore'
 import { BW_KHZ } from './limits'
 
@@ -48,7 +48,8 @@ export function ObwTraceChart({ row, live }: {
    *  is not settled until the hold ends. */
   live?: string
 }) {
-  const t = useChartTheme()
+  const trace = useTraceChart()
+  const t = trace.chart
   const theme = useTheme()
 
   const view = useMemo(() => {
@@ -122,12 +123,10 @@ export function ObwTraceChart({ row, live }: {
           ? <Typography noWrap sx={{ ...TEXT.micro, fontFamily: MONO, color: 'secondary.main', flexShrink: 0 }}>{live}</Typography>
           : row && <VerdictMark verdict={row.verdict} />}
       </Stack>
-      <Box
-        sx={{
-          aspectRatio: SCREEN_ASPECT, position: 'relative',
-          border: 1, borderColor: 'divider', borderRadius: 1, bgcolor: 'background.default',
-        }}
-      >
+      {/* The kit's trace well and axes (ui/chart/traceChart), as the
+          Spectrum Analyzer's screen has them: in Mid and Dark,
+          background.default all but vanished into the card. */}
+      <Box sx={{ aspectRatio: SCREEN_ASPECT, position: 'relative', ...trace.wellSx }}>
         {view ? (
           <ResponsiveContainer width="100%" height="100%">
             <ComposedChart data={view.data} margin={{ top: 22, right: 20, bottom: 20, left: 4 }}>
@@ -137,13 +136,14 @@ export function ObwTraceChart({ row, live }: {
                 ticks={view.xTicks} interval={0}
                 // Every other division labelled: eleven numbers do not fit.
                 tickFormatter={(v: number, i: number) => (i % 2 === 0 ? v.toFixed(0) : '')}
-                tick={{ ...t.tick, fontFamily: MONO }} axisLine={false} tickLine={false} stroke={t.axisStroke}
+                {...trace.axis}
                 label={{ value: 'kHz from centre', position: 'insideBottomRight', offset: -12, ...t.labelStyle }}
               />
               <YAxis
-                domain={view.yDomain} ticks={view.yTicks} interval={0} allowDataOverflow width={44}
-                tickFormatter={(v: number) => v.toFixed(0)}
-                tick={{ ...t.tick, fontFamily: MONO }} axisLine={false} tickLine={false} stroke={t.axisStroke}
+                domain={view.yDomain} ticks={view.yTicks} interval={0} allowDataOverflow
+                {...trace.axis}
+                // The analyzer's trace, as read: absolute level, not relative.
+                {...trace.yAxis('dBm')}
               />
               {view.lo != null && view.hi != null && (
                 <ReferenceArea

@@ -64,6 +64,7 @@ import { TestPointSection } from './TestPointSection'
 import { ATT_MAX_LIMIT_DB, legacyAttSpec, parseAttSpec } from './attSpec'
 import { REMEASURE_KEY, VNA_HALF_SPAN_FRAC, useLoadPullRun, type RunTimes } from './useLoadPullRun'
 import { useSnapshotState } from '../../store/useSnapshotState'
+import { pageStoresLoaded } from '../../store/makePageStore'
 import { RemeasureDialog } from './RemeasureDialog'
 import { LoadPullResultsTable } from './ResultsTable'
 import { useInstrumentPreflight } from '../engine/useInstrumentPreflight'
@@ -76,6 +77,8 @@ import { loadPullApi } from '../../api/loadPull'
 import { useChatSource } from '../../context/ChatContext'
 import { mA } from '../../lib/chatRows'
 import { parseLoadPullCsv } from './importCsv'
+import { loadPullReportEntry } from './reportEntry'
+import { AddToReport } from '../../components/reports/AddToReport'
 import { SetupDiagramModal } from './SetupDiagramModal'
 // Shared with the Trombone page so both agree on what a mm is.
 import { JOG_SPEEDS, PULSES_PER_MM } from '../../lib/trombone'
@@ -404,7 +407,14 @@ export function LoadPullPage({ protocol, group, active }: TestPageProps) {
   // Starts false every session on purpose: it asserts how the bench is
   // cabled *now*, which is the one precondition nothing here can verify.
   const [pathAck, setPathAck] = useState(false)
-  const [results, setResults] = useState<LoadPullResultRow[]>(() => snap.results ?? [])
+  // In IndexedDB (store/makePageStore.ts `bulk`), so they arrive a moment
+  // after mount: read again then, unless a run or an import replaced them
+  // first. The save that matters is the effect below, which writes at once
+  // during a run; this one only puts a value back over a late load.
+  const [results, setResults] = useSnapshotState<LoadPullResultRow[]>(
+    () => snap.results ?? [], (results) => saveSnapshot(isLte, { results }),
+    { source: pageStoresLoaded },
+  )
   // The plan the rows in `results` belong to, or null for none (cleared,
   // imported). See `planKey`.
   // Saved at once rather than on the debounce.
@@ -848,12 +858,16 @@ export function LoadPullPage({ protocol, group, active }: TestPageProps) {
     // driven to the next point's position, the VNA re-read there, the
     // attenuator asked for again and (LTE) the modem restarted.
     mutationFn: async (resume: boolean) => {
-      if (!(await preflight.run())) {
-        reporter.note('Run cancelled: instruments not connected', 'warn')
+      const start = resume ? results.length : 0
+      // The points this press will measure go to the preflight, so an
+      // uncalibrated frequency is asked about before the trombone moves
+      // rather than noted once the run is under way.
+      if (!(await preflight.run({ freqsMhz: plan.slice(start).map((p) => p.freqMhz) }))) {
+        reporter.note(`Run cancelled: ${preflight.cancelNote()}`, 'warn')
         return
       }
-      const start = resume ? results.length : 0
-      // Per frequency: named once each rather than once per point.
+      // Kept in the log as well, now as a record of what the operator chose
+      // to run with. Per frequency: named once each rather than once per point.
       const uncal = freqs.filter((f) => !lossAt(f).calibrated)
       if (uncal.length) {
         reporter.note(
@@ -1477,6 +1491,16 @@ export function LoadPullPage({ protocol, group, active }: TestPageProps) {
               >
                 Export
               </MiniAction>
+              {/* The table as the workbook's All sheet has it, into a
+                  product's report, beside Export as on every sweep page. */}
+              <AddToReport
+                disabled={results.length === 0 || running}
+                build={() => loadPullReportEntry(results, {
+                  isLte, freqSpec, freqUnit, powerSpec,
+                  attSpec: attEnabled ? attSpec : null,
+                  paMode, powerSource: powerSrc.source, settleMs: settleEffectiveMs,
+                })}
+              />
               <MiniAction
                 startIcon={<UploadFileIcon />}
                 onClick={() => csvInput.current?.click()}

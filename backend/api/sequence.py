@@ -25,8 +25,8 @@ from ..device.device import Device
 from ..sequence import runner
 from ..sequence.runner import PAGE_RUN_PREFIX
 from ..sequence.models import (
-    BlePoint, FreqPoint, FreqStage, LoraCwPoint, LoraModPoint, LteCwPoint, LteModPoint, ObwPoint, PowerSource,
-    RecableAnswer,
+    BlePoint, FreqPoint, FreqStage, LoraCwPoint, LoraModPoint, LteCwPoint, LteModPoint, ModeSweepPoint, ObwPoint,
+    PowerSource, RecableAnswer,
     SequenceIn, SequenceStatus,
 )
 from ..sequence.rig import BlePowerSet, BleWrite, Reading, TxResult
@@ -60,6 +60,7 @@ _POINT_MODELS = {
     "lte-modulated": LteModPoint, "ble-cw": BlePoint,
     "freq-accuracy": FreqPoint, "lte-freq-accuracy": FreqPoint,
     "lora-obw": ObwPoint,
+    "power-sweep": ModeSweepPoint,
 }
 
 
@@ -107,6 +108,11 @@ class LiveRig:
 
     async def stop(self) -> None:
         await self._device().stop_test(timeout=_CMD_TIMEOUT_S)
+
+    async def lora_cw(self, freq_hz: int, power_dbm: int, pa_duty_cycle: int, hp_max: int, pa_mode: int) -> TxResult:
+        return _tx(await self._send(lambda d: d.lora_cw(
+            freq_hz=freq_hz, power_dbm=power_dbm, pa_duty_cycle=pa_duty_cycle, hp_max=hp_max,
+            pa_mode=PaMode(pa_mode), timeout=_CMD_TIMEOUT_S)))
 
     # LTE
     async def lte_modem_off(self) -> TxResult:
@@ -161,11 +167,12 @@ class LiveRig:
         await manager.relink(_BLE_RELINK_S)
 
     # Instruments, through the measure route's function and so its buses.
-    async def measure(self, freq_hz: int, power: PowerSource, expected_dbm: Optional[float]) -> Reading:
+    async def measure(self, freq_hz: int, power: PowerSource, expected_dbm: Optional[float],
+                      current: bool = True) -> Reading:
         s = power.spectrum
         spectrum = power.source == "spectrum"
         m = await instruments_measure(
-            freq_hz=freq_hz, source=power.source,
+            freq_hz=freq_hz, source=power.source, current=current,
             span_hz=s.span_hz if spectrum else None, rbw_hz=s.rbw_hz if spectrum else None,
             vbw_hz=s.vbw_hz if spectrum else None, detector=s.detector if spectrum else None,
             # The analyzer's reference level; the sensor ignores it.
@@ -256,6 +263,14 @@ def _check_points(seq: SequenceIn) -> None:
             _check_freq(i, step)
         if step.test == "lora-obw" and step.obw is None:
             raise HTTPException(422, f"step {i + 1} ({step.label}): no OBW capture settings")
+        if step.test == "power-sweep" and step.settle_ms < MIN_SETTLE_MS:
+            # As SweepConfig.settle_ms: below the floor a low-power point reads
+            # the previous high-power one's energy.
+            raise HTTPException(422, f"step {i + 1} ({step.label}): settle must be at least {MIN_SETTLE_MS} ms")
+        if seq.setups is not None and step.setup not in seq.setups:
+            # Rather than fall back to another cabling's table: a BLE step
+            # corrected by the Main path's loss reads plausibly and wrongly.
+            raise HTTPException(422, f"step {i + 1} ({step.label}): no path loss for its bench setup ({step.setup})")
 
 
 def _check_freq(i: int, step) -> None:

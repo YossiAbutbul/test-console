@@ -10,6 +10,7 @@ import { usePersistedState } from '../../store/persistent'
 import { STORAGE_KEYS } from '../../store/keys'
 import { DEFAULT_BANDS, uplinkFromEarfcn, uplinkFromMhz } from '../../lib/earfcn'
 import { parseRangeSpec } from '../../lib/numericList'
+import { useActiveRun } from '../../lib/useRunStatus'
 
 /** Whether channel inputs are read as EARFCNs or as MHz. */
 export type ChannelUnit = 'earfcn' | 'mhz'
@@ -60,4 +61,20 @@ export function convertChannelSpec(
     }
   }
   return out.join(',')
+}
+
+/**
+ * Why the channel unit and bands are held, or null when they may change.
+ *
+ * Both are rig-wide (above), so flipping MHz to EARFCN on any LTE page
+ * rewrote the sweep rows of a run going on another, possibly lossily, and
+ * left a plan that no longer matched its results. Held for any run, not only
+ * an LTE one: the backend names a run ("Load Pull", a sequence's name) rather
+ * than its radio, and a unit change in the middle of someone else's run is
+ * never the thing the operator came to do. See ChannelUnitControls, and the
+ * automation panels, which defer converting their rows until it ends.
+ */
+export function useChannelHold(): string | null {
+  const run = useActiveRun()
+  return run ? `${run} is running: the channel unit and bands stay as they are until it ends.` : null
 }

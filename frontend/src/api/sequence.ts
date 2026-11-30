@@ -12,7 +12,7 @@ import { http } from './client'
 
 export type SequenceTestId =
   | 'power' | 'modulated' | 'lte-cw' | 'lte-modulated' | 'ble-cw' | 'freq-accuracy' | 'lte-freq-accuracy'
-  | 'lora-obw'
+  | 'lora-obw' | 'power-sweep'
 
 /** What reads power, as PowerSource on the backend. */
 export interface SequencePower {
@@ -38,6 +38,8 @@ export interface WiredStep {
   /** Occupied bandwidth only: how long the analyzer max-holds, and with
    *  which detector (ObwSettings in backend/sequence/models.py). */
   obw?: { hold_s: number; detector: 'POS' | 'RMS' | 'APE' | 'SAMP' }
+  /** Mode Sweep only: off, the DC analyzer is not read (ModeSweepSettings). */
+  mode_sweep?: { measure_current: boolean }
 }
 
 export interface SequenceStepIn extends WiredStep {
@@ -47,10 +49,20 @@ export interface SequenceStepIn extends WiredStep {
   label: string
 }
 
+/** A path loss table as the backend takes it (PathLoss in models.py). */
+export interface WiredPathLoss {
+  default_db: number
+  points: Array<{ freq_mhz: number; db: number }>
+}
+
 export interface SequenceIn {
   steps: SequenceStepIn[]
   bench: SetupId | null
-  path_loss: { default_db: number; points: Array<{ freq_mhz: number; db: number }> }
+  /** The one table, for a run without `setups`: a sweep page's own run. */
+  path_loss: WiredPathLoss
+  /** Each bench setup's own table; given, a step is corrected by its setup's
+   *  and one whose setup is missing is refused (422). */
+  setups?: Partial<Record<SetupId, WiredPathLoss>>
 }
 
 export type SequenceStepVerdict = 'pass' | 'fail' | 'na' | 'error' | 'stopped' | 'not-run' | 'running'
@@ -72,6 +84,8 @@ export interface SequencePrompt {
   step_uid: string
   from_setup: SetupId | null
   to_setup: SetupId
+  /** The table the steps on `to_setup` are corrected by. */
+  path_loss?: WiredPathLoss | null
 }
 
 export interface SequenceNote {

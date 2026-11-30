@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { installFakeBackend, rigTrace } from '../../testing/fakeBackend'
 import { fakeSequence } from '../../testing/fakeSequence'
 import { renderWithApp } from '../../testing/renderWithApp'
+import { runAnyway } from '../../testing/preflight'
 import { modulatedPageSnapshot } from '../../store/modulatedPageStore'
 import { AutomationPanel, type AutomationControls } from './AutomationPanel'
 
@@ -41,6 +42,7 @@ describe('LoRa modulated automation panel', () => {
     expect(controls!.totalPoints).toBe(2)
 
     act(() => controls!.onRun())
+    await runAnyway()
     await waitFor(() => expect(seq.bodies).toHaveLength(1))
     expect(seq.bodies[0]).toMatchSnapshot()
     await waitFor(() => expect(modulatedPageSnapshot.automation?.results?.map((r) => [r.measured_dbm, r.verdict]))

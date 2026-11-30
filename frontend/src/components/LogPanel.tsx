@@ -59,7 +59,7 @@ export function LogPanel({ embedded = false }: Props) {
           height: embedded ? '100%' : 180,
           overflowY: 'auto',
           fontFamily: MONO,
-          fontSize: 13.5,
+          fontSize: 13,
           bgcolor: 'transparent',
           p: 1,
           borderRadius: 1,

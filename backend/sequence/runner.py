@@ -27,7 +27,7 @@ from typing import Optional, Protocol
 
 from ..sweep.models import RunState
 from .ble_link import BleLink
-from .models import Current, Note, RecablePrompt, SequenceIn, SequenceStatus, SetupId, StepIn, StepOutcome
+from .models import Current, Note, PathLoss, RecablePrompt, SequenceIn, SequenceStatus, SetupId, StepIn, StepOutcome
 from .rig import Rig
 from .steps import EXECUTORS, PROTOCOL_OF, Executor, Row, StepCtx, message
 
@@ -106,6 +106,12 @@ def _verdict(passed: int, failed: int, errors: int) -> str:
     if passed:
         return "pass"
     return "na"
+
+
+def _loss_text(setup: str, loss: PathLoss) -> str:
+    """"BLE table, 3 points, 20 dB default", for the log."""
+    n = len(loss.points)
+    return f"{_SETUP_NAMES[setup]} table, {n} point{'' if n == 1 else 's'}, {loss.default_db:g} dB default"
 
 
 def _fmt_freq(test: str, mhz: float) -> str:
@@ -237,7 +243,10 @@ class SequenceRunner:
         ctx.prompt_seq += 1
         fut: asyncio.Future = asyncio.get_running_loop().create_future()
         ctx.prompt_answer = fut
-        ctx.prompt = RecablePrompt(seq=ctx.prompt_seq, step_uid=step.uid, from_setup=ctx.bench, to_setup=step.setup)
+        ctx.prompt = RecablePrompt(
+            seq=ctx.prompt_seq, step_uid=step.uid, from_setup=ctx.bench, to_setup=step.setup,
+            path_loss=ctx.seq.loss_for(step.setup),
+        )
         self._note(ctx, f"waiting to re-cable for {step.label}: "
                         f"{_SETUP_NAMES.get(ctx.bench or '', 'not known')} → {_SETUP_NAMES[step.setup]}")
         return await fut
@@ -296,8 +305,10 @@ class SequenceRunner:
         out.verdict = "running"
         prefix = f"step {index + 1} · {step.label}"
         clock = ctx.clock
+        # The step's own setup's table: each cabling has its own loss.
+        loss = ctx.seq.loss_for(step.setup)
         sctx = StepCtx(
-            rig=ctx.rig, step=step, path_loss=ctx.seq.path_loss, cancel=ctx.cancel,
+            rig=ctx.rig, step=step, path_loss=loss, cancel=ctx.cancel,
             sleep=lambda s: clock.sleep(s, ctx.cancel), sleep_plain=lambda s: clock.sleep(s),
             now_ms=clock.now_ms, mono_ms=clock.mono_ms,
             note=lambda m, level="info": self._note(ctx, f"{prefix} · {m}", level),
@@ -313,6 +324,8 @@ class SequenceRunner:
         timeout = ex.step_timeout_s()
         t0 = clock.mono_ms()
         self._note(ctx, f"{prefix}: started, {len(points)} points")
+        if ctx.seq.setups is not None:
+            self._note(ctx, f"{prefix} · path loss: {_loss_text(step.setup, loss)}")
 
         def tally() -> None:
             out.passed = sum(1 for r in rows if r.get("verdict") == "pass")
@@ -373,8 +386,9 @@ class SequenceRunner:
                        "warn" if out.failed else "info")
         if sctx.uncalibrated:
             fl = ", ".join(_fmt_freq(step.test, f) for f in sorted(sctx.uncalibrated))
-            self._note(ctx, f"{prefix} · path loss not calibrated at {fl} MHz. Those points used the "
-                            f"default {ctx.seq.path_loss.default_db:g} dB and their measured power is only as "
+            table = f"the {_SETUP_NAMES[step.setup]} table's" if ctx.seq.setups is not None else "the"
+            self._note(ctx, f"{prefix} · path loss not calibrated at {fl} MHz. Those points used {table} "
+                            f"default {loss.default_db:g} dB and their measured power is only as "
                             "good as that figure.", "warn")
 
     async def _leave_idle(self, ctx: _Ctx) -> None:

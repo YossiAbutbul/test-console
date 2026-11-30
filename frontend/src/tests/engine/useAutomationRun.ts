@@ -22,6 +22,7 @@ import { usePublishLiveOutput } from '../../context/liveOutput'
 import { sequenceApi, type SequenceStatus, type SequenceStepIn } from '../../api/sequence'
 import { tallyVerdicts } from '../../lib/verdict'
 import { useSnapshotState } from '../../store/useSnapshotState'
+import { pageStoresLoaded } from '../../store/makePageStore'
 import type { JudgedRow } from './sweepTest'
 import type { Preflight } from './useInstrumentPreflight'
 import { useRunReporter } from './useRunReporter'
@@ -117,7 +118,12 @@ export function useAutomationRun<Item, Row extends JudgedRow>(o: AutomationRunOp
   const queryClient = useQueryClient()
   const uid = o.live.id
 
-  const [results, setResults] = useSnapshotState<Row[]>(o.loadResults, o.saveResults)
+  // Results load from IndexedDB a moment after mount (store/makePageStore.ts
+  // `bulk`): read again when they land, unless a run has replaced them since.
+  const [results, setResults] = useSnapshotState<Row[]>(o.loadResults, o.saveResults, {
+    source: pageStoresLoaded,
+    adopted: (rows) => { resultsRef.current = rows },
+  })
   // Mirrored so a rows fetch appends to what is there now, not to what was
   // there when the poll that asked for it rendered.
   const resultsRef = useRef<Row[]>(results)
@@ -281,8 +287,10 @@ export function useAutomationRun<Item, Row extends JudgedRow>(o: AutomationRunOp
         reporter.note(refusal, 'warn')
         return
       }
-      if (!(await L.preflight.run())) {
-        reporter.note('Run cancelled: instruments not connected', 'warn')
+      // The plan's frequencies go with it, so one without a calibrated
+      // path-loss point is a question now rather than a note at the end.
+      if (!(await L.preflight.run({ freqsMhz: L.plan.map(L.freqMhz) }))) {
+        reporter.note(`Run cancelled: ${L.preflight.cancelNote()}`, 'warn')
         return
       }
       const step: SequenceStepIn = { ...L.wire(), uid }

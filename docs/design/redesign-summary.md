@@ -1,5 +1,21 @@
 # Test Console redesign: summary
 
+> **Superseded in part (November 2026).** This is a history of the October
+> passes; the app has moved on since. In particular:
+>
+> - **Check course:** it is back, but only on **Load Pull** (Instruments · RF
+>   path · Path loss · Test point · Trombone, `components/BenchCourse.tsx`)
+>   and **Test Sequence** (Sequence · Re-cabling · Results), both built on
+>   `ui/CheckRail.tsx`. The other test pages have none. Load Pull keeps its
+>   "N of 6 connected" Connections card under the course.
+> - **Inspector pass:** its right-hand tab is now **Connection** (the
+>   "Connection panel"), not "Bench". "No live-output pills" no longer holds:
+>   the toolbar shows **On air** after a manual Send and **Running** for a run
+>   on another page (`components/RigStatus.tsx`). **E-Stop** is on every page
+>   with Shift+Esc (`lib/emergencyStop.ts`), not only on Load Pull.
+>
+> `docs/architecture.md` and the user manual describe the current app.
+
 Done with the impeccable skill on the branch cut from `new-design`. The
 passes ran in this order:
 

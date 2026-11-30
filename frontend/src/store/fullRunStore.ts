@@ -2,8 +2,12 @@
  * The Test Sequence page's snapshot (folder and key still `fullRun`): its plan, the bench setups, and the last run.
  *
  * Kept in localStorage like the other page stores (makePageStore), so a plan
- * built once survives a reload and a restart of the app.
+ * built once survives a reload and a restart of the app. The steps' results
+ * are kept apart, in IndexedDB (`bulk`): they shared one localStorage key
+ * with the plan, so once their rows filled the quota, editing the plan
+ * stopped being saved too.
  */
+import type { PathLossTable } from '../lib/pathLoss'
 import type { SetupId } from '../tests/engine/sweepTest'
 import type { StepOutcome } from '../tests/fullRun/suiteVerdict'
 import { makePageStore } from './makePageStore'
@@ -38,6 +42,14 @@ export interface SetupText {
   instructions: string
 }
 
+/**
+ * A bench setup's own path loss: the default for a frequency not listed,
+ * and the calibrated points. Each cabling has its own -- BLE comes off
+ * another output, Load Pull adds the switch and tuner -- so one table for
+ * every setup corrected two of them by the wrong cable.
+ */
+export type SetupPathLoss = PathLossTable
+
 /** How a step's last run went, and what it measured. */
 export interface StepResult {
   outcome: StepOutcome
@@ -58,6 +70,12 @@ export interface FullRunSnapshot {
   results?: Record<string, StepResult>
   /** When the last run started (epoch ms). */
   lastRunAt?: number
+  /**
+   * Each setup's own path loss. A setup without one is not calibrated: a
+   * step on it blocks Run, except on Main, which then uses the app's table
+   * (`fullRun/setups.ts` setupLoss).
+   */
+  pathLoss?: Partial<Record<SetupId, SetupPathLoss>>
 }
 
 /** Set one field of a step's settings (the channel unit, the LTE bands). */
@@ -65,7 +83,7 @@ export function setStepSetting(step: FullRunStep, key: string, value: unknown): 
   step.settings[key] = value
 }
 
-const store = makePageStore<FullRunSnapshot>(STORAGE_KEYS.fullRun, {})
+const store = makePageStore<FullRunSnapshot>(STORAGE_KEYS.fullRun, {}, { bulk: ['results'] })
 
 export const fullRunSnapshot = store.snapshot
 export const persistFullRun = store.persist

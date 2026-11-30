@@ -27,7 +27,7 @@ import { DASH, fmt } from '../../lib/format'
 import {
   ACTION_W, CONTROL_H, FieldGrid, GRID_GAP, InstrumentBar, MONO, PANEL_SX, PageBody, Section,
   TEXT,
-  HeadCell, SegmentedChoice, actionSx, focusRingOf, useChartTheme, PRESS_SX,
+  HeadCell, SegmentedChoice, actionSx, focusRingOf, useChartTheme, useTraceChart, PRESS_SX,
 } from '../../ui'
 import type { TestPageProps } from '../types'
 import { persistSpectrumPage, spectrumPageSnapshot } from '../../store/spectrumPageStore'
@@ -280,9 +280,8 @@ function SettingField({ label, action, hint, value, digits, disabled, onApply }:
 export function SpectrumPage({ group, active }: TestPageProps) {
   const { log } = useLog()
   const theme = useTheme()
-  const appPal = useAppPalette()
-  const { mode } = useThemeMode()
   const chartTheme = useChartTheme()
+  const traceLook = useTraceChart()
   const sa = useInstrumentValue('spectrum')
   const { connect, disconnect, setAddress, discover } = useInstrumentsActions()
 
@@ -852,17 +851,9 @@ export function SpectrumPage({ group, active }: TestPageProps) {
                 </Stack>
               }
             >
-              <Box
-                sx={{
-                  flexGrow: 1, minHeight: 0, position: 'relative',
-                  // A recessed well, like the log drawer, rather than a lighter
-                  // patch than the panel around it. In Light the log's fill is
-                  // the card's own, so the well vanished; the page ground
-                  // recesses it there.
-                  border: 1, borderColor: 'divider', borderRadius: 1,
-                  bgcolor: mode === 'light' ? 'background.default' : appPal.logBg,
-                }}
-              >
+              {/* The recessed well, axes and ticks are the kit's trace look
+                  (ui/chart/traceChart), shared with the Occupied BW trace. */}
+              <Box sx={{ flexGrow: 1, minHeight: 0, position: 'relative', ...traceLook.wellSx }}>
                 {chart ? (
                   <ResponsiveContainer width="100%" height="100%">
                     <ComposedChart data={chart.data} margin={{ top: 24, right: 20, bottom: 24, left: 8 }}>
@@ -873,10 +864,7 @@ export function SpectrumPage({ group, active }: TestPageProps) {
                         domain={chart.domain}
                         ticks={niceTicks(chart.domain[0], chart.domain[1])}
                         tickFormatter={(v: number) => trim(v.toFixed(3))}
-                        tick={{ ...chartTheme.tick, fontFamily: MONO, fontWeight: 600 }}
-                        axisLine={false}
-                        tickLine={false}
-                        stroke={chartTheme.axisStroke}
+                        {...traceLook.axis}
                         label={{
                           value: chart.zero ? 'ms' : 'MHz', position: 'insideBottomRight', offset: -16,
                           ...chartTheme.labelStyle,
@@ -886,12 +874,10 @@ export function SpectrumPage({ group, active }: TestPageProps) {
                         domain={yDomain}
                         ticks={yTicks}
                         allowDataOverflow
-                        tickFormatter={(v: number) => v.toFixed(1)}
-                        tick={{ ...chartTheme.tick, fontFamily: MONO, fontWeight: 600 }}
-                        axisLine={false}
-                        tickLine={false}
-                        stroke={chartTheme.axisStroke}
-                        width={52}
+                        {...traceLook.axis}
+                        // The level is in dBm with or without a reference
+                        // offset: the offset moves the scale, not its unit.
+                        {...traceLook.yAxis('dBm')}
                       />
                       <Area
                         dataKey="y"

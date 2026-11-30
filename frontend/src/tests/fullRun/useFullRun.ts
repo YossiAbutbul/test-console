@@ -19,12 +19,14 @@ import {
   sequenceApi, type SequenceStatus, type SequenceStepIn, type SequenceStepOutcome,
 } from '../../api/sequence'
 import type { FullRunStep, StepResult } from '../../store/fullRunStore'
+import type { PathLossTable } from '../../lib/pathLoss'
 import { useBleLink } from '../ble/useBleLink'
 import { useLteModem } from '../lte/useLteModem'
 import { useRunReporter } from '../engine/useRunReporter'
 import { useInstrumentPreflight } from '../engine/useInstrumentPreflight'
 import { wireStep, type SetupId } from '../engine/sweepTest'
 import { suiteTest } from './catalog'
+import { DEFAULT_SETUPS, unwirePathLoss, wirePathLoss } from './setups'
 import { stepVerdict, type StepOutcome } from './suiteVerdict'
 
 export const FULL_RUN_ID = 'full-run'
@@ -40,6 +42,9 @@ export interface RecablePrompt {
   index: number
   from: SetupId | null
   to: SetupId
+  /** The path loss the backend will correct the steps on `to` by, when it
+   *  said; else the page's own table for that setup. */
+  pathLoss: PathLossTable | null
   answer: (ok: boolean) => void
 }
 
@@ -56,6 +61,9 @@ export interface LiveStep {
 interface Options {
   steps: FullRunStep[]
   bench: SetupId | null
+  /** Each setup's path loss as the run will use it; a setup missing here is
+   *  not calibrated, and a step on it does not start (the page blocks Run). */
+  setupLoss: Partial<Record<SetupId, PathLossTable>>
   onBench: (s: SetupId) => void
   /** A step's result, as it lands -- and its rows while it is running. */
   onResult: (uid: string, r: StepResult) => void
@@ -74,7 +82,7 @@ function outcomeOf(o: SequenceStepOutcome): StepOutcome {
   }
 }
 
-export function useFullRun({ steps, bench, onBench, onResult, onStart }: Options) {
+export function useFullRun({ steps, bench, setupLoss, onBench, onResult, onStart }: Options) {
   const { points: lossPoints, defaultDb } = usePathLoss()
   const reporter = useRunReporter('Test Sequence', 'Automation', 'steps')
   const notify = useNotify()
@@ -114,9 +122,9 @@ export function useFullRun({ steps, bench, onBench, onResult, onStart }: Options
   } : null)
 
   // The latest of everything the run reads, so the callbacks keep one identity.
-  const latest = useRef({ steps, bench, onBench, onResult, onStart, lossPoints, defaultDb, preflight })
+  const latest = useRef({ steps, bench, setupLoss, onBench, onResult, onStart, lossPoints, defaultDb, preflight })
   useEffect(() => {
-    latest.current = { steps, bench, onBench, onResult, onStart, lossPoints, defaultDb, preflight }
+    latest.current = { steps, bench, setupLoss, onBench, onResult, onStart, lossPoints, defaultDb, preflight }
   })
 
   /**
@@ -265,6 +273,12 @@ export function useFullRun({ steps, bench, onBench, onResult, onStart }: Options
         reporter.note(`step ${n} (${t.label}): ${problem}`, 'error')
         return
       }
+      // The page blocks Run on this already; said here too, rather than the
+      // backend's 422, should a step get past it.
+      if (!L.setupLoss[t.setup]) {
+        reporter.note(`step ${n} (${t.label}): the ${DEFAULT_SETUPS[t.setup].name} setup has no path loss`, 'error')
+        return
+      }
       out.push({ uid: s.uid, ...wireStep(t, r, s.name?.trim() || t.label) })
     }
     if (out.length === 0) return
@@ -277,10 +291,17 @@ export function useFullRun({ steps, bench, onBench, onResult, onStart }: Options
       st = await sequenceApi.start({
         steps: out,
         bench: L.bench,
+        // The app's table, which the backend ignores once `setups` is given;
+        // sent because the field is the one-table runs' (useAutomationRun).
         path_loss: {
           default_db: L.defaultDb,
           points: L.lossPoints.map((p) => ({ freq_mhz: p.freqMhz, db: p.db })),
         },
+        // Every setup with a table, not only those in use: the backend picks
+        // each step's by its setup.
+        setups: Object.fromEntries(Object.entries(L.setupLoss)
+          .filter((e): e is [SetupId, PathLossTable] => !!e[1])
+          .map(([id, t]) => [id, wirePathLoss(t)])),
       })
     } catch (e) {
       // Another run holds the rig (409), or a step's points were refused.
@@ -323,6 +344,7 @@ export function useFullRun({ steps, bench, onBench, onResult, onStart }: Options
     index: Math.max(0, status?.steps.findIndex((o) => o.uid === p.step_uid) ?? 0),
     from: p.from_setup,
     to: p.to_setup,
+    pathLoss: p.path_loss ? unwirePathLoss(p.path_loss) : setupLoss[p.to_setup] ?? null,
     answer: (ok: boolean) => {
       sequenceApi.recable(p.seq, ok)
         .then(setStatus)
@@ -331,7 +353,7 @@ export function useFullRun({ steps, bench, onBench, onResult, onStart }: Options
           notify.error(e.message, { title: 'Re-cable answer not sent' })
         })
     },
-  }, [p, status?.steps, reporter, notify])
+  }, [p, status?.steps, setupLoss, reporter, notify])
 
   return {
     running,

@@ -2,7 +2,7 @@ import { memo, useState, useSyncExternalStore } from 'react'
 import { Box, Button, ButtonBase, Stack, TextField, Typography } from '@mui/material'
 import { alpha } from '@mui/material/styles'
 import { useAppPalette } from '../../../context/ThemeModeContext'
-import { ActivityIndicator, MONO, PRESS_SX, SegmentedChoice, TEXT } from '../../../ui'
+import { ActivityIndicator, MONO, PRESS_SX, RADIUS, SegmentedChoice, TEXT } from '../../../ui'
 import { cellGamma, impedance, type Area } from '../workingArea'
 import type { CursorStore } from './cursorStore'
 import { DASH_TXT } from './model'
@@ -50,15 +50,15 @@ function LoadReading({
       <Typography sx={{ ...TEXT.micro, color: 'text.disabled' }}>{k}</Typography>
       <Stack direction="row" alignItems="center" spacing={0.5} sx={{ minWidth: 0 }}>
         {swatch && <Box sx={{ width: 7, height: 7, borderRadius: '50%', bgcolor: swatch, flexShrink: 0 }} />}
-        <Typography noWrap sx={{ fontFamily: MONO, fontSize: 12.5, fontWeight: 600, color: v ? 'text.primary' : 'text.disabled' }}>
+        <Typography noWrap sx={{ fontFamily: MONO, fontSize: 12, fontWeight: 600, color: v ? 'text.primary' : 'text.disabled' }}>
           {v ?? DASH_TXT}
-          {v && <Box component="span" sx={{ fontWeight: 400, color: 'text.secondary', fontSize: 11, ml: 0.5 }}>{unit}</Box>}
+          {v && <Box component="span" sx={{ fontWeight: 400, color: 'text.secondary', fontSize: TEXT.micro.fontSize, ml: 0.5 }}>{unit}</Box>}
         </Typography>
       </Stack>
     </Box>
   )
   return (
-    <Box sx={{ borderRadius: '10px', bgcolor: alpha(pal.sidebar.text, 0.045), px: 1.5, pt: 1, pb: 1.25 }}>
+    <Box sx={{ borderRadius: RADIUS.inner, bgcolor: alpha(pal.sidebar.text, 0.045), px: 1.5, pt: 1, pb: 1.25 }}>
       <Stack direction="row" alignItems="center" sx={{ minHeight: 18 }}>
         {icon}
         <Typography sx={{ fontSize: 12, fontWeight: 600, color: 'text.secondary', flexGrow: 1 }}>{title}</Typography>
@@ -177,7 +177,7 @@ export const AreaPanel = memo(function AreaPanel({
     apply({ ...draft, [key]: next })
   }
   const card = {
-    p: 1.75, borderRadius: 1.5, border: 1, borderColor: 'divider', bgcolor: 'background.paper',
+    p: 1.75, borderRadius: RADIUS.card, border: 1, borderColor: 'divider', bgcolor: 'background.paper',
   } as const
   const pct = area && area.measuredCells > 0 ? (area.okCells / area.measuredCells) * 100 : null
   const firstLoad = area == null && pending
@@ -223,7 +223,7 @@ export const AreaPanel = memo(function AreaPanel({
                   }}
                   sx={{
                     '& .MuiInputBase-root': { height: 30 },
-                    '& input': { fontFamily: MONO, fontSize: 12.5, py: 0.5, px: 1, textAlign: 'right' },
+                    '& input': { fontFamily: MONO, fontSize: 12, py: 0.5, px: 1, textAlign: 'right' },
                   }}
                 />
               ))}
@@ -263,7 +263,7 @@ export const AreaPanel = memo(function AreaPanel({
               sx={{
                 width: 84,
                 '& .MuiInputBase-root': { height: 30 },
-                '& input': { fontFamily: MONO, fontSize: 12.5, py: 0.5, px: 1, textAlign: 'right' },
+                '& input': { fontFamily: MONO, fontSize: 12, py: 0.5, px: 1, textAlign: 'right' },
               }}
             />
         </Stack>
@@ -277,7 +277,7 @@ export const AreaPanel = memo(function AreaPanel({
           // No colour transition: MUI's 250 ms fade from blue to grey made
           // the key look busy for a beat after the new figure was already up.
           // It settles in the same frame as the picture.
-          sx={{ mt: 1.5, height: 32, fontSize: 12.5, pointerEvents: busy ? 'none' : undefined, transition: 'none' }}
+          sx={{ mt: 1.5, height: 32, fontSize: 13, pointerEvents: busy ? 'none' : undefined, transition: 'none' }}
         >
           Apply
         </Button>

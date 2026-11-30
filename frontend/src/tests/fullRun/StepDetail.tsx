@@ -31,6 +31,8 @@ import { SweepActionsSlot } from '../engine/automationLayout'
 import { SUITE_TESTS, suiteTest } from './catalog'
 import { StepResults } from './StepResults'
 import { FreqStepEditor } from './FreqStepEditor'
+import { ModeSweepStepEditor } from './ModeSweepStepEditor'
+import { ObwStepEditor } from './ObwStepEditor'
 import type { JudgedRow } from '../engine/sweepTest'
 
 interface Props {
@@ -215,6 +217,10 @@ function Panel({ step, view, link, modem, onChange }: {
     case 'freq-accuracy':
     case 'lte-freq-accuracy':
       return <FreqStepEditor step={step} view={view} onChange={onChange} />
+    case 'lora-obw':
+      return <ObwStepEditor step={step} view={view} onChange={onChange} />
+    case 'power-sweep':
+      return <ModeSweepStepEditor step={step} view={view} onChange={onChange} />
     default:
       return null
   }

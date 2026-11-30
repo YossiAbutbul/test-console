@@ -7,6 +7,21 @@ exports[`Full Run page > sends the steps in order, each with its own points, and
     "default_db": 0,
     "points": [],
   },
+  "setups": {
+    "ble": {
+      "default_db": 3,
+      "points": [
+        {
+          "db": 4.25,
+          "freq_mhz": 2440,
+        },
+      ],
+    },
+    "main": {
+      "default_db": 0,
+      "points": [],
+    },
+  },
   "steps": [
     {
       "label": "LoRa CW",

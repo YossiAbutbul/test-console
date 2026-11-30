@@ -8,13 +8,14 @@
 - [4.4 Debug](#44-debug)
 - [4.5 Mode Sweep](#45-mode-sweep)
 - [4.6 Load Pull Test](#46-load-pull-test)
+- [4.7 Occupied BW](#47-occupied-bw)
 
 ---
 
 ## 4.1 Before any LoRa TX test
 
 1. **Cable the rig** as in [setup A](02-hardware-and-connections.md#a-lora--lte-tx-tests-cw-modulated-debug-mode-sweep).
-2. **Power the DUT.** Connect the DC analyzer and press the **DC supply**
+2. **Power the DUT.** Connect the DC analyzer and press the **DC Supply**
    key in the sidebar footer (3.6 V by default).
 3. **Connect the DUT** over BLE ([3.2](03-using-the-console.md#32-connecting-the-dut)).
 4. **Enter the path loss** for the frequencies you will use
@@ -73,7 +74,10 @@ The CW and Modulated pages share the same automation panel.
   shows the N/A count and how many points are measured.
 - **Results:** kept across navigation and reload. **Import** replaces the
   table with a previously exported CSV; it does not merge. **Graph** plots the
-  results. **Export** writes a CSV.
+  results. **Export** writes a CSV. **Undo** brings back what the last
+  **Clear** or **Import** replaced, and **Run** asks before replacing results
+  that were never exported or added to a report (see
+  [3.13](03-using-the-console.md#313-results-tables-undo-replacing-expanding-rows)).
 - **CSV file name:** `<MAC without colons, or noDUT>_<test>_<local timestamp>.csv`,
   where `<test>` is `tx-cw-automation` or `lora-modulated-automation`, e.g.
   `D4A1B2C3E4F5_tx-cw-automation_2026-10-18T14-05-31.csv`.
@@ -410,8 +414,11 @@ switch and the trombone, cabled as in
 > ⚠ **This page moves the trombone and flips the RF switch.** The red-tinted
 > **E-Stop** key in the header, to the left of **Stop** (tooltip *Stops
 > motor, run and RF*), is always enabled, even when no run is in progress,
-> for example during a jog. It halts the motor first, then aborts the run and
-> turns off the DUT's transmitter.
+> for example during a jog. It halts the motor first, then cancels the run,
+> stops the jog and the attenuator prompt, and (LoRa) turns off the DUT's
+> transmitter. **Shift+Esc** fires the app-wide E-Stop instead (see
+> [3.12](03-using-the-console.md#312-on-air-and-e-stop)), which also clears
+> this page's jog and prompt.
 
 ![Load Pull Test](img/load-pull.png)
 
@@ -429,7 +436,7 @@ The **Connections** card is a checklist of pills for everything a run needs:
 Power sensor, DC analyzer, VNA, Switch, Trombone and DUT. A connected one is
 grey with a tick; a missing one is amber. The card's header reads *N of 6
 connected*, or *all connected*. Connect the instruments from the Instruments
-panel, and the DUT from the Bench tab of the inspector.
+panel, and the DUT from the Connection tab of the inspector.
 
 ### Step 2 · RF path
 
@@ -590,3 +597,92 @@ change what the next Run does.
 > - Capture both ends before any automated movement.
 > - Recapture both ends after the motor or the backend restarts.
 > - Soft limits are held in backend memory only.
+
+---
+
+## 4.7 Occupied BW
+
+*LoRa › Occupied BW.* This page measures how wide a LoRa signal is. For each
+point the DUT keys LoRa modulation, the spectrum analyzer max-holds it, and
+the app works out two widths **from the trace itself**:
+
+- the **OBW**: the band that holds 99 % of the power (the percentage can be
+  changed under Custom), with an equal share left out on either side;
+- the **x dB BW**: from the lowest to the highest frequency where the trace is
+  no more than x dB below its peak.
+
+It does not use the analyzer's own OBW function. Edges that fall between two
+trace points are placed by interpolation, so the result does not move with
+the number of points.
+
+The page is automation only: one point is a one-row sweep. It needs the BLE
+DUT and the **spectrum analyzer** (no power sensor or DC analyzer). Cable the
+DUT's RF output through attenuation to the analyzer, as in
+[setup E](02-hardware-and-connections.md#e-spectrum-analyzer).
+
+### Sweep
+
+Each row is a LoRa signal: **Freq** (MHz) and **Power** (dBm), both with the
+range syntax of [4.1](#automation-panels-cw-and-modulated), **Bandwidth**
+(125, 250 or 500 kHz) and **SF**. Every row expands to every frequency ×
+every power. **Settle** is as on the other sweep pages. The page opens with
+the three US 915 channels at SF7 and SF12, and a 500 kHz channel at 903 MHz,
+all at 14 dBm.
+
+### Limits
+
+The **Measure** card picks the standard each point is judged by. A blank
+limit is not judged.
+
+| Limits | Judges |
+|---|---|
+| **FCC 15.247** | 125 and 250 kHz: the **20 dB BW** at most **500 kHz** (a hopping channel). 500 kHz: the **6 dB BW** at least **500 kHz** (digital modulation). The 99 % OBW is reported, not judged. |
+| **ETSI EN 300 220** | The 99 % OBW must lie inside the operating channel, centred on the point and as wide as **Operating channel** (blank: the LoRa bandwidth). Where the point is in an EN 300 220-2 sub-band (863 to 870 MHz), its edges must also stay inside that sub-band; **Sub-band low / high** override it. |
+| **Custom** | Any of the OBW (at the percentage given) and the x dB BW (at the x given), each with a minimum and/or maximum |
+| **None (report only)** | Nothing; the widths are reported |
+
+If a limit is set on the x dB BW and the trace never fell that far inside the
+span, the point is recorded as an **error**, not a pass or a fail: widen the
+span. When the noise across the span is a large share of the total power, the
+point's **Note** says so.
+
+**Cannot run:** beside the card's title, in red, names the first setting that
+stops **Run**.
+
+### Analyzer settings
+
+The **Analyzer settings** key (sliders icon) on the Measure card opens the
+capture settings, kept apart because they are set once for a rig:
+
+- **Max hold** per point, 0.2 to 60 s (default **10 s**);
+- **Span**, **RBW** and **VBW** for each LoRa bandwidth;
+- the **Detector**, which follows the standard: **Peak · max hold** for FCC,
+  Custom and None; **RMS · max hold (EN 300 220)** for ETSI, which has its own
+  span, RBW and VBW set.
+
+| Bandwidth | Span | RBW | VBW |
+|---|---|---|---|
+| 125 kHz | 500 kHz | 3 kHz | 10 kHz |
+| 250 kHz | 750 kHz | 10 kHz (ETSI: 3 kHz) | 30 kHz (ETSI: 10 kHz) |
+| 500 kHz | 1500 kHz | 10 kHz | 30 kHz |
+
+**Cancel** leaves the settings as they were.
+
+### Running and results
+
+Per point the run sets up the analyzer, keys the DUT, waits the settle, clears
+the hold, holds for the Max hold time while the analyzer sweeps freely, reads
+the trace and keys the DUT down.
+
+- **Trace:** during the hold, the card beside Measure draws the trace live,
+  twice a second (*Live · 4.5 / 10.0 s*). Afterwards it shows the row you pick
+  in the results, with the occupied band shaded, its edges, and the limits.
+  Limit lines are drawn in a neutral colour unless the point fails.
+- **Results columns:** **#**, **Freq [MHz]**, **BW [kHz]**, **SF**, **Set
+  [dBm]**, **OBW [kHz]**, **x dB BW [kHz]**, **Δc [kHz]** (the band's centre
+  offset from the set frequency), **Peak [dBm]**, **Limit** (what the point
+  was judged against), **Verdict** and **Note**.
+- **Export**, **Import**, **Add to report**, **Clear** and **Undo** work as on
+  the other sweep pages (see
+  [3.13](03-using-the-console.md#313-results-tables-undo-replacing-expanding-rows)).
+  An imported row has no trace to draw, and the chart says so.

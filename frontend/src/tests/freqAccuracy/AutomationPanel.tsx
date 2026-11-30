@@ -3,20 +3,22 @@ import {
   Box, MenuItem, Stack, Table, TableBody, TableCell, TableHead, TableRow, Typography,
 } from '@mui/material'
 import AddIcon from '@mui/icons-material/AddRounded'
-import DownloadIcon from '@mui/icons-material/DownloadRounded'
-import DeleteSweepIcon from '@mui/icons-material/DeleteSweepRounded'
 import { useConnection } from '../../context/ConnectionContext'
+import { useLog } from '../../context/LogContext'
+import { useNotify } from '../../context/NotifyContext'
 import { formatDuration } from '../../lib/async'
 import { downloadCsv, exportName } from '../../lib/download'
 import { clampSettleMs } from '../../lib/settle'
 import { selectOnFocus } from '../../lib/selectOnFocus'
-import { AddToReport } from '../../components/reports/AddToReport'
 import { parseRangeSpec } from '../../lib/numericList'
 import { channelIssues, shortChannelIssue } from '../../lib/earfcn'
 import {
   FAIL_ROW_SX, HeadCell, MONO, MiniAction, NUM_CELL_SX, Section, TEXT, VerdictMark, VerdictTally,
   type VerdictFilter,
 } from '../../ui'
+import { ResultsToolbar } from '../engine/AutomationKit'
+import { csvHeader, csvRow, parseFreqCsv, reportHeader, reportRow } from './csv'
+import { FreqGraphModal } from './LazyFreqGraphModal'
 import { MeasureSection, type MeasureSettings } from './MeasureSection'
 import { CellField, ColHead, PlanFooter, PlanGrid, PlanRow } from './planTable'
 import {
@@ -59,12 +61,8 @@ const MIN_TABLE_W = 20 + 160 + 120 + 116 + 112 + 64 + 32 + 6 * 8
 const LTE_COLS = '20px minmax(160px, 2fr) minmax(120px, 1.3fr) 112px 64px 32px'
 const LTE_MIN_TABLE_W = 20 + 160 + 120 + 112 + 64 + 32 + 5 * 8
 
-const CSV_TAIL = ['Tolerance [± ppm]', 'Measured [MHz]', 'Error [Hz]', 'Error [ppm]', 'Level [dBm]', 'Verdict', 'Note']
-const CSV_HEADER = ['Frequency [MHz]', 'Power [dBm]', 'PA mode', ...CSV_TAIL]
-const LTE_CSV_HEADER = ['EARFCN', 'Frequency [MHz]', 'Power [dBm]', ...CSV_TAIL]
-
 export function AutomationPanel({
-  radio, sweepAction, rows, onRowsChange, measure, onMeasureChange, results, planned, onClear, disabled,
+  radio, sweepAction, rows, onRowsChange, measure, onMeasureChange, results, planned, onResultsChange, disabled,
 }: {
   radio: Radio
   /** LTE: the channel unit and bands, beside Add. */
@@ -77,11 +75,24 @@ export function AutomationPanel({
   results: AutoResult[]
   /** Points in the run filling `results` in, while one is. */
   planned?: number
-  onClear: () => void
+  /** Clear, Import and Undo: the results replaced wholesale. */
+  onResultsChange: (next: AutoResult[]) => void
   disabled: boolean
 }) {
   const { status: bleStatus } = useConnection()
+  const { log } = useLog()
+  const notify = useNotify()
   const [filter, setFilter] = useState<VerdictFilter>('all')
+  const [graphOpen, setGraphOpen] = useState(false)
+  // One step back from Clear or Import, as the other results panels have.
+  // Dropped once a run starts: the run replaces the table on purpose.
+  const [undo, setUndo] = useState<{ label: string; rows: AutoResult[] } | null>(null)
+  const [wasRunning, setWasRunning] = useState(disabled)
+  if (disabled !== wasRunning) {
+    setWasRunning(disabled)
+    if (disabled) setUndo(null)
+  }
+  const keep = (label: string) => setUndo({ label, rows: results })
   const lte = radio.id === 'LTE'
   const total = planPoints(rows, radio).length
   const byEarfcn = radio.id === 'LTE' && radio.unit === 'earfcn'
@@ -94,25 +105,30 @@ export function AutomationPanel({
     .map((r, i) => ({ r, v: verdicts[i], i }))
     .filter(({ v }) => filter === 'all' || v === filter)
 
-  // One table for Export and for Add to report, so both say the same.
-  const csvHeader = lte ? LTE_CSV_HEADER : CSV_HEADER
-  const csvRows = () => results.map((r, i) => [
-    ...(lte ? [r.earfcn ?? '', r.freqMhz, r.power] : [r.freqMhz, r.power, PA_MODE_LABEL[r.paMode] ?? r.paMode]),
-    r.limitPpm ?? '',
-    r.measuredHz != null ? mhzToHz(r.measuredHz) : '',
-    r.errorHz != null ? Math.round(r.errorHz) : '',
-    r.errorPpm != null ? r.errorPpm.toFixed(4) : '',
-    r.levelDbm != null ? r.levelDbm.toFixed(2) : '',
-    verdicts[i] ?? '', r.note,
-  ])
+  // One table for Export and for Add to report, so both say the same; the
+  // export adds the stage columns Import needs to judge a row again.
   const slug = lte ? 'lte-frequency-accuracy' : 'frequency-accuracy'
 
   const exportCsv = () => {
     const mac = bleStatus?.address ?? null
-    void downloadCsv(csvHeader, csvRows(), exportName(slug, mac, 'csv'), {
+    const body = results.map((r, i) => csvRow(r, verdicts[i] ?? null, lte))
+    void downloadCsv(csvHeader(lte), body, exportName(slug, mac, 'csv'), {
       test: `${radio.id} frequency accuracy`, dut_mac: mac,
       stages: measure.stages.map((s) => `${s.span_hz}/${s.rbw_hz}/${s.vbw_hz} Hz`).join(' > '),
     })
+  }
+
+  const importFile = async (f: File) => {
+    try {
+      const imported = parseFreqCsv(await f.text(), lte)
+      keep('Undo import')
+      setFilter('all')
+      onResultsChange(imported)
+      log('Automation', `Frequency accuracy: imported ${imported.length} points from ${f.name}`)
+      notify.success(`Imported ${imported.length} point${imported.length === 1 ? '' : 's'}`)
+    } catch (e) {
+      notify.error((e as Error).message, { title: 'Import failed' })
+    }
   }
 
   // The zoom as it was set, one line per stage, for the report's Settings.
@@ -168,23 +184,29 @@ export function AutomationPanel({
         title="Results"
         panel
         action={
-          <Stack direction="row" spacing={0.5}>
-            <MiniAction startIcon={<DownloadIcon />} disabled={results.length === 0} onClick={exportCsv}>
-              Export
-            </MiniAction>
-            <AddToReport
-              disabled={disabled || results.length === 0}
-              build={() => ({
-                test: slug, title: `${radio.id} frequency accuracy`,
-                settings: reportSettings(), columns: [...csvHeader], rows: csvRows(),
-              })}
-            />
-            <MiniAction tone="destructive" startIcon={<DeleteSweepIcon />}
-              disabled={disabled || results.length === 0}
-              onClick={() => { setFilter('all'); onClear() }}>
-              Clear
-            </MiniAction>
-          </Stack>
+          // The kit's results keys, in the order every results panel has them.
+          <ResultsToolbar
+            onGraph={() => setGraphOpen(true)}
+            empty={results.length === 0}
+            running={disabled}
+            onExport={exportCsv}
+            report={() => ({
+              test: slug, title: `${radio.id} frequency accuracy`,
+              settings: reportSettings(), columns: reportHeader(lte),
+              rows: results.map((r, i) => reportRow(r, verdicts[i] ?? null, lte)),
+            })}
+            onImport={(f) => void importFile(f)}
+            undo={{
+              disabled: !undo,
+              title: undo?.label,
+              onUndo: () => {
+                if (!undo) return
+                onResultsChange(undo.rows)
+                setUndo(null)
+              },
+            }}
+            onClear={() => { keep('Undo clear'); setFilter('all'); onResultsChange([]) }}
+          />
         }
       >
         <Box sx={{ mb: 1 }}>
@@ -229,7 +251,7 @@ export function AutomationPanel({
                 <TableCell sx={NUM_CELL_SX}>{r.levelDbm != null ? r.levelDbm.toFixed(1) : ''}</TableCell>
                 <TableCell>
                   {r.measuredHz == null
-                    ? <Box component="span" sx={{ color: 'error.main', fontSize: 12.5 }}>{r.note || 'Failed'}</Box>
+                    ? <Box component="span" sx={{ color: 'error.main', fontSize: TEXT.label.fontSize }}>{r.note || 'Failed'}</Box>
                     : <VerdictMark verdict={v} />}
                 </TableCell>
               </TableRow>
@@ -237,6 +259,8 @@ export function AutomationPanel({
           </TableBody>
         </Table>
       </Section>
+
+      <FreqGraphModal open={graphOpen} onClose={() => setGraphOpen(false)} results={results} slug={slug} />
     </>
   )
 }

@@ -7,6 +7,7 @@
  */
 import { Box } from '@mui/material'
 import type { Theme } from '@mui/material/styles'
+import { TEXT } from '../ui/tokens'
 import { badgeLabel, type Badge, type BadgeStatus } from '../lib/tabBadges'
 
 const COLOR: Record<BadgeStatus, (t: Theme) => string> = {
@@ -37,7 +38,7 @@ export function TabBadge({ badge, sx }: { badge: Badge; sx?: object }) {
           minWidth: 16, height: 16, px: label.length > 1 ? '4px' : 0, boxSizing: 'border-box',
           borderRadius: '8px', display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
           bgcolor: COLOR[badge.status](t), color: t.palette.getContrastText(COLOR[badge.status](t)),
-          fontSize: 10.5, fontWeight: 700, lineHeight: 1, fontVariantNumeric: 'tabular-nums',
+          fontSize: TEXT.micro.fontSize, fontWeight: 700, lineHeight: 1, fontVariantNumeric: 'tabular-nums',
           // A hairline in the sidebar's own colour, so the circle reads as
           // sitting on the row rather than cut into it.
           boxShadow: `0 0 0 1.5px ${t.palette.background.paper}`,

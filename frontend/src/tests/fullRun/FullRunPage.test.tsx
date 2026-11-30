@@ -43,6 +43,9 @@ const loraCw = (uid: string, power: string): FullRunStep => ({
   uid, testId: 'power',
   settings: { rows: [{ freq: '915', power, paMode: 1, marginDb: '1' }], settleMs: 400 },
 })
+/** The BLE cabling's own path loss: a BLE step does not run without one. */
+const BLE_LOSS = { defaultDb: 3, points: [{ freqMhz: 2440, db: 4.25 }] }
+
 const bleCw = (uid: string): FullRunStep => ({
   uid, testId: 'ble-cw',
   settings: { rows: [{ channel: '19', power: '31', minDbm: '', maxDbm: '' }], settleMs: 400, toneFixedSeconds: '', unit: 'channel' },
@@ -77,6 +80,7 @@ describe('Full Run page', () => {
 
   it('sends the steps in order, each with its own points, and pauses once to re-cable', async () => {
     fullRunSnapshot.steps = [loraCw('a', '14'), loraCw('b', '20'), bleCw('c')]
+    fullRunSnapshot.pathLoss = { ble: BLE_LOSS }
     fullRunSnapshot.bench = 'main'
     const seq = fakeSequence()
     const backend = installFakeBackend(seq.routes)
@@ -171,6 +175,7 @@ describe('Full Run page', () => {
 
   it('Stop at the re-cable prompt ends the run with the rest not run', async () => {
     fullRunSnapshot.steps = [loraCw('a', '14'), bleCw('c'), loraCw('d', '14')]
+    fullRunSnapshot.pathLoss = { ble: BLE_LOSS }
     fullRunSnapshot.bench = 'main'
     const seq = fakeSequence()
     const backend = installFakeBackend(seq.routes)
@@ -302,7 +307,7 @@ describe('Full Run page', () => {
     act(() => { fireEvent.click(capsule) })
 
     // Its failed point, with the run still going.
-    expect(await screen.findByText(/1 point · 1 failed/)).toBeTruthy()
+    expect(await screen.findByRole('group', { name: '0 pass, 1 fail, 0 not judged, 1 measured' })).toBeTruthy()
     expect(screen.getByRole('tab', { name: 'Results', selected: true })).toBeTruthy()
     expect(screen.getByRole('tab', { name: 'Sweep' }).hasAttribute('disabled')
       || screen.getByRole('tab', { name: 'Sweep' }).getAttribute('aria-disabled') === 'true').toBe(true)
@@ -315,6 +320,7 @@ describe('Full Run page', () => {
 
   it('picks a running sequence back up after the page is closed and reopened', async () => {
     fullRunSnapshot.steps = [loraCw('a', '14'), bleCw('c')]
+    fullRunSnapshot.pathLoss = { ble: BLE_LOSS }
     fullRunSnapshot.bench = 'main'
     const seq = fakeSequence()
     installFakeBackend(seq.routes)
@@ -431,7 +437,7 @@ describe('Full Run page', () => {
     await new Promise((r) => setTimeout(r, 400))
     expect(fullRunSnapshot.results?.a).toBeTruthy()
     fireEvent.click(screen.getByRole('tab', { name: 'Results', hidden: true }))
-    expect(await screen.findByText(/1 point · nothing went wrong/)).toBeTruthy()
+    expect(await screen.findByRole('group', { name: '1 pass, 0 fail, 0 not judged, 1 measured', hidden: true })).toBeTruthy()
 
     // A real change to what the step does drops the result it no longer
     // describes.
@@ -456,5 +462,115 @@ describe('Full Run page', () => {
     await waitFor(() => expect(selected()).toBe('Measure'))
     open(2)
     await waitFor(() => expect(selected()).toBe('Name & test'))
+  }, 20000)
+  it("blocks Run until every setup in use has a path loss, and runs each step against its setup's", async () => {
+    fullRunSnapshot.steps = [loraCw('a', '14'), bleCw('c')]
+    fullRunSnapshot.bench = 'main'
+    const seq = fakeSequence()
+    installFakeBackend(seq.routes)
+    renderPage()
+
+    // BLE has no table, and Main's is the app's: Run is held, and says why.
+    const check = await screen.findByRole('button', { name: 'Path loss: Blocking' })
+    expect(check.textContent).toMatch(/BLE: not calibrated/)
+    await new Promise((r) => setTimeout(r, 200))
+    expect((runButton() as HTMLButtonElement).disabled).toBe(true)
+
+    // The check opens the Setups sheet on the setup that needs it.
+    act(() => { fireEvent.click(check) })
+    const sheet = await screen.findByRole('dialog', { name: /Bench setups/ })
+    expect(within(sheet).getByRole('button', { name: 'BLE', pressed: true })).toBeTruthy()
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Own table' }))
+    fireEvent.change(within(sheet).getByLabelText('Default loss in dB'), { target: { value: '3' } })
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Add row' }))
+    fireEvent.change(within(sheet).getByLabelText('Row 1 frequency'), { target: { value: '2440' } })
+    fireEvent.change(within(sheet).getByLabelText('Row 1 loss'), { target: { value: '4.25' } })
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(fullRunSnapshot.pathLoss?.ble).toEqual(BLE_LOSS))
+    expect(fullRunSnapshot.pathLoss?.main).toBeUndefined()
+
+    await waitFor(() => expect((runButton() as HTMLButtonElement).disabled).toBe(false))
+    act(() => { fireEvent.click(runButton()) })
+    const prompt = await screen.findByRole('dialog', { name: /Re-cable the bench/ }, { timeout: 8000 })
+    // Every setup with a table goes with the run; the backend picks each
+    // step's by its setup.
+    expect(seq.bodies[0].setups?.ble).toEqual({ default_db: 3, points: [{ freq_mhz: 2440, db: 4.25 }] })
+    expect(seq.bodies[0].setups?.main).toEqual(seq.bodies[0].path_loss)
+    expect(seq.bodies[0].setups?.['load-pull']).toBeUndefined()
+    // The prompt says which table the next steps are corrected by.
+    expect(within(prompt).getByText(/Path loss: the BLE setup's own table · 1 point, 3 dB default/)).toBeTruthy()
+    expect(within(prompt).getByText(/2440 MHz 4.25 dB/)).toBeTruthy()
+  }, 20000)
+
+  it('offers Occupied BW and Mode Sweep under LoRa, and runs a Mode Sweep step combination by combination', async () => {
+    fullRunSnapshot.steps = [{
+      uid: 'm', testId: 'power-sweep',
+      settings: {
+        freqMhz: '915', settleMs: 400, measureCurrent: false,
+        advBlocks: [{ id: 'b1', powerLo: 10, powerHi: 11, dutyLo: 1, dutyHi: 2, hpLo: 3, hpHi: 3 }],
+      },
+    }]
+    fullRunSnapshot.bench = 'main'
+    const seq = fakeSequence({
+      measure: (_s, p) => ({
+        freq_mhz: p.freq_mhz, power_dbm_setting: p.power_dbm, pa_duty_cycle: p.pa_duty_cycle, hp_max: p.hp_max,
+        pa_mode: p.pa_mode, tx_power_dbm: 12.5, tx_power_dbm_raw: -7.5, current_a: null, voltage_v: null,
+        verdict: null, ok: true, status: 0, error: null,
+      }),
+    })
+    installFakeBackend(seq.routes)
+    renderPage()
+
+    const lora = screen.getByRole('list', { name: 'LoRa tests' })
+    expect(within(lora).getByRole('button', { name: 'Add LoRa Occupied BW' })).toBeTruthy()
+    expect(within(lora).getByRole('button', { name: 'Add LoRa Mode Sweep' })).toBeTruthy()
+
+    await waitFor(() => expect((runButton() as HTMLButtonElement).disabled).toBe(false))
+    act(() => { fireEvent.click(runButton()) })
+    await waitFor(() => expect(fullRunSnapshot.results?.m?.rows).toHaveLength(4), { timeout: 8000 })
+    const step = seq.bodies[0].steps[0]
+    expect(step).toMatchObject({ test: 'power-sweep', setup: 'main', settle_ms: 400, mode_sweep: { measure_current: false } })
+    // In the sweep's order: HpMax, then duty cycle, then power.
+    expect(step.points).toEqual([10, 11, 10, 11].map((power_dbm, i) => ({
+      freq_mhz: 915, power_dbm, pa_duty_cycle: i < 2 ? 1 : 2, hp_max: 3, pa_mode: 0,
+    })))
+    // Not judged: N/A, not a pass.
+    expect(fullRunSnapshot.results?.m?.outcome.verdict).toBe('na')
+
+    // Its results name the axis that varies, in the kit's headings.
+    await waitFor(() => expect((runButton() as HTMLButtonElement).disabled).toBe(false), { timeout: 8000 })
+    fireEvent.click(screen.getByRole('button', { name: 'Edit step 1', hidden: true }))
+    fireEvent.click(await screen.findByRole('tab', { name: 'Results', hidden: true }))
+    expect(await screen.findByRole('columnheader', { name: 'PA duty cycle', hidden: true })).toBeTruthy()
+    expect(screen.queryByRole('columnheader', { name: 'HP max', hidden: true })).toBeNull()
+    expect(screen.getByRole('columnheader', { name: 'Measured [dBm]', hidden: true })).toBeTruthy()
+    expect(screen.getByRole('group', { name: '0 pass, 0 fail, 4 not judged, 4 measured', hidden: true })).toBeTruthy()
+  }, 20000)
+  it('edits an Occupied BW and a Mode Sweep step in place', async () => {
+    fullRunSnapshot.steps = [
+      { uid: 'o', testId: 'lora-obw', settings: { rows: [{ freq: '915', power: '14', bandwidth: 0, datarate: 7 }], settleMs: 400 } },
+      { uid: 'm', testId: 'power-sweep', settings: { freqMhz: '915', powerLo: 1, powerHi: 22, dutyLo: 1, dutyHi: 4, hpLo: 1, hpHi: 7 } },
+    ]
+    installFakeBackend()
+    renderPage()
+
+    // OBW: its signals on Sweep, its limits on Measure.
+    fireEvent.click(screen.getByRole('button', { name: 'Edit step 1' }))
+    fireEvent.change(await screen.findByDisplayValue('915'), { target: { value: '902.3' } })
+    await waitFor(() => expect((fullRunSnapshot.steps?.[0].settings.rows as Array<{ freq: string }>)[0].freq).toBe('902.3'))
+    fireEvent.click(screen.getByRole('tab', { name: 'Measure' }))
+    expect(await screen.findByText('20 dB BW max')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Analyzer settings' })).toBeTruthy()
+
+    // Mode Sweep: the page's simple form arrives as one range of the list.
+    fireEvent.click(screen.getByRole('button', { name: 'Edit step 2' }))
+    fireEvent.click(await screen.findByRole('tab', { name: 'Sweep' }))
+    expect(await screen.findAllByText('616 points')).not.toHaveLength(0)
+    fireEvent.change(screen.getByRole('spinbutton', { name: 'Power from, row 1' }), { target: { value: '20' } })
+    await waitFor(() => expect(fullRunSnapshot.steps?.[1].settings.advBlocks).toMatchObject([{ powerLo: 20, powerHi: 22 }]))
+    expect(await screen.findAllByText('84 points')).not.toHaveLength(0)
+    fireEvent.click(screen.getByRole('tab', { name: 'Measure' }))
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'Measure current' }))
+    await waitFor(() => expect(fullRunSnapshot.steps?.[1].settings.measureCurrent).toBe(false))
   }, 20000)
 })

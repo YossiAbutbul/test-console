@@ -20,13 +20,14 @@ import {
   Box, Button, Collapse, Dialog, DialogActions, DialogContent, Fade, IconButton,
   Stack, Typography,
 } from '@mui/material'
-import { useTheme } from '@mui/material/styles'
+import { alpha, useTheme } from '@mui/material/styles'
 import CheckCircleRoundedIcon from '@mui/icons-material/CheckCircleRounded'
 import InfoRoundedIcon from '@mui/icons-material/InfoRounded'
 import WarningRoundedIcon from '@mui/icons-material/WarningRounded'
 import ErrorRoundedIcon from '@mui/icons-material/ErrorRounded'
 import CloseIcon from '@mui/icons-material/CloseRounded'
 import { useAppPalette } from './ThemeModeContext'
+import { RADIUS, TEXT } from '../ui/tokens'
 import type { AppPalette } from '../theme'
 
 export type NotifySeverity = 'success' | 'info' | 'warning' | 'error'
@@ -173,7 +174,7 @@ function Toast({ entry, onClose, onExited }: {
               position: 'relative',
               minWidth: 280,
               maxWidth: 420,
-              borderRadius: 1.5,
+              borderRadius: RADIUS.card,
               bgcolor: 'background.paper',
               border: 0,
               boxShadow: floatShadow(mode),
@@ -189,7 +190,7 @@ function Toast({ entry, onClose, onExited }: {
                     {entry.title}
                   </Typography>
                 )}
-                <Typography sx={{ fontSize: 12.5, color: 'text.secondary', lineHeight: 1.4, wordBreak: 'break-word' }}>
+                <Typography sx={{ fontSize: 13, color: 'text.secondary', lineHeight: 1.4, wordBreak: 'break-word' }}>
                   {entry.message}
                 </Typography>
               </Box>
@@ -255,14 +256,18 @@ function CompletionModal({ entry, open, onClose }: {
         <Box
           sx={{
             width: 64, height: 64, borderRadius: '50%',
-            bgcolor: `${color}1A`,
+            // alpha(), not a hex suffix: `${color}1A` only worked while every
+            // icon colour happened to be a six-digit hex.
+            bgcolor: alpha(color, 0.1),
             display: 'flex', alignItems: 'center', justifyContent: 'center',
             mx: 'auto', mb: 2,
           }}
         >
           <Icon sx={{ fontSize: 38, color }} />
         </Box>
-        <Typography sx={{ fontSize: 18, fontWeight: 700, color: 'text.primary', mb: 0.5 }}>
+        {/* The dialog heading size, as ModalShell's: it was 18 here and 17
+            there, two sizes for one role. */}
+        <Typography component="h2" sx={{ ...TEXT.dialog, color: 'text.primary', mb: 0.5 }}>
           {entry.title ?? 'Done'}
         </Typography>
         <Typography sx={{ fontSize: 14, color: 'text.secondary', lineHeight: 1.5 }}>

@@ -8,7 +8,7 @@ import ContentCopyIcon from '@mui/icons-material/ContentCopyRounded'
 import CheckRoundedIcon from '@mui/icons-material/CheckRounded'
 import TuneIcon from '@mui/icons-material/TuneRounded'
 import { useAppPalette } from '../../../context/ThemeModeContext'
-import { MiniAction, PRESS_SX, SegmentedChoice, TEXT } from '../../../ui'
+import { MiniAction, PRESS_SX, RADIUS, SegmentedChoice, TEXT } from '../../../ui'
 import { Z0 } from '../smith'
 import { STYLE_DEFAULT, type SmithStyle } from './model'
 
@@ -21,13 +21,13 @@ function SheetGroup({ title, children }: { title: string; children: React.ReactN
   return (
     <Box sx={{ '& + &': { mt: 1.5 } }}>
       <Typography
-        sx={{ fontSize: 11, fontWeight: 600, letterSpacing: '0.02em', color: 'text.secondary', px: 1, mb: 0.5 }}
+        sx={{ ...TEXT.eyebrow, letterSpacing: '0.02em', color: 'text.secondary', px: 1, mb: 0.5 }}
       >
         {title}
       </Typography>
       <Box
         sx={{
-          borderRadius: '10px', bgcolor: alpha(pal.sidebar.text, 0.045),
+          borderRadius: RADIUS.inner, bgcolor: alpha(pal.sidebar.text, 0.045),
           '& > * + *': {
             position: 'relative',
             '&::before': {
@@ -135,13 +135,10 @@ export const SmithTitle = memo(function SmithTitle({
       anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
       transformOrigin={{ vertical: 'top', horizontal: 'right' }}
       slotProps={{
-        paper: {
-          sx: {
-            mt: 0.75, width: 300, p: 1.5, borderRadius: '12px',
-            border: 1, borderColor: 'divider',
-            boxShadow: '0 12px 32px rgba(0,0,0,0.14), 0 2px 6px rgba(0,0,0,0.08)',
-          },
-        },
+        // Size and spacing only. Corner, shadow and ring are the theme's
+        // (MuiPopover): a border and a light-only shadow here lost the
+        // hairline ring the theme draws in Dark.
+        paper: { sx: { mt: 0.75, width: 300, p: 1.5 } },
       }}
     >
       <Stack direction="row" alignItems="center" sx={{ px: 0.5, mb: 1.25 }}>

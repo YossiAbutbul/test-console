@@ -71,10 +71,15 @@ export const FIELD_MAX_W = 780
  * Nothing in the UI is set below 12 px. The scale used to run down to 10 and
  * 10.5 px for eyebrows, chips and footnotes, which on a bench monitor read
  * from a step away is not text but texture -- and those were often the
- * labels saying what a number meant. Steps above the floor are 12 (labels,
- * metadata), 12.5 (summaries, table headings), 13 (field labels), 14.5
- * (body), 15 (card titles and the toolbar's page title), 17 (dialog
- * headings); readouts sit at 24 in the mono face. (The page title was 26 in
+ * labels saying what a number meant. `fontSizeFloor.test.ts` fails on a
+ * literal size under 12 anywhere in `src`, so the floor cannot drift again.
+ *
+ * One scale, without half steps: 12 (labels, metadata, table headings),
+ * 13 (field labels, key text), 15 (card titles), 17 (dialog and section
+ * headings), 20 (the page title in the window toolbar), 24 (readouts, in the
+ * mono face). Half-pixel steps beside each other (a 13 label, a 13.5 key, a
+ * 14.5 value) read as inconsistency, not hierarchy. The MUI body text
+ * (theme.ts) still sits at 14.5 between the steps. (The page title was 26 in
  * the page until it moved into the window toolbar.)
  */
 export const TEXT = {
@@ -111,9 +116,20 @@ export const TEXT = {
   micro: { fontSize: 12 },
 } as const
 
+/**
+ * Corner radii. Strings, not numbers: a bare number in `sx` is multiplied by
+ * the theme's 8 px shape, so `borderRadius: 2` came out at 16 px, rounder
+ * than the card it sat in.
+ *
+ * Nested corners step down as they go in: a control (8, the theme's own) sits
+ * in an inner well or popover (10), which sits in a card (12); a sheet or
+ * dialog (14) floats above them all.
+ */
+export const RADIUS = { control: '8px', inner: '10px', card: '12px', sheet: '14px' } as const
+
 /** Corner radius of a card. Controls inside one use the theme's 8 px, so the
  *  inner radius stays smaller than the outer one, as nested corners should. */
-export const CARD_RADIUS = '12px'
+export const CARD_RADIUS = RADIUS.card
 
 /** Bordered container used for status blocks and result panels. */
 export const CARD_SX = {

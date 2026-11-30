@@ -3,7 +3,7 @@ import { Box, ButtonBase, MenuItem, Popover, Stack, TextField, Typography } from
 import { alpha } from '@mui/material/styles'
 import CheckRoundedIcon from '@mui/icons-material/CheckRounded'
 import { useAppPalette } from '../../../context/ThemeModeContext'
-import { MONO, PRESS_SX, TEXT } from '../../../ui'
+import { MONO, PRESS_SX, RADIUS, TEXT } from '../../../ui'
 
 /**
  * One view control: a caption, then the value.
@@ -35,12 +35,12 @@ export const Picker = memo(function Picker({
         sx={{
           minWidth: 96,
           '& .MuiInputBase-root': { height: 32 },
-          '& .MuiSelect-select': { fontFamily: MONO, fontSize: 12.5, py: 0.5 },
+          '& .MuiSelect-select': { fontFamily: MONO, fontSize: 12, py: 0.5 },
         }}
       >
         {/* Bare numbers — the unit is stated once, after the control. */}
         {options.map((o) => (
-          <MenuItem key={o} value={o} sx={{ fontFamily: MONO, fontSize: 12.5 }}>
+          <MenuItem key={o} value={o} sx={{ fontFamily: MONO, fontSize: 12 }}>
             {o}
           </MenuItem>
         ))}
@@ -116,7 +116,7 @@ export const AttPicker = memo(function AttPicker({
         sx={{
           minWidth: 96, maxWidth: 220,
           '& .MuiInputBase-root': { height: 32 },
-          '& .MuiSelect-select': { fontFamily: MONO, fontSize: 12.5, py: 0.5 },
+          '& .MuiSelect-select': { fontFamily: MONO, fontSize: 12, py: 0.5 },
         }}
       >
         <MenuItem value="shown">{label}</MenuItem>
@@ -130,12 +130,10 @@ export const AttPicker = memo(function AttPicker({
         anchorOrigin={{ vertical: 'bottom', horizontal: 'left' }}
         transformOrigin={{ vertical: 'top', horizontal: 'left' }}
         slotProps={{
-          paper: {
-            sx: {
-              mt: 0.75, p: 1.25, width: 232, borderRadius: '12px', border: 1, borderColor: 'divider',
-              boxShadow: '0 12px 32px rgba(0,0,0,0.14), 0 2px 6px rgba(0,0,0,0.08)',
-            },
-          },
+          // Size and spacing only. Corner, shadow and ring are the theme's
+          // (MuiPopover): a border and a light-only shadow here lost the
+          // hairline ring the theme draws in Dark.
+          paper: { sx: { mt: 0.75, p: 1.25, width: 232 } },
         }}
       >
         <Stack direction="row" alignItems="center" sx={{ px: 0.5, mb: 1 }}>
@@ -155,8 +153,8 @@ export const AttPicker = memo(function AttPicker({
                 onDoubleClick={() => onChange(new Set(options.filter((x) => x !== o)))}
                 sx={{
                   ...PRESS_SX,
-                  height: 30, borderRadius: '8px', gap: 0.5,
-                  fontFamily: MONO, fontSize: 12.5, fontWeight: on ? 600 : 400,
+                  height: 30, borderRadius: RADIUS.control, gap: 0.5,
+                  fontFamily: MONO, fontSize: 12, fontWeight: on ? 600 : 400,
                   color: on ? 'text.primary' : 'text.disabled',
                   bgcolor: on ? alpha(pal.sidebar.text, 0.08) : 'transparent',
                   boxShadow: on ? 'none' : `inset 0 0 0 1px ${alpha(pal.sidebar.text, 0.1)}`,

@@ -26,9 +26,11 @@ export const storage = {
       localStorage.setItem(key, JSON.stringify(value))
     } catch (e) {
       // Quota or private mode. Not swallowed silently any more: once the
-      // origin's ~5 MB is full (results with traces fill it fastest), every
-      // later save fails, settings and plans included, and a reload brings
-      // back an older state. `StorageWatch` tells the operator once.
+      // origin's ~5 MB is full, every later save fails, settings and plans
+      // included, and a reload brings back an older state. Results filled it
+      // fastest; they are in IndexedDB now (makePageStore `bulk`), whose
+      // quota failures raise the same event. `StorageWatch` tells the
+      // operator once.
       if (e instanceof DOMException && /quota/i.test(e.name + e.message)) {
         window.dispatchEvent(new CustomEvent(STORAGE_FULL_EVENT, { detail: key }))
       }

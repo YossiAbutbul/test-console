@@ -399,7 +399,7 @@ export function ChatPanel({ embedded = false }: { embedded?: boolean }) {
           chips row into the input on top of it. */}
       <Box sx={{ flex: '1 1 0', minHeight: 40, overflowY: 'auto', pr: 0.5 }}>
         {turns.length === 0 && (
-          <Typography sx={{ fontSize: 12.5, color: 'text.secondary', py: 1 }}>
+          <Typography sx={{ fontSize: 13, color: 'text.secondary', py: 1 }}>
             Ask about the results on this page: "where does the power flatten out?",
             "which points look wrong?". Or attach an exported workbook.
           </Typography>
@@ -477,7 +477,7 @@ export function ChatPanel({ embedded = false }: { embedded?: boolean }) {
           sx={{ minHeight: PICK_ROW_H, height: PICK_ROW_H }}
         >
           <Checkbox size="small" checked={selectedPages === null} sx={{ p: 0.25, mr: 0.75 }} />
-          <Typography sx={{ fontSize: 12.5, flex: 1 }}>Follow the page I&apos;m on</Typography>
+          <Typography sx={{ fontSize: 13, flex: 1 }}>Follow the page I&apos;m on</Typography>
           <Typography noWrap sx={{ fontSize: 12, color: 'text.disabled', maxWidth: 96 }}>
             {activePage ? activePage.label : 'none'}
           </Typography>
@@ -501,7 +501,7 @@ export function ChatPanel({ embedded = false }: { embedded?: boolean }) {
                 sx={{ minHeight: PICK_ROW_H, height: PICK_ROW_H }}
               >
                 <Checkbox size="small" checked={on} sx={{ p: 0.25, mr: 0.75 }} />
-                <Typography noWrap sx={{ fontSize: 12.5, flex: 1, minWidth: 0 }}>
+                <Typography noWrap sx={{ fontSize: 13, flex: 1, minWidth: 0 }}>
                   {p.label}
                 </Typography>
                 {/* The row count, not just the name: two pages can both be a

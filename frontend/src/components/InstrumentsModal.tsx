@@ -234,7 +234,7 @@ const InstrumentRow = memo(function InstrumentRow({ id, inst, required, focused,
               )}
           </Box>
           <Box sx={{ minWidth: 0, height: 32, display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>
-            <Typography sx={{ fontSize: 13.5, fontWeight: 600, lineHeight: 1.2, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+            <Typography sx={{ fontSize: 13, fontWeight: 600, lineHeight: 1.2, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
               {inst.label}
             </Typography>
             {/* State in the UI face and sentence case, as everywhere else it
@@ -358,7 +358,7 @@ const InstrumentRow = memo(function InstrumentRow({ id, inst, required, focused,
                         </Tooltip>
                       </>
                     ),
-                    sx: { fontFamily: MONO, fontSize: 12.5, height: CONTROL_H.md },
+                    sx: { fontFamily: MONO, fontSize: 13, height: CONTROL_H.md },
                   }}
                 />
               )}
@@ -387,7 +387,7 @@ const InstrumentRow = memo(function InstrumentRow({ id, inst, required, focused,
               sx={{
                 width: 78,
                 flexShrink: 0,
-                '& .MuiInputBase-root': { height: CONTROL_H.md, fontSize: 12.5 },
+                '& .MuiInputBase-root': { height: CONTROL_H.md, fontSize: 13 },
                 // Centred: a 1-4 value in a narrow box. (The number spinners,
                 // which left almost no room for the digit at this width, are
                 // hidden app-wide by the theme now.)
@@ -416,7 +416,7 @@ const InstrumentRow = memo(function InstrumentRow({ id, inst, required, focused,
             startIcon={busy ? <KeySpinner /> : undefined}
             // Fixed: Connect and Disconnect share one box.
             sx={{
-              width: 120, minWidth: 120, height: 32, fontSize: 12.5, whiteSpace: 'nowrap',
+              width: 120, minWidth: 120, height: 32, fontSize: 13, whiteSpace: 'nowrap',
               ...(connected && {
                 bgcolor: p.actions.disconnect.bg,
                 color: p.actions.disconnect.fg,

@@ -279,11 +279,11 @@ export function DutControls({ compact = false, stacked = false }: { compact?: bo
                         </Box>
                       )}
                     </Box>
-                    <Box sx={{ fontFamily: MONO, fontSize: 12.5, color: 'text.secondary' }}>
+                    <Box sx={{ fontFamily: MONO, fontSize: 12, color: 'text.secondary' }}>
                       {opt.address}
                     </Box>
                   </Box>
-                  <Box sx={{ fontFamily: MONO, fontSize: 12.5, color: 'text.secondary', whiteSpace: 'nowrap' }}>
+                  <Box sx={{ fontFamily: MONO, fontSize: 12, color: 'text.secondary', whiteSpace: 'nowrap' }}>
                     {opt.rssi == null ? '' : `${opt.rssi} dBm`}
                   </Box>
                 </Box>
@@ -431,7 +431,7 @@ export function PathLossField({
           {compact
             ? (
               <Tooltip title="Path loss, DUT to sensor (default for frequencies not in the table)">
-                <Typography sx={{ fontSize: 12.5, color: 'text.secondary', whiteSpace: 'nowrap' }}>{label}</Typography>
+                <Typography sx={{ fontSize: 12, color: 'text.secondary', whiteSpace: 'nowrap' }}>{label}</Typography>
               </Tooltip>
             )
             : fieldLabel(label)}

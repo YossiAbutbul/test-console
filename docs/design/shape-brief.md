@@ -1,5 +1,15 @@
 # Shape brief: the "check course" shell and test-page template
 
+> **Superseded (November 2026).** The course this brief describes was removed
+> by the inspector pass (see `redesign-summary.md`) and has since come back in
+> a narrower form: only **Load Pull** (Instruments · RF path · Path loss ·
+> Test point · Trombone) and **Test Sequence** (Sequence · Re-cabling ·
+> Results) show a check rail. No page has the DUT, Settings or Run steps
+> listed here. The DUT controls live in the inspector's **Connection** tab
+> (not a DUT step or a top-bar lamp), and the only toolbar pills are **On air**
+> and **Running**. Read this as the record of a decision, not as the current
+> design.
+
 Confirmed by the operator on 2026-10-20. Chosen from three structures
 (sketches in `.impeccable/mocks/decision/`, renders in `docs/design/shots/shape/`):
 the **Preflight course, without numbers**. The palette stays Anodized; the

@@ -8,7 +8,12 @@ interface Props {
   protocol?: string
   group?: string
   label: string
+  /** The page's header keys, right-aligned, in the order every page uses:
+   *  hardware power (Modem off), then the primary action and Stop. */
   actions?: ReactNode
+  /** Live state that is not a key -- "On air · ch 22 · 148 s" -- drawn at the
+   *  far end of the title, left of the shell's own Connect DUT pill. */
+  status?: ReactNode
 }
 
 /**
@@ -25,8 +30,16 @@ interface Props {
  * less important than it is. It was a caption under the title; the operator
  * found the two-line stack fussy. Rig pages have no protocol and
  * show the page name alone -- "Components DC Analyzer" would read as one name.
+ *
+ * One layout for every page, left to right: the title, the page's `status`,
+ * the shell's Connect DUT pill and E-STOP, then the page's `actions`. Status
+ * goes in the title's slot, never among the keys: BLE CW drew its link chip
+ * as the first of its keys, which pushed Connect DUT a chip's width left of
+ * where it sits on the LoRa and LTE pages, so it moved between sibling pages.
+ * In the title's slot it takes its room from the title, and nothing to the
+ * right of it moves when it changes or goes.
  */
-export function PageHeader({ protocol, group, label, actions }: Props) {
+export function PageHeader({ protocol, group, label, actions, status }: Props) {
   const slots = useToolbarSlot()
   const active = usePageActive()
   if (!active) return null
@@ -35,14 +48,21 @@ export function PageHeader({ protocol, group, label, actions }: Props) {
   return (
     <>
       {slots.title && createPortal(
-        <Box sx={{ minWidth: 0 }}>
-          <Typography component="h1" noWrap sx={{ ...TEXT.title, color: 'text.primary' }}>
-            {prefix && (
-              <>{prefix}{' '}</>
-            )}
-            {label}
-          </Typography>
-        </Box>,
+        <>
+          <Box sx={{ minWidth: 0 }}>
+            <Typography component="h1" noWrap sx={{ ...TEXT.title, color: 'text.primary' }}>
+              {prefix && (
+                <>{prefix}{' '}</>
+              )}
+              {label}
+            </Typography>
+          </Box>
+          {status && (
+            <Box sx={{ ml: 'auto', pl: 1.5, flexShrink: 0, display: 'flex', alignItems: 'center' }}>
+              {status}
+            </Box>
+          )}
+        </>,
         slots.title,
       )}
       {actions && slots.actions && createPortal(

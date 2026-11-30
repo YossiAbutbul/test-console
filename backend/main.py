@@ -52,6 +52,9 @@ _DATEFMT = "%H:%M:%S"
 _API_PREFIXES = (
     "/ble", "/chat", "/device", "/instruments", "/motor", "/servo", "/test", "/health",
     "/capabilities", "/assets", "/docs", "/redoc", "/openapi.json",
+    # The run and report routes too: left out, an unknown GET under them was
+    # answered with index.html and a 200, so a mistyped poll looked healthy.
+    "/sequence", "/runs", "/reports",
 )
 
 

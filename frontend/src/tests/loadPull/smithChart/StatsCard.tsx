@@ -2,7 +2,7 @@ import { memo, useState } from 'react'
 import { Box, Stack, Typography } from '@mui/material'
 import { alpha } from '@mui/material/styles'
 import { useAppPalette } from '../../../context/ThemeModeContext'
-import { MONO, SegmentedChoice } from '../../../ui'
+import { MONO, RADIUS, SegmentedChoice, TEXT } from '../../../ui'
 import type { LoadPullResultRow } from '../../../store/loadPullPageStore'
 import type { Extreme, MetricStats, PointStats } from '../smithStats'
 
@@ -75,7 +75,7 @@ export const StatsCard = memo(function StatsCard({
   }
 
   return (
-    <Box sx={{ mt: 1.5, p: 2, borderRadius: 1.5, border: 1, borderColor: 'divider', bgcolor: 'background.paper' }}>
+    <Box sx={{ mt: 1.5, p: 2, borderRadius: RADIUS.card, border: 1, borderColor: 'divider', bgcolor: 'background.paper' }}>
       <Stack direction="row" alignItems="center" sx={{ mb: 1.25 }}>
         <Typography sx={{ fontSize: 12, fontWeight: 600, color: 'text.secondary', flexGrow: 1 }}>
           Statistics
@@ -90,9 +90,9 @@ export const StatsCard = memo(function StatsCard({
       <Box sx={{ display: 'grid', gridTemplateColumns: STAT_GRID, columnGap: 1, alignItems: 'center' }}>
         {/* Head: the unit under the bar, so the figures carry none. */}
         <Box />
-        <Typography sx={{ fontSize: 11, color: 'text.disabled' }}>{col.unit}</Typography>
+        <Typography sx={{ ...TEXT.micro, color: 'text.disabled' }}>{col.unit}</Typography>
         {['Min', 'Avg', 'Max'].map((h) => (
-          <Typography key={h} sx={{ fontSize: 11, color: 'text.disabled', textAlign: 'right' }}>{h}</Typography>
+          <Typography key={h} sx={{ ...TEXT.micro, color: 'text.disabled', textAlign: 'right' }}>{h}</Typography>
         ))}
 
         {groups.map((g, i) => {

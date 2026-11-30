@@ -3,7 +3,7 @@ import { alpha, type Theme } from '@mui/material/styles'
 import CheckRoundedIcon from '@mui/icons-material/CheckRounded'
 import CloseRoundedIcon from '@mui/icons-material/CloseRounded'
 import { focusRingOf, onLamp, PRESS_SX } from './feel'
-import { CONTROL_H } from './tokens'
+import { CONTROL_H, TEXT } from './tokens'
 
 interface HeadCellProps extends Omit<TableCellProps, 'children'> {
   label: string
@@ -33,7 +33,7 @@ export function HeadCell({ label, unit, numeric, sx, ...rest }: HeadCellProps) {
         ...(Array.isArray(sx) ? sx : [sx]),
       ]}
     >
-      <Box component="span" sx={{ fontSize: 12.5, fontWeight: 600, lineHeight: 1.25 }}>
+      <Box component="span" sx={{ fontSize: TEXT.dense.fontSize, fontWeight: 600, lineHeight: 1.25 }}>
         {label}
       </Box>
       {unit && (
@@ -59,7 +59,7 @@ export function VerdictMark({ verdict }: { verdict: 'pass' | 'fail' | null | und
   if (verdict == null) {
     // Not "—": the point was measured, it just had nothing to be judged
     // against, and a dash reads as a missing reading.
-    return <Box component="span" sx={{ color: 'text.secondary', fontSize: 12.5 }}>N/A</Box>
+    return <Box component="span" sx={{ color: 'text.secondary', fontSize: TEXT.label.fontSize }}>N/A</Box>
   }
   const pass = verdict === 'pass'
   const Icon = pass ? CheckRoundedIcon : CloseRoundedIcon
@@ -68,7 +68,7 @@ export function VerdictMark({ verdict }: { verdict: 'pass' | 'fail' | null | und
       component="span"
       sx={{
         display: 'inline-flex', alignItems: 'center', gap: 0.4,
-        fontSize: 12.5, fontWeight: 700, letterSpacing: 0.4,
+        fontSize: TEXT.label.fontSize, fontWeight: 700, letterSpacing: 0.4,
         color: pass ? 'success.main' : 'error.main',
         whiteSpace: 'nowrap',
       }}

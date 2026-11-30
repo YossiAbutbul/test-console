@@ -20,7 +20,7 @@ import CloseIcon from '@mui/icons-material/CloseRounded'
 import ChevronLeftIcon from '@mui/icons-material/ChevronLeftRounded'
 import ChevronRightIcon from '@mui/icons-material/ChevronRightRounded'
 import { useAppPalette } from '../../context/ThemeModeContext'
-import { REDUCED_MOTION, SegmentedChoice, TOP_BAR_H, focusRingOf, PRESS_SX } from '../../ui'
+import { RADIUS, REDUCED_MOTION, SegmentedChoice, TEXT, TOP_BAR_H, focusRingOf, PRESS_SX } from '../../ui'
 import { usePersistedState } from '../../store/persistent'
 import { STORAGE_KEYS } from '../../store/keys'
 import { ChainScene, ConnectScene, LevelScene, type Meter } from './scenes'
@@ -201,7 +201,7 @@ export function PathLossGuide({ open, onClose }: {
         zIndex: t.zIndex.drawer + 2,
         display: 'flex',
         flexDirection: 'column',
-        borderRadius: '14px',
+        borderRadius: RADIUS.sheet,
         // A floating layer over the page: material and a soft, wide shadow,
         // and no scrim -- the page beside it stays live.
         bgcolor: alpha(p.paper, t.palette.mode === 'light' ? 0.86 : 0.82),
@@ -244,7 +244,7 @@ export function PathLossGuide({ open, onClose }: {
         }}
       >
         <Box sx={{ flexGrow: 1, minWidth: 0 }}>
-          <Typography sx={{ fontSize: 11.5, fontWeight: 600, color: 'text.secondary', letterSpacing: '0.01em' }}>
+          <Typography sx={{ ...TEXT.eyebrow, color: 'text.secondary', letterSpacing: '0.01em' }}>
             Path loss calibration · Step {step + 1} of {STEPS.length}
           </Typography>
           <Typography
@@ -297,13 +297,13 @@ export function PathLossGuide({ open, onClose }: {
           <Box
             sx={(t) => ({
               mx: 2, mt: 0.5, px: 1.5, pt: 2.25, pb: 1,
-              borderRadius: '12px',
+              borderRadius: RADIUS.card,
               bgcolor: t.palette.mode === 'light' ? 'rgba(60,60,67,0.05)' : 'rgba(255,255,255,0.05)',
             })}
           >
             <s.Scene meter={meter} />
           </Box>
-          <Typography sx={{ px: 2, pt: 1.5, fontSize: 13.5, lineHeight: 1.55, color: 'text.primary' }}>
+          <Typography sx={{ px: 2, pt: 1.5, fontSize: 13, lineHeight: 1.55, color: 'text.primary' }}>
             {s.body(meter)}
           </Typography>
         </Box>

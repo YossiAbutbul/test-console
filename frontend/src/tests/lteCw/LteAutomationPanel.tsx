@@ -1,8 +1,7 @@
 import { PowerSourceFields } from '../../components/PowerSourceFields'
 import type { PowerSourceState } from '../../lib/powerSource'
 import { useState } from 'react'
-import { Box, IconButton, Stack, TableCell, TableRow, TextField, Tooltip } from '@mui/material'
-import TuneIcon from '@mui/icons-material/FilterListRounded'
+import { Box, Stack, TableCell, TableRow, TextField } from '@mui/material'
 import { ValidationAdornment, shouldShowValidation } from '../../components/ValidationAdornment'
 import { useConnection } from '../../context/ConnectionContext'
 import { downloadCsv as saveCsv, exportName } from '../../lib/download'
@@ -10,7 +9,7 @@ import { fmt } from '../../lib/format'
 import { parseRangeSpec } from '../../lib/numericList'
 import { channelIssues, shortChannelIssue } from '../../lib/earfcn'
 import {
-  GRID_GAP, Section, SegmentedChoice, FAIL_ROW_SX, HeadCell, NUM_CELL_SX, VerdictMark, deltaText,
+  GRID_GAP, Section, FAIL_ROW_SX, HeadCell, NUM_CELL_SX, VerdictMark, deltaText,
 } from '../../ui'
 import { CSV_HEADER, parseLteCwCsv, toCsvBody } from './csv'
 import { ResultsGraphModal, type GraphableRow } from '../power/LazyResultsGraphModal'
@@ -29,7 +28,8 @@ import {
   type LteAutomationResultRow,
   type LteAutomationRow,
 } from '../../store/lteCwPageStore'
-import type { ChannelUnit } from '../lte/channel'
+import { useChannelHold, type ChannelUnit } from '../lte/channel'
+import { ChannelUnitControls } from '../lte/ChannelUnitControls'
 import { selectOnFocus } from '../../lib/selectOnFocus'
 
 import { wireStep, type SweepSettingsStore } from '../engine/sweepTest'
@@ -150,9 +150,16 @@ interface Props {
 const PAGE_STORE: SweepSettingsStore<LteCwRaw> = { snap, persist: persistLteCwPage }
 
 export function LteAutomationPanel({
-  modem, unit, bands, onUnitChange, onEditBands, onControlsChange, store = PAGE_STORE, editor = false, editorView = 'sweep',
+  modem, unit: rigUnit, bands: rigBands, onUnitChange, onEditBands, onControlsChange, store = PAGE_STORE, editor = false, editorView = 'sweep',
 }: Props) {
   const { status: bleStatus } = useConnection()
+  // The unit and bands the rows are written in. They follow the rig-wide
+  // setting, except while a run holds the rig: then a change made elsewhere
+  // (another LTE page) waits, rather than rewriting the rows of a running
+  // plan under it. Converted on the first render after the run ends, below.
+  const hold = useChannelHold()
+  const [applied, setApplied] = useState({ unit: rigUnit, bands: rigBands })
+  const { unit, bands } = applied
   // The stored settings, resolved once for the starting values below: rows
   // filled in, settle clamped, the power source -- the sensor, or the
   // spectrum analyzer at this panel's own settings (lib/powerSource.ts).
@@ -178,11 +185,14 @@ export function LteAutomationPanel({
   // Convert during render on the unit's rising edge rather than in an effect.
   // React's documented way to adjust state when a prop changes; an effect would
   // paint the stale rows — all flagged invalid — for a frame first. Same
-  // pattern as PathLossModal's open→ edge.
-  const [lastUnit, setLastUnit] = useState(unit)
-  if (unit !== lastUnit) {
-    setLastUnit(unit)
-    setRows((arr) => arr.map((r) => ({ ...r, earfcn: convertSpec(r.earfcn, lastUnit, unit, bands) })))
+  // pattern as PathLossModal's open→ edge. Not while a run holds the rig (see
+  // `applied` above): the edge is taken when it ends. MHz is read against the
+  // bands the rows were written for, which may be changing in the same step.
+  if (!hold && (rigUnit !== unit || rigBands.join(',') !== bands.join(','))) {
+    setApplied({ unit: rigUnit, bands: rigBands })
+    if (rigUnit !== unit) {
+      setRows((arr) => arr.map((r) => ({ ...r, earfcn: convertSpec(r.earfcn, unit, rigUnit, bands) })))
+    }
   }
 
   const addRow = () => {
@@ -251,27 +261,12 @@ export function LteAutomationPanel({
         startedAt={run.startedAt}
         plannedRunMs={plannedRunMs}
         controls={<>
-          <SegmentedChoice
-            value={unit}
-            options={[
-              { value: 'mhz', label: 'MHz' },
-              { value: 'earfcn', label: 'EARFCN' },
-            ]}
-            onChange={onUnitChange}
+          <ChannelUnitControls
+            unit={unit}
+            onUnitChange={onUnitChange}
+            onEditBands={onEditBands}
             disabled={running}
           />
-          <Tooltip title="Bands in use">
-            <span>
-              <IconButton
-                size="small"
-                aria-label="Bands in use"
-                onClick={onEditBands}
-                disabled={running}
-              >
-                <TuneIcon sx={{ fontSize: 18 }} />
-              </IconButton>
-            </span>
-          </Tooltip>
           <SettleField value={settleMs} onChange={setSettleMs} disabled={running} />
         </>}
         onAdd={addRow}

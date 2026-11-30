@@ -1,6 +1,6 @@
 import { Box, ButtonBase } from '@mui/material'
 import { alpha } from '@mui/material/styles'
-import ArrowDownwardIcon from '@mui/icons-material/ArrowDownward'
+import ArrowDownwardIcon from '@mui/icons-material/ArrowDownwardRounded'
 import { PRESS_SX, REDUCED_MOTION } from './feel'
 import type { FollowBottom } from './followBottom'
 

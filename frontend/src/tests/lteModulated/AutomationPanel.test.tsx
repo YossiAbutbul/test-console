@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { installFakeBackend, rigTrace } from '../../testing/fakeBackend'
 import { fakeSequence } from '../../testing/fakeSequence'
 import { renderWithApp } from '../../testing/renderWithApp'
+import { runAnyway } from '../../testing/preflight'
 import { lteModulatedPageSnapshot } from '../../store/lteModulatedPageStore'
 import { useLteModem } from '../lte/useLteModem'
 import { AutomationPanel, type AutomationControls } from './AutomationPanel'
@@ -50,6 +51,7 @@ describe('LTE modulated automation panel', () => {
     expect(controls!.totalPoints).toBe(2)
 
     act(() => controls!.onRun())
+    await runAnyway()
     await waitFor(() => expect(seq.bodies).toHaveLength(1))
     expect(seq.bodies[0]).toMatchSnapshot()
     await waitFor(() => expect(controls?.running).toBe(false), { timeout: 8000 })

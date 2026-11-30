@@ -94,7 +94,7 @@ import type { PowerSourceState } from '../lib/powerSource'
 import { makePageStore } from './makePageStore'
 import { STORAGE_KEYS } from './keys'
 
-const store = makePageStore<LteCwPageSnapshot>(STORAGE_KEYS.lteCwPage, {})
+const store = makePageStore<LteCwPageSnapshot>(STORAGE_KEYS.lteCwPage, {}, { bulk: ['automation.results'] })
 
 export const lteCwPageSnapshot = store.snapshot
 export const persistLteCwPage = store.persist

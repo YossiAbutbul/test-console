@@ -3,7 +3,7 @@ import { alpha } from '@mui/material/styles'
 import { useAppPalette } from '../context/ThemeModeContext'
 import { hazardRingSx, type HazardKind } from './hazardStyle'
 import { PRESS_SX } from './feel'
-import { ACTION_W, CONTROL_H } from './tokens'
+import { ACTION_W, CONTROL_H, RADIUS, TEXT } from './tokens'
 import { HazardGlyph } from './HazardGlyph'
 
 interface Props {
@@ -70,13 +70,13 @@ export function LatchingKey({
         minWidth: width,
         width,
         overflow: 'hidden',
-        borderRadius: '8px',
+        borderRadius: RADIUS.control,
         // Off is a translucent grey, like the fields, so it reads as a key on
         // any surface: the opaque key grey was the sidebar's own grey to
         // within one level, and the DC supply's "Off" sat there with no key
         // around it.
         bgcolor: value ? on.bg : alpha(p.sidebar.textDim, 0.14),
-        fontSize: 13.5,
+        fontSize: TEXT.label.fontSize,
         fontWeight: 500,
         color: value ? on.fg : p.sidebar.text,
         whiteSpace: 'nowrap',

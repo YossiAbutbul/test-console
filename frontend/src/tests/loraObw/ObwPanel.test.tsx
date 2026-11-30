@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { installFakeBackend, rigTrace } from '../../testing/fakeBackend'
 import { fakeSequence } from '../../testing/fakeSequence'
 import { renderWithApp } from '../../testing/renderWithApp'
+import { runAnyway } from '../../testing/preflight'
 import { obwPageSnapshot } from '../../store/obwPageStore'
 import { ObwPanel, type AutomationControls } from './ObwPanel'
 import { ObwTraceChart } from './ObwTraceChart'
@@ -58,6 +59,7 @@ describe('LoRa OBW panel', () => {
     expect(controls!.totalPoints).toBe(2)
 
     act(() => controls!.onRun())
+    await runAnyway()
     await waitFor(() => expect(seq.bodies).toHaveLength(1))
     expect(seq.bodies[0]).toMatchSnapshot()
     await waitFor(() => expect(obwPageSnapshot.results?.map((r) => r.verdict)).toEqual(['pass', 'fail']),
@@ -76,6 +78,7 @@ describe('LoRa OBW panel', () => {
     renderWithApp(<ObwPanel onControlsChange={(c) => { controls = c }} />)
     await waitFor(() => expect(controls?.canRun).toBe(true))
     act(() => controls!.onRun())
+    await runAnyway()
     await waitFor(() => expect(seq.bodies).toHaveLength(1))
     const step = (seq.bodies[0] as { steps: Array<{ obw: unknown; points: Array<Record<string, unknown>> }> }).steps[0]
     expect(step.obw).toEqual({ hold_s: 10, detector: 'RMS' })

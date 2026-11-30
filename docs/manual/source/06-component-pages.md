@@ -91,6 +91,10 @@ The status chip reads **Idle** or **Moving**, and is polled every 0.5 s.
 - **Speed:** **Move**, the steps and **Go min/max** run at 5,000 pulses/s.
   Only the hold-to-jog uses the Slow / Medium / Fast speed.
 - **Disconnect releases the holding torque.**
+- **Held during a run.** While any run uses the rig, the page names the run
+  (*"… is running: the trombone is held still until it ends. Stop stays
+  live."*), its move keys are greyed, and the backend refuses any manual move
+  or jog (409). **Stop** is never held back.
 - **No devices found?** *"no Performax USB devices found"* or *"device_index
   out of range"* means: check the USB cable and the index, and check the
   driver (Code 28; see
@@ -136,6 +140,9 @@ active.
 - **The PC cannot read the servo's position.** The **Angle** tile shows the
   last angle commanded, or the angle the Arduino reported after moving to a
   preset. Otherwise it shows *held by the servo*.
+- **Held during a run.** While any run uses the rig, the move and preset
+  keys are greyed and the Presets card says which run holds the switch; the
+  backend refuses a manual move (409) as well.
 - **Switching with RF live** sends the signal to the other port.
 - **"PermissionError 13"** when connecting: unplug and replug the Arduino.
 
@@ -221,7 +228,7 @@ statistics.
 | Tile | Shows |
 |---|---|
 | **At sensor** | the raw reading. *under range - no signal* (amber) means ≤ −100 dBm: the sensor sees nothing. |
-| **Correction** | the **default** path loss from the Bench tab. The per-frequency table is not used here, because this page has no frequency. |
+| **Correction** | the **default** path loss from the Connection tab. The per-frequency table is not used here, because this page has no frequency. |
 | **Result** | at sensor + correction, in dBm and mW |
 | **Min / Max / Mean** | statistics of the result, over up to 500 samples |
 | **Recent** | the last 10 samples |
@@ -338,9 +345,11 @@ conflict") is left out.
 ### Behaviour to know
 
 - **The sidebar's DC supply key controls the same output.** The **DC
-  supply** key in the sidebar footer (see
+  Supply** key in the sidebar footer (see
   [3.1](03-using-the-console.md#31-screen-layout)) works on the same
-  channel. This page reads back whatever either of them set.
+  channel. This page reads back whatever either of them set. The sidebar
+  key refuses more than 5 V; set a higher voltage, for a load other than the
+  DUT, here.
 - **Voltage scaling:** this rig's hardware doubles the programmed voltage, so
   the app halves the setpoint on its way out and doubles it on its way back.
   The figure on screen is the voltage at the DUT. The measured voltage is

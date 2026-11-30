@@ -10,8 +10,15 @@
  * One page for both radios. LTE keys the LTE CW page's command, reads its
  * channels as EARFCNs or MHz like every LTE page (lte/channel.ts), and has no
  * PA mode; the backend owns the modem for the run.
+ *
+ * LTE has the Modem key the other LTE transmit pages have, in the same place
+ * left of Run. The run cycles the modem on and powers it off at the end
+ * (backend/api/freq_accuracy.py), so the key is locked and reads "Modem on"
+ * while one goes, and off after; outside a run it is the operator's way to
+ * power the modem down by hand, as on LTE CW -- the only one if the run's own
+ * power-off failed.
  */
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Box, IconButton, Stack, Tab, Tooltip } from '@mui/material'
 import TuneIcon from '@mui/icons-material/FilterListRounded'
 import { PageHeader } from '../../components/PageHeader'
@@ -21,9 +28,10 @@ import { STORAGE_KEYS } from '../../store/keys'
 import type { FreqAccuracyStatus, FreqPointStatus } from '../../api/freqAccuracy'
 import { useInstrumentPreflight } from '../engine/useInstrumentPreflight'
 import type { TestPageProps } from '../types'
-import { DenseTabs, PageBody, RunControls, SegmentedChoice } from '../../ui'
+import { DenseTabs, LatchingKey, PageBody, RunControls, SegmentedChoice } from '../../ui'
 import { BandsModal } from '../lte/BandsModal'
 import { useLteBands, useLteChannelUnit, type ChannelUnit } from '../lte/channel'
+import { useLteModem } from '../lte/useLteModem'
 import {
   DEFAULT_ROWS, DEFAULT_STAGES, DEFAULT_TOL_PPM, limitOf, limitValid, normaliseRow, planPoints, stagePpm,
   stageTols, settleValid, stageProblems, type PlanRow,
@@ -156,6 +164,13 @@ function FreqAccuracy({ protocol, group, radioId }: TestPageProps & { radioId: R
   })
   const preflight = useInstrumentPreflight(['spectrum'])
   const { status, running } = run
+  // Called on the LoRa page too (hooks cannot be conditional); it sends
+  // nothing unless its key is pressed, and the key is only drawn for LTE.
+  const modem = useLteModem()
+  const { markOff } = modem
+  // A run hands the modem back off (see the note at the top), so the belief
+  // follows it once the run is over.
+  useEffect(() => { if (!running) markOff() }, [running, markOff])
   const live = status && run.origin
 
   const tolProblem = 'Tolerance must be a positive number of ppm, or blank'
@@ -164,6 +179,8 @@ function FreqAccuracy({ protocol, group, radioId }: TestPageProps & { radioId: R
     ...stageProblems(measure.stages),
     ...(stageTolRaw.some((t) => !limitValid(t)) ? [tolProblem] : []),
   ]
+  // A power frame in flight and a run cycling the modem would cross.
+  const modemProblems = lte && modem.busy ? ['Wait for the modem to finish powering'] : []
   const plan = planPoints(rows, radio)
   const { channel: manualCh, issue: channelIssue } = manualChannel(manual, radio)
   const powerOk = powersOf(String(manual.power), radio)?.length === 1
@@ -174,11 +191,13 @@ function FreqAccuracy({ protocol, group, radioId }: TestPageProps & { radioId: R
           : (!(manual.freqMhz > 0) ? ['Frequency must be positive'] : [])),
         ...(!powerOk ? [lte ? `Power must be 0 to ${LTE_MAX_POWER_DBM} dBm` : 'Power must be a whole dBm, 0 to 255'] : []),
         ...measureProblems,
+        ...modemProblems,
       ]
     : [
         ...(plan.length === 0 ? ['Add a frequency to the sweep'] : []),
         ...(rows.some((r) => !limitValid(r.tolPpm)) ? [tolProblem] : []),
         ...measureProblems,
+        ...modemProblems,
       ]
 
   const onRun = async () => {
@@ -245,20 +264,34 @@ function FreqAccuracy({ protocol, group, radioId }: TestPageProps & { radioId: R
         group={group}
         label="Frequency Accuracy"
         actions={
-          <Tooltip title={running ? '' : problems[0] ?? ''}>
-            <span>
-              <RunControls
-                running={running}
-                starting={run.starting}
-                stopping={run.stopping}
-                canRun={problems.length === 0}
-                runLabel={tab === 'manual' ? 'Measure' : 'Run sweep'}
-                progress={progress}
-                onRun={() => void onRun()}
-                onStop={run.stop}
+          <Stack direction="row" spacing={2} alignItems="center">
+            {/* As on LTE CW and LTE Modulated: outside the tabs, left of Run.
+                Locked during a run, which owns the modem; "on" while it does. */}
+            {lte && (
+              <LatchingKey
+                value={running || modem.on}
+                disabled={running}
+                pending={modem.busy}
+                offLabel="Modem off"
+                onLabel="Modem on"
+                onChange={modem.toggle}
               />
-            </span>
-          </Tooltip>
+            )}
+            <Tooltip title={running ? '' : problems[0] ?? ''}>
+              <span>
+                <RunControls
+                  running={running}
+                  starting={run.starting}
+                  stopping={run.stopping}
+                  canRun={problems.length === 0}
+                  runLabel={tab === 'manual' ? 'Measure' : 'Run sweep'}
+                  progress={progress}
+                  onRun={() => void onRun()}
+                  onStop={run.stop}
+                />
+              </span>
+            </Tooltip>
+          </Stack>
         }
       />
 
@@ -294,7 +327,7 @@ function FreqAccuracy({ protocol, group, radioId }: TestPageProps & { radioId: R
             onMeasureChange={(m) => set({ measure: m })}
             results={autoResults}
             planned={running && run.origin === 'automation' ? status?.points.length : undefined}
-            onClear={() => set({ results: [] })}
+            onResultsChange={(r) => set({ results: r })}
             disabled={running}
           />
         )}
@@ -303,6 +336,7 @@ function FreqAccuracy({ protocol, group, radioId }: TestPageProps & { radioId: R
       {lte && (
         <BandsModal open={bandsOpen} onClose={() => setBandsOpen(false)} bands={bands} onSave={setBands} />
       )}
+      {lte && modem.dialog}
       {preflight.dialog}
     </Box>
   )

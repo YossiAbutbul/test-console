@@ -11,6 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { installFakeBackend, rigTrace } from '../../testing/fakeBackend'
 import { fakeSequence } from '../../testing/fakeSequence'
 import { renderWithApp } from '../../testing/renderWithApp'
+import { runAnyway } from '../../testing/preflight'
 import { powerPageSnapshot } from '../../store/powerPageStore'
 import { AutomationPanel, type AutomationControls } from './AutomationPanel'
 
@@ -52,6 +53,7 @@ describe('LoRa CW automation panel', () => {
     expect(controls!.freqsMhz).toEqual([902.3, 915])
 
     act(() => controls!.onRun())
+    await runAnyway()
     await waitFor(() => expect(seq.bodies).toHaveLength(1))
     expect(seq.bodies[0]).toMatchSnapshot()
     await waitFor(() => expect(powerPageSnapshot.automation?.results?.map((r) => r.verdict)).toEqual(['pass', 'fail']),
@@ -74,6 +76,7 @@ describe('LoRa CW automation panel', () => {
     await waitFor(() => expect(controls?.canRun).toBe(true))
 
     act(() => controls!.onRun())
+    await runAnyway()
     await waitFor(() => expect(controls?.running).toBe(true))
     act(() => controls!.onStop())
     await waitFor(() => expect(controls?.running).toBe(false), { timeout: 8000 })
@@ -88,6 +91,7 @@ describe('LoRa CW automation panel', () => {
     render()
     await waitFor(() => expect(controls?.canRun).toBe(true))
     act(() => controls!.onRun())
+    await runAnyway()
     await waitFor(() => expect(controls?.running).toBe(true))
 
     cleanup()
@@ -113,6 +117,7 @@ describe('LoRa CW automation panel', () => {
     const { getAllByText } = render()
     await waitFor(() => expect(controls?.canRun).toBe(true))
     act(() => controls!.onRun())
+    await runAnyway()
     await waitFor(() => expect(controls?.running).toBe(true))
 
     restarted = true
@@ -126,6 +131,7 @@ describe('LoRa CW automation panel', () => {
     const { getByRole, findByRole, queryByRole } = render()
     await waitFor(() => expect(controls?.canRun).toBe(true))
     act(() => controls!.onRun())
+    await runAnyway()
     await waitFor(() => expect(powerPageSnapshot.automation?.results).toHaveLength(2), { timeout: 8000 })
     await waitFor(() => expect(controls?.running).toBe(false), { timeout: 8000 })
 

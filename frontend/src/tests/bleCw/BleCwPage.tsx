@@ -9,6 +9,7 @@ import { PageHeader } from '../../components/PageHeader'
 import { LabeledField } from '../../components/LabeledField'
 import { MeasurementCard } from '../../components/MeasurementCard'
 import { ValidationAdornment, shouldShowValidation } from '../../components/ValidationAdornment'
+import { useConnection } from '../../context/ConnectionContext'
 import { useLog } from '../../context/LogContext'
 import { useDutToast } from '../../context/dutToast'
 import { sleep } from '../../lib/async'
@@ -54,8 +55,8 @@ import {
  *
  * There is no Stop for a tone: there is no link to send one over, and the DUT
  * will not take a connection while it transmits. The Stop key is kept, greyed,
- * so the header has the same shape as every other TX page; the status beside
- * it says what is happening and how long is left.
+ * so the header has the same shape as every other TX page; the link status at
+ * the end of the title says what is happening and how long is left.
  *
  * The power is the firmware's own parameter (6-31), never dBm, here and in the
  * exports -- there is no conversion to get wrong.
@@ -135,6 +136,8 @@ export function BleCwPage({ protocol, group, active }: TestPageProps) {
   const [autoCtl, setAutoCtl] = useState<AutomationControls | null>(null)
 
   const link = useBleLink({ onFrame: setLast, pageId: 'ble-cw' })
+  const { status: conn } = useConnection()
+  const showLink = link.phase.kind !== 'idle' || !!(conn?.connected && conn.transport_ready)
 
   const asNum = (s: string) => (s.trim() === '' ? NaN : Number(s))
   const resolvedChannel = (() => {
@@ -239,10 +242,14 @@ export function BleCwPage({ protocol, group, active }: TestPageProps) {
         protocol={protocol}
         group={group}
         label="CW"
+        // Outside the tabs: one radio, whichever tab drives it. In the title's
+        // slot, not among the keys, so Connect DUT, E-STOP and Send/Stop sit
+        // where they do on the LoRa and LTE pages. Left out while idle with
+        // no DUT: the shell's Connect DUT pill and the "Needs DUT" key already
+        // say so, and a "No DUT" chip beside them said it a third time.
+        status={showLink ? <BleLinkStatus phase={link.phase} power={link.power} /> : undefined}
         actions={
           <Stack direction="row" spacing={2} alignItems="center">
-            {/* Outside the tabs: one radio, whichever tab drives it. */}
-            <BleLinkStatus phase={link.phase} power={link.power} />
             {tab === 'manual' ? (
               <SendStopControls
                 busy={busy || autoRunning}

@@ -22,6 +22,9 @@ import { useActionReporter } from '../engine/useRunReporter'
 import type { TestPageProps } from '../types'
 import { selectOnFocus } from '../../lib/selectOnFocus'
 import { NumberField } from '../../ui/NumberField'
+import { useNotify } from '../../context/NotifyContext'
+import { StorePresetDialog } from './StorePresetDialog'
+import { loadPresetAngles, savePresetAngle } from './presetMemory'
 
 /** Slower than the trombone: the servo only reports its last commanded angle,
  *  so there is nothing to track mid-move. */
@@ -61,6 +64,7 @@ function pathOf(lastCommand: string | null): string | null {
 
 export function SwitchPage({ group, active }: TestPageProps) {
   const { log } = useLog()
+  const notify = useNotify()
   const qc = useQueryClient()
   // Quiet: a servo move is instant and the operator is looking straight at the
   // result, so a modal per nudge is in the way rather than informative.
@@ -127,10 +131,30 @@ export function SwitchPage({ group, active }: TestPageProps) {
     onSuccess: (_d, t) => { reporter.succeeded(`to ${t} preset`); refresh() },
     onError: onMoveErr,
   })
+  // Store overwrites a preset on the Arduino, so it asks first, naming the
+  // angle it replaces (as last stored from here: the servo cannot report it)
+  // and the one it records. The result goes on screen as well as in the log:
+  // success in the log alone looked like a press that did nothing.
+  const [presetAngles, setPresetAngles] = useState(loadPresetAngles)
+  const [storeAsk, setStoreAsk] = useState<{ open: boolean; target: ServoTarget }>({ open: false, target: 'VNA' })
+  // Where the servo stands, which is what the Arduino stores: the last angle
+  // sent, or after a preset move, that preset's angle if it is known here.
+  const standing = lastAngle ?? (path === 'VNA' || path === 'PCB' ? presetAngles[path] ?? null : null)
   const saveM = useMutation({
     mutationFn: (t: ServoTarget) => servo.save(t),
-    onSuccess: (_d, t) => { log('Servo', `save ${t} ok`); refresh() },
-    onError: onErr('save'),
+    onSuccess: (_d, t) => {
+      const at = standing == null ? '' : ` at ${standing}°`
+      log('Servo', `save ${t} ok${at}`)
+      notify.success(`Stored the ${t} preset${at}`)
+      if (standing != null) setPresetAngles(savePresetAngle(t, standing))
+      setStoreAsk((a) => ({ ...a, open: false }))
+      refresh()
+    },
+    onError: (e: Error, t) => {
+      onErr('save')(e)
+      notify.error(e.message, { title: `Store as ${t} failed` })
+      setStoreAsk((a) => ({ ...a, open: false }))
+    },
   })
 
   const busy =
@@ -315,7 +339,7 @@ export function SwitchPage({ group, active }: TestPageProps) {
               <Button
                 variant="outlined"
                 startIcon={savePending('VNA') ? <KeySpinner /> : <SaveIcon />}
-                onClick={() => saveM.mutate('VNA')}
+                onClick={() => setStoreAsk({ open: true, target: 'VNA' })}
                 disabled={!connected || busy || locked}
                 sx={actionSx(ACTION_W.wide)}
               >
@@ -324,7 +348,7 @@ export function SwitchPage({ group, active }: TestPageProps) {
               <Button
                 variant="outlined"
                 startIcon={savePending('PCB') ? <KeySpinner /> : <SaveIcon />}
-                onClick={() => saveM.mutate('PCB')}
+                onClick={() => setStoreAsk({ open: true, target: 'PCB' })}
                 disabled={!connected || busy || locked}
                 sx={actionSx(ACTION_W.wide)}
               >
@@ -334,6 +358,16 @@ export function SwitchPage({ group, active }: TestPageProps) {
           </Section>
         </TwoCol>
       </PageBody>
+      <StorePresetDialog
+        open={storeAsk.open}
+        target={storeAsk.target}
+        oldAngle={presetAngles[storeAsk.target] ?? null}
+        newAngle={standing}
+        fieldAngle={angle}
+        pending={saveM.isPending}
+        onConfirm={() => saveM.mutate(storeAsk.target)}
+        onCancel={() => setStoreAsk((a) => ({ ...a, open: false }))}
+      />
     </Box>
   )
 }

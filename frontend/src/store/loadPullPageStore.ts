@@ -96,7 +96,7 @@ export interface LoadPullPageSnapshot {
   // since been unplugged.
 }
 
-const store = makePageStore<LoadPullPageSnapshot>(STORAGE_KEYS.loadPullPage, {})
+const store = makePageStore<LoadPullPageSnapshot>(STORAGE_KEYS.loadPullPage, {}, { bulk: ['results'] })
 
 export const loadPullPageSnapshot = store.snapshot
 export const persistLoadPullPage = store.persist
@@ -106,4 +106,6 @@ export const flushLoadPullPage = store.flush
  * The LTE Load Pull page's snapshot. Same shape; `freqSpec` holds channels in
  * whichever unit the LTE pages read (EARFCN or MHz), and `paMode` is unused.
  */
-export const lteLoadPullPageStore = makePageStore<LoadPullPageSnapshot>(STORAGE_KEYS.lteLoadPullPage, {})
+export const lteLoadPullPageStore = makePageStore<LoadPullPageSnapshot>(
+  STORAGE_KEYS.lteLoadPullPage, {}, { bulk: ['results'] },
+)

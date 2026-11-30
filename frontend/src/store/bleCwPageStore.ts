@@ -92,7 +92,7 @@ import type { PowerSourceState } from '../lib/powerSource'
 import { makePageStore } from './makePageStore'
 import { STORAGE_KEYS } from './keys'
 
-const store = makePageStore<BleCwPageSnapshot>(STORAGE_KEYS.bleCwPage, {})
+const store = makePageStore<BleCwPageSnapshot>(STORAGE_KEYS.bleCwPage, {}, { bulk: ['automation.results'] })
 
 export const bleCwPageSnapshot = store.snapshot
 export const persistBleCwPage = store.persist

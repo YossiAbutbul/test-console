@@ -417,9 +417,12 @@ export function PowerSweepPage({ protocol, group, active }: TestPageProps) {
     pageId: 'power-sweep',
   } : null)
 
+  // The sweep's one frequency goes to the preflight, so an uncalibrated one
+  // is asked about before the run rather than noted once it is under way.
+  const preflightOpts = { freqsMhz: [Number(freqMhz)] }
   const onRun = async () => {
-    if (hasBackend && !(await preflight.run())) {
-      reporter.note('Run cancelled: instruments not connected', 'warn')
+    if (hasBackend && !(await preflight.run(preflightOpts))) {
+      reporter.note(`Run cancelled: ${preflight.cancelNote()}`, 'warn')
       return
     }
     run.mutate()
@@ -430,8 +433,8 @@ export function PowerSweepPage({ protocol, group, active }: TestPageProps) {
     configs: SweepConfigPoint[], range: { from: number; to: number }, pa: number,
   ) => {
     setRemeasureAnchor(null)
-    if (hasBackend && !(await preflight.run())) {
-      reporter.note('Run cancelled: instruments not connected', 'warn')
+    if (hasBackend && !(await preflight.run(preflightOpts))) {
+      reporter.note(`Run cancelled: ${preflight.cancelNote()}`, 'warn')
       return
     }
     reporter.note(

@@ -19,15 +19,14 @@ import type { CommandResponse, LteModulatedRequest } from '../../types/models'
 import type { TestPageProps } from '../types'
 import { useChatSource } from '../../context/ChatContext'
 import { mA, statusOf } from '../../lib/chatRows'
-import TuneIcon from '@mui/icons-material/FilterListRounded'
-import { IconButton, Tooltip } from '@mui/material'
 import {
   FieldGrid, GRID_GAP, LastFrameSection, LatchingKey, PageBody, RunControls, Section,
-  SegmentedChoice, SendStopControls,
+  SendStopControls,
   DenseTabs,
 } from '../../ui'
 import { BandsModal } from '../lte/BandsModal'
 import { useLteBands, useLteChannelUnit, type ChannelUnit } from '../lte/channel'
+import { ChannelUnitControls } from '../lte/ChannelUnitControls'
 import { useLteModem, type LiveTest } from '../lte/useLteModem'
 import {
   BW_DEFAULT, BW_OPTIONS, MCS_DEFAULT, MCS_MAX, MCS_MIN, RB_DEFAULT,
@@ -417,19 +416,15 @@ export function LteModulatedPage({ protocol, group, active }: TestPageProps) {
             panel
             action={
               <Stack direction="row" alignItems="center" spacing={0.75}>
-                <SegmentedChoice
-                  value={unit}
-                  options={[
-                    { value: 'mhz', label: 'MHz' },
-                    { value: 'earfcn', label: 'EARFCN' },
-                  ]}
-                  onChange={switchUnit}
+                {/* Held while any run has the rig, this page's own sweep
+                    included: the unit is rig-wide, and flipping it here
+                    rewrote a running sweep's rows. */}
+                <ChannelUnitControls
+                  unit={unit}
+                  onUnitChange={switchUnit}
+                  onEditBands={() => setBandsOpen(true)}
+                  disabled={autoRunning}
                 />
-                <Tooltip title="Bands in use">
-                  <IconButton size="small" aria-label="Bands in use" onClick={() => setBandsOpen(true)}>
-                    <TuneIcon sx={{ fontSize: 18 }} />
-                  </IconButton>
-                </Tooltip>
               </Stack>
             }
           >
