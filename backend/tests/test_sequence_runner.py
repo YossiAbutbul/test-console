@@ -195,6 +195,20 @@ class FakeRig:
     async def obw_end(self):
         self.trace.append("obw end")
 
+    # The DC analyzer's output: on at 3.6 V unless a test says otherwise.
+    supply_on: bool = True
+    supply_setpoint: Optional[float] = 3.6
+    supply_set_error: Optional[str] = None
+
+    async def supply_get(self):
+        return self.supply_on, self.supply_setpoint
+
+    async def supply_set(self, voltage_v):
+        self.trace.append(f"supply {voltage_v:g} V")
+        if self.supply_set_error:
+            raise RuntimeError(self.supply_set_error)
+        self.supply_setpoint = voltage_v
+
 
 def lora_cw(uid: str, points: list[tuple[float, int, int, Optional[float]]], **kw: Any) -> dict:
     return {

@@ -1,12 +1,10 @@
 import { PowerSourceFields } from '../../components/PowerSourceFields'
 import type { PowerSourceState } from '../../lib/powerSource'
 import { useState } from 'react'
-import { Box, MenuItem, Stack, TableCell, TableRow, TextField } from '@mui/material'
-import { ValidationAdornment, shouldShowValidation } from '../../components/ValidationAdornment'
+import { Box, Stack, TableCell, TableRow } from '@mui/material'
 import { useConnection } from '../../context/ConnectionContext'
 import { downloadCsv as saveCsv, exportName } from '../../lib/download'
 import { fmt } from '../../lib/format'
-import { parseRangeSpec } from '../../lib/numericList'
 import {
   GRID_GAP, Section, FAIL_ROW_SX, HeadCell, NUM_CELL_SX, VerdictMark, deltaText,
 } from '../../ui'
@@ -14,10 +12,9 @@ import { CSV_HEADER, PA_MODE_LABEL, parsePowerCsv, toCsvBody } from './csv'
 import { ResultsGraphModal, type GraphableRow } from './LazyResultsGraphModal'
 import { useInstrumentPreflight } from '../engine/useInstrumentPreflight'
 import { useAutomationRun, type AutomationControls } from '../engine/useAutomationRun'
-import {
-  ColHead, ResultsCard, SettleEstimate, SettleField, SweepCard, SweepRowShell,
-} from '../engine/AutomationKit'
-import { BODY_ROW_SX, CELL_SX, EDITOR_GAP, useAddRowFocus } from '../engine/automationLayout'
+import { ResultsCard } from '../engine/AutomationKit'
+import { BODY_ROW_SX, EDITOR_GAP } from '../engine/automationLayout'
+import { CwSweepCard, CW_MIN_TABLE_W } from './CwSweepCard'
 import { wireStep, type SweepSettingsStore } from '../engine/sweepTest'
 import { useSnapshotState } from '../../store/useSnapshotState'
 import {
@@ -26,33 +23,12 @@ import {
   type AutomationResultRow,
   type AutomationSweepRow,
 } from '../../store/powerPageStore'
-import { selectOnFocus } from '../../lib/selectOnFocus'
-import {
-  DEFAULT_POWER, DEFAULT_ROW, loraCwTest, marginValid, rowPoints,
-  type LoraCwRaw, type LoraCwSettings, type PlanPoint,
-} from './sweepTest'
+import { loraCwTest, type LoraCwRaw, type LoraCwSettings, type PlanPoint } from './sweepTest'
 
 export type { AutomationControls } from '../engine/useAutomationRun'
 
 type ResultRow = AutomationResultRow
 type SweepRow = AutomationSweepRow
-
-/**
- * Sweep table columns.
- *
- * The range-spec columns flex and the pickers stay fixed, so the table fills
- * the panel without the five inputs becoming equal-width — a picker stretched
- * to match a text field reads as a form inflated to fill space.
- */
-// 120 px floors on the two spec columns (was 150): the rows then need 600 px,
-// which is under what the panel has inside its padding on a 1280 px laptop
-// with the log docked, so the sweep does not scroll sideways there. Tolerance
-// is one short number, fixed at 80 like the other three sweep pages, and the
-// points readout gets 64 for "128 points".
-// Tolerance is 104 px: its heading, "Tolerance ± dB", has to fit whole --
-// at 80 it was cut to "Tolerance ±…".
-const COLS = '20px minmax(120px, 1fr) minmax(120px, 1fr) 116px 104px 64px 32px'
-const MIN_TABLE_W = 624
 
 /**
  * Results table columns: shares of a table at least 624 px wide. Each
@@ -116,18 +92,6 @@ function snap(): NonNullable<typeof powerPageSnapshot.automation> {
 
 const PAGE_STORE: SweepSettingsStore<LoraCwRaw> = { snap, persist: persistPowerPage }
 
-// The range-spec syntax under the table. Built once for both the footer
-// line and its tooltip, which shows it whole when the line is cut short.
-const SYNTAX_HINT = (
-  <>
-    Freq / Power: "915" · "900-930" · "900-930:5" · "902.3,915,927.5"
-    <Box component="span" sx={{ ml: 1.5 }}>
-      Tolerance: within ± dB of the set power · blank for no verdict
-    </Box>
-  </>
-)
-const SYNTAX_LINE = 'Freq / Power: "915" · "900-930" · "900-930:5" · "902.3,915" · Tolerance blank = no verdict'
-
 interface AutomationPanelProps {
   protocol: string
   /** Called whenever the run state changes, so the header can re-render. */
@@ -164,22 +128,7 @@ export function AutomationPanel({
   )
   const settings: LoraCwSettings = { rows, settleMs, powerSrc }
   const preflight = useInstrumentPreflight(loraCwTest.instruments(settings))
-  const [focusKey, setFocusKey] = useState<string | null>(null)
   const [graphOpen, setGraphOpen] = useState(false)
-  const addFocus = useAddRowFocus(rows.length)
-
-  const addRow = () => {
-    // Index the new row will land at. Recorded before the update rather than
-    // inside it, so the updater stays free of side effects. The new row copies
-    // the last one's settings: adding a frequency to an existing sweep is far
-    // more common than starting a different kind of measurement.
-    addFocus.request(rows.length)
-    const last = rows[rows.length - 1] ?? DEFAULT_ROW
-    setRows((arr) => [...arr, { ...last, freq: '' }])
-  }
-  const removeRow = (i: number) => setRows((arr) => arr.filter((_, j) => j !== i))
-  const updateRow = (i: number, patch: Partial<SweepRow>) =>
-    setRows((arr) => arr.map((x, j) => (j === i ? { ...x, ...patch } : x)))
 
   const plan: PlanPoint[] = loraCwTest.plan(settings)
   const estimatedRunMs = loraCwTest.estimateMs(settings, plan)
@@ -205,115 +154,20 @@ export function AutomationPanel({
 
   return (
     <Stack spacing={editor ? `${EDITOR_GAP}px` : `${GRID_GAP}px`} sx={{ flexGrow: 1, minHeight: 0 }}>
-      {(!editor || editorView === 'sweep') && <SweepCard
-        compact={editor}
-        running={running}
-        totalPoints={run.totalPoints}
-        completedPoints={run.completedPoints}
-        startedAt={run.startedAt}
-        plannedRunMs={estimatedRunMs}
-        controls={<SettleField value={settleMs} onChange={setSettleMs} disabled={running} />}
-        onAdd={addRow}
-        cols={COLS}
-        minTableW={MIN_TABLE_W}
-        heads={<>
-          <ColHead label="Freq" hint="MHz" />
-          <ColHead label="Power" hint="dBm" />
-          <ColHead label="PA mode" />
-          <ColHead label="Tolerance" hint="± dB" />
-        </>}
-        bodyRef={addFocus.bodyRef}
-        syntaxHint={SYNTAX_HINT}
-        syntaxLine={SYNTAX_LINE}
-        estimate={run.totalPoints > 0 && <SettleEstimate ms={estimatedRunMs} settleMs={settleMs} />}
-      >
-        {rows.map((r, i) => {
-          const freqs = parseRangeSpec(r.freq).filter((f) => f > 0)
-          const badFreq = r.freq.trim() !== '' && freqs.length === 0
-          const powers = parseRangeSpec(r.power, Number(DEFAULT_POWER))
-          const badPower = r.power.trim() !== '' && powers.length === 0
-          const badMargin = !marginValid(r)
-          return (
-            <SweepRowShell
-              key={i} index={i} cols={COLS} points={rowPoints(r).length}
-              onRemove={() => removeRow(i)} disabled={running}
-            >
-              <TextField
-                size="small" sx={CELL_SX}
-                value={r.freq}
-                onChange={(e) => updateRow(i, { freq: e.target.value })}
-                inputRef={addFocus.inputRef(i)}
-                placeholder="915 or 900-930"
-                disabled={running}
-                error={badFreq}
-                onFocus={(e) => { selectOnFocus(e); setFocusKey(`${i}-freq`) }}
-                onBlur={() => setFocusKey((k) => (k === `${i}-freq` ? null : k))}
-                InputProps={{
-                  endAdornment: (
-                    <ValidationAdornment
-                      show={shouldShowValidation(r.freq, !badFreq, focusKey === `${i}-freq`)}
-                      message={r.freq.trim() === '' ? 'Enter a value' : 'Invalid. Try 915 or 900-930'}
-                    />
-                  ),
-                }}
-              />
-
-              <TextField
-                size="small" sx={CELL_SX}
-                placeholder="14 or 10-20"
-                value={r.power}
-                onChange={(e) => updateRow(i, { power: e.target.value })}
-                onFocus={(e) => { selectOnFocus(e); setFocusKey(`${i}-power`) }}
-                onBlur={() => setFocusKey((k) => (k === `${i}-power` ? null : k))}
-                disabled={running}
-                error={badPower}
-                InputProps={{
-                  endAdornment: (
-                    <ValidationAdornment
-                      show={shouldShowValidation(r.power, !badPower, focusKey === `${i}-power`)}
-                      message="Invalid. Try 14 or 10-20"
-                    />
-                  ),
-                }}
-              />
-
-              <TextField
-                size="small" select sx={CELL_SX}
-                value={r.paMode}
-                disabled={running}
-                onChange={(e) => updateRow(i, { paMode: Number(e.target.value) })}
-              >
-                {PA_MODE_LABEL.map((label, code) => (
-                  <MenuItem key={code} value={code}>{label}</MenuItem>
-                ))}
-              </TextField>
-
-              {/* No "±" in front of the field: the column heading
-                  already says "± dB", and printing it again on every
-                  row read as a second, different sign. */}
-              <TextField
-                size="small" type="number"
-                sx={{ ...CELL_SX, minWidth: 0 }}
-                value={r.marginDb}
-                placeholder="none"
-                disabled={running}
-                error={badMargin}
-                onChange={(e) => updateRow(i, { marginDb: e.target.value })}
-                onFocus={selectOnFocus}
-                inputProps={{ min: 0, step: 0.5 }}
-                InputProps={{
-                  endAdornment: (
-                    <ValidationAdornment
-                      show={badMargin}
-                      message="A tolerance in dB, 0 or more, or blank for no verdict"
-                    />
-                  ),
-                }}
-              />
-            </SweepRowShell>
-          )
-        })}
-      </SweepCard>}
+      {(!editor || editorView === 'sweep') && (
+        <CwSweepCard
+          rows={rows}
+          setRows={setRows}
+          settleMs={settleMs}
+          setSettleMs={setSettleMs}
+          running={running}
+          compact={editor}
+          totalPoints={run.totalPoints}
+          completedPoints={run.completedPoints}
+          startedAt={run.startedAt}
+          plannedRunMs={estimatedRunMs}
+        />
+      )}
 
       {/* What reads power for the sweep, as the manual tab's Measure
           section has it. Between the plan and its results: it decides
@@ -338,7 +192,7 @@ export function AutomationPanel({
         report={() => loraCwTest.report(settings, results)}
         onImport={(f) => void run.importFile(f)}
         onClear={() => run.replaceResults([])}
-        minWidth={MIN_TABLE_W}
+        minWidth={CW_MIN_TABLE_W}
         colWidths={RESULT_COLS}
         heads={<>
           <HeadCell label="#" numeric />

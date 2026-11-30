@@ -37,6 +37,9 @@ SHEET_NAMES: dict[str, str] = {
     "lte-frequency-accuracy": "LTE Freq accuracy",
     "ble-cw-automation": "BLE CW",
     "lora-occupied-bandwidth": "LoRa Occupied BW",
+    "lora-voltage-sweep": "LoRa Voltage Sweep",
+    "lte-voltage-sweep": "LTE Voltage Sweep",
+    "ble-voltage-sweep": "BLE Voltage Sweep",
     # Load Pull judges nothing: no Verdict column, so its summary row reads "-".
     "lora-load-pull": "LoRa Load Pull",
     "lte-load-pull": "LTE Load Pull",

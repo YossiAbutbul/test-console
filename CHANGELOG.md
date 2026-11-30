@@ -10,6 +10,36 @@ turns that heading into the version and date.
 
 ## [Unreleased]
 
+### Added
+
+- LoRa Voltage Sweep page: the LoRa CW sweep run at the nominal supply and
+  nominal ± a swing (3.24, 3.6 and 3.96 V for 3.6 V ± 10 %), reading power
+  and current at each. The backend moves the DC analyzer's output between
+  voltages with the DUT keyed down and puts it back at the end however the
+  run ended. Voltages are held to the DC supply limit. Also a Test Sequence
+  step, with its own report sheet.
+- LTE and BLE Voltage Sweep pages: the same supply stepping around each
+  radio's own CW sweep (its rows, channel unit, bands or tone as on its CW
+  page). Both are Test Sequence steps too, BLE on the BLE bench setup.
+- Settings has a DC supply limit: the highest voltage the sidebar DC Supply
+  sets (5 V by default, up to 60 V). Lowering it below the kept voltage
+  blocks On until a lower voltage is set; a supply already on is left alone.
+
+### Changed
+
+- Sweep tables no longer number their rows (1. 2. 3.); results tables keep
+  their # column, which the log's point numbers refer to.
+- Load Pull's Frequency / Channel field is two columns wide, so a list of
+  values shows more than two of them.
+- Every page that fills the window ends 24 px above its bottom, the shell's
+  gutter: Frequency Accuracy, Mode Sweep and Load Pull ended at 40 px, and
+  Frequency Accuracy's Automation results card now fills the page.
+- The sidebar DC Supply cannot be switched on or changed while a run holds
+  the rig (409); switching it off always works.
+- Settings is grouped into DUT, Editing and Theme, every setting on one row
+  layout (name and a line on what it does, control at the right). The scan
+  time says why it is locked while a DUT is connected.
+
 ## [1.6.0] - 2026-11-30
 
 ### Added

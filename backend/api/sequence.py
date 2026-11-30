@@ -26,7 +26,7 @@ from ..sequence import runner
 from ..sequence.runner import PAGE_RUN_PREFIX
 from ..sequence.models import (
     BlePoint, FreqPoint, FreqStage, LoraCwPoint, LoraModPoint, LteCwPoint, LteModPoint, ModeSweepPoint, ObwPoint,
-    PowerSource, RecableAnswer,
+    PowerSource, RecableAnswer, SupplyCwPoint, LteSupplyPoint, BleSupplyPoint,
     SequenceIn, SequenceStatus,
 )
 from ..sequence.rig import BlePowerSet, BleWrite, Reading, TxResult
@@ -37,7 +37,7 @@ from ..obw import live as obw_live_slot
 from .errors import handle_driver_errors
 from .instruments._bus import bus
 from .instruments._state import state as instrument_state
-from .instruments import measure as instruments_measure
+from .instruments import dc_analyzer, measure as instruments_measure
 from .runs import refuse_if_running
 
 log = logging.getLogger(__name__)
@@ -61,6 +61,9 @@ _POINT_MODELS = {
     "freq-accuracy": FreqPoint, "lte-freq-accuracy": FreqPoint,
     "lora-obw": ObwPoint,
     "power-sweep": ModeSweepPoint,
+    "supply-cw": SupplyCwPoint,
+    "lte-supply-cw": LteSupplyPoint,
+    "ble-supply-cw": BleSupplyPoint,
 }
 
 
@@ -166,6 +169,18 @@ class LiveRig:
     async def ble_relink(self) -> None:
         await manager.relink(_BLE_RELINK_S)
 
+    # The DC analyzer's output, through the supply route's own functions and
+    # so the analyzer's bus: the same session the measure reads current on.
+    async def supply_get(self) -> tuple[bool, Optional[float]]:
+        if instrument_state.dc_analyzer is None:
+            raise RuntimeError("DC analyzer not connected")
+        return await dc_analyzer._command(dc_analyzer._get_supply, instrument_state.dc_analyzer_channel)
+
+    async def supply_set(self, voltage_v: float) -> None:
+        if instrument_state.dc_analyzer is None:
+            raise RuntimeError("DC analyzer not connected")
+        await dc_analyzer._command(dc_analyzer._apply_supply, True, voltage_v, instrument_state.dc_analyzer_channel)
+
     # Instruments, through the measure route's function and so its buses.
     async def measure(self, freq_hz: int, power: PowerSource, expected_dbm: Optional[float],
                       current: bool = True) -> Reading:
@@ -267,10 +282,23 @@ def _check_points(seq: SequenceIn) -> None:
             # As SweepConfig.settle_ms: below the floor a low-power point reads
             # the previous high-power one's energy.
             raise HTTPException(422, f"step {i + 1} ({step.label}): settle must be at least {MIN_SETTLE_MS} ms")
+        if step.test in ("supply-cw", "lte-supply-cw", "ble-supply-cw"):
+            _check_supply(i, step)
         if seq.setups is not None and step.setup not in seq.setups:
             # Rather than fall back to another cabling's table: a BLE step
             # corrected by the Main path's loss reads plausibly and wrongly.
             raise HTTPException(422, f"step {i + 1} ({step.label}): no path loss for its bench setup ({step.setup})")
+
+
+def _check_supply(i: int, step) -> None:
+    """Every voltage under the step's limit -- the sidebar's DC supply limit,
+    which the page planned against -- before the supply is touched."""
+    where = f"step {i + 1} ({step.label})"
+    if step.supply is None:
+        raise HTTPException(422, f"{where}: no supply settings")
+    for p in (_POINT_MODELS[step.test](**x) for x in step.points):
+        if p.supply_v > step.supply.max_v + 1e-9:
+            raise HTTPException(422, f"{where}: {p.supply_v:g} V is above the {step.supply.max_v:g} V DC supply limit")
 
 
 def _check_freq(i: int, step) -> None:

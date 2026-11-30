@@ -12,7 +12,7 @@ import { http } from './client'
 
 export type SequenceTestId =
   | 'power' | 'modulated' | 'lte-cw' | 'lte-modulated' | 'ble-cw' | 'freq-accuracy' | 'lte-freq-accuracy'
-  | 'lora-obw' | 'power-sweep'
+  | 'lora-obw' | 'power-sweep' | 'supply-cw' | 'lte-supply-cw' | 'ble-supply-cw'
 
 /** What reads power, as PowerSource on the backend. */
 export interface SequencePower {
@@ -40,6 +40,10 @@ export interface WiredStep {
   obw?: { hold_s: number; detector: 'POS' | 'RMS' | 'APE' | 'SAMP' }
   /** Mode Sweep only: off, the DC analyzer is not read (ModeSweepSettings). */
   mode_sweep?: { measure_current: boolean }
+  /** Voltage Sweep only: the wait after each supply move, the highest
+   *  voltage it may set (the DC supply limit) and where it goes back to if
+   *  the setpoint could not be read (SupplySettings). */
+  supply?: { settle_ms: number; max_v: number; nominal_v: number }
 }
 
 export interface SequenceStepIn extends WiredStep {

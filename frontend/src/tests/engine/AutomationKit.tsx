@@ -130,7 +130,13 @@ export function SettleEstimate({ ms, settleMs, suffix }: { ms: number; settleMs:
   )
 }
 
-/** One plan row: its number, the panel's fields, its point count, Remove. */
+/** One plan row: the panel's fields, its point count, Remove.
+ *
+ *  No row number: nothing refers to a plan row by it (a problem marks the
+ *  field itself), so "1. 2. 3." was only a column of grey to read past.
+ *  The results tables keep their #, which the log's "point 7" points at.
+ *  Every panel's COLS still starts with the old index track; `withoutIndex`
+ *  drops it here and in the heading. */
 export function SweepRowShell({ index, cols, points, readout, onRemove, disabled, children }: {
   index: number
   cols: string
@@ -144,12 +150,7 @@ export function SweepRowShell({ index, cols, points, readout, onRemove, disabled
 }) {
   const compact = useContext(SweepCompactContext)
   return (
-    <Box sx={{ display: 'grid', gridTemplateColumns: compact ? withoutIndex(cols) : cols, gap: 1, alignItems: 'center' }}>
-      {!compact && (
-        <Typography sx={{ fontSize: 12, color: 'text.secondary', textAlign: 'right' }}>
-          {index + 1}.
-        </Typography>
-      )}
+    <Box sx={{ display: 'grid', gridTemplateColumns: withoutIndex(cols), gap: 1, alignItems: 'center' }}>
       {children}
       {/* Compact, just the count: the other-unit readout (an EARFCN beside
           MHz, a frequency beside a channel) crowded a sequence step's row. */}
@@ -263,12 +264,11 @@ export function SweepCard({
   const body = (
     <>
       <Box ref={bodyRef} sx={{ flexGrow: 1, minHeight: 0, overflowY: 'auto', overflowX: 'auto' }}>
-        {/* Compact, less the index track and its gap. */}
-        <Box sx={{ minWidth: compact ? minTableW - 28 : minTableW }}>
+        {/* Less the old index track and its gap (see SweepRowShell). */}
+        <Box sx={{ minWidth: minTableW - 28 }}>
           {/* Compact, heads sit 4 px over the inputs as a LabeledField's label
               does, so a step's tabs all put their controls at one height. */}
-          <Box ref={headsRef} sx={{ display: 'grid', gridTemplateColumns: compact ? withoutIndex(cols) : cols, gap: 1, alignItems: 'end', mb: compact ? 0.5 : 0.75 }}>
-            {!compact && <Box />}
+          <Box ref={headsRef} sx={{ display: 'grid', gridTemplateColumns: withoutIndex(cols), gap: 1, alignItems: 'end', mb: compact ? 0.5 : 0.75 }}>
             {heads}
             <Box />
             <Box />

@@ -3,6 +3,7 @@ import { Box, MenuItem, Stack, Tooltip, Typography } from '@mui/material'
 import { LabeledField } from '../../components/LabeledField'
 import { MIN_SETTLE_MS, clampSettleMs } from '../../lib/settle'
 import { FieldGrid, MONO, MiniAction, Section, SegmentedChoice, TEXT } from '../../ui'
+import { FIELD_MIN_W, GRID_GAP } from '../../ui/tokens'
 import { useChannelHold } from '../lte/channel'
 import { convertChannelSpec, type ChannelUnit } from '../lte/channel'
 import { ATT_MAX_LIMIT_DB } from './attSpec'
@@ -117,7 +118,12 @@ export function TestPointSection({
               title={<SpecTip examples={!isLte ? SPEC_EXAMPLES.mhz : channelUnit === 'earfcn' ? SPEC_EXAMPLES.earfcn : SPEC_EXAMPLES.lteMhz} />}
               placement="top-start"
             >
-              <Box>
+              {/* Two columns wide once the grid has four: a list of channels or
+                  frequencies ("902.3, 906.5, 910.7, 915, 927.5") was cut off
+                  after two values at one column's width. The card stays two
+                  rows tall on both pages. Below four columns it spans one, so
+                  a narrow panel does not grow an extra track. */}
+              <Box sx={{ [`@container (min-width:${FIELD_MIN_W * 4 + GRID_GAP * 3}px)`]: { gridColumn: 'span 2' } }}>
                 {/* LTE takes channels in the unit every LTE page reads (the
                     switch on this card's header), resolved within its
                     selected bands. */}

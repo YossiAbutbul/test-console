@@ -25,6 +25,7 @@ from ._common import (
 )
 from ._bus import InstrumentBusy, bus
 from ._state import DC_VOLTAGE_SCALE, state
+from ..runs import refuse_if_rig_busy
 
 router = APIRouter(prefix="/instruments", tags=["instruments"])
 
@@ -157,6 +158,11 @@ async def get_supply() -> SupplyResponse:
 async def set_supply(req: SupplyRequest) -> SupplyResponse:
     if state.dc_analyzer is None:
         raise HTTPException(status_code=409, detail="dc_analyzer not connected")
+    if req.enabled:
+        # A run reads current from this output, and a Voltage Sweep step sets
+        # it point by point: a voltage typed in the sidebar mid-run would land
+        # under a measurement. Switching off still goes, as stop does.
+        refuse_if_rig_busy("changing the DC supply")
     ch = req.channel or state.dc_analyzer_channel
     with handle_driver_errors("dc analyzer set supply"):
         await _command(_apply_supply, req.enabled, req.voltage_v, ch)

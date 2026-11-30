@@ -71,4 +71,19 @@ describe('DC supply voltage', () => {
     await new Promise((r) => setTimeout(r, 50))
     expect(supply()).toHaveLength(2)
   })
+
+  it('takes its ceiling from the Settings limit', async () => {
+    // A 12 V DUT: its limit raised in Settings.
+    const stored = new Map<string, string>([['dc-supply-max-v-v1', '12']])
+    vi.stubGlobal('localStorage', {
+      getItem: (k: string) => stored.get(k) ?? null,
+      setItem: (k: string, v: string) => { stored.set(k, v) },
+      removeItem: (k: string) => { stored.delete(k) },
+    })
+    const field = await renderOn()
+    act(() => { field.focus(); fireEvent.focus(field) })
+    fireEvent.change(field, { target: { value: '9' } })
+    fireEvent.keyDown(field, { key: 'Enter' })
+    await waitFor(() => expect(supply().at(-1)).toEqual({ enabled: true, voltage_v: 9, channel: null }))
+  })
 })

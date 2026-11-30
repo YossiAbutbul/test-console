@@ -180,9 +180,13 @@ export function AutomationPanel({
 
       <MeasureSection value={measure} onChange={onMeasureChange} disabled={disabled} />
 
+      {/* Grows into what the page leaves, as every Results card does, so the
+          page ends on the shell's gutter like the others instead of 50 px up
+          with a gap under a short table. */}
       <Section
         title="Results"
         panel
+        grow
         action={
           // The kit's results keys, in the order every results panel has them.
           <ResultsToolbar

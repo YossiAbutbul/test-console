@@ -18,7 +18,7 @@ from ..sweep.models import RunState, SpectrumSettings
 
 TestId = Literal[
     "power", "modulated", "lte-cw", "lte-modulated", "ble-cw", "freq-accuracy", "lte-freq-accuracy",
-    "lora-obw", "power-sweep",
+    "lora-obw", "power-sweep", "supply-cw", "lte-supply-cw", "ble-supply-cw",
 ]
 SetupId = Literal["main", "ble", "load-pull"]
 
@@ -159,7 +159,47 @@ class ModeSweepSettings(BaseModel):
     measure_current: bool = True
 
 
-Point = Union[LoraCwPoint, LoraModPoint, LteCwPoint, LteModPoint, BlePoint, FreqPoint, ObwPoint, ModeSweepPoint]
+class SupplyCwPoint(LoraCwPoint):
+    """A LoRa CW point at one DC supply voltage. The page plans the CW points
+    once and repeats them at each voltage, voltage by voltage, so the supply
+    moves once per voltage rather than once per point."""
+
+    #: What the DC analyzer's output is set to before this point. Capped
+    #: against the step's `max_v` (api/sequence.py), as the sidebar footer is.
+    supply_v: float = Field(gt=0, le=60)
+
+
+class LteSupplyPoint(LteCwPoint):
+    """An LTE CW point at one DC supply voltage, as SupplyCwPoint for LoRa."""
+
+    supply_v: float = Field(gt=0, le=60)
+
+
+class BleSupplyPoint(BlePoint):
+    """A BLE CW point at one DC supply voltage, as SupplyCwPoint for LoRa."""
+
+    supply_v: float = Field(gt=0, le=60)
+
+
+class SupplySettings(BaseModel):
+    """How the supply is stepped, for a Voltage Sweep step."""
+
+    #: Wait after moving the supply, before the next point keys the DUT: the
+    #: DUT's own regulators and the analyzer's output both take a moment.
+    settle_ms: int = Field(default=500, ge=0, le=60_000)
+    #: The highest voltage the step may set: the sidebar's DC supply limit
+    #: (Settings), sent so the backend refuses what the page should not have
+    #: planned. 60 is the analyzer's own ceiling.
+    max_v: float = Field(gt=0, le=60)
+    #: Where the supply goes back to at the end if its setpoint could not be
+    #: read before the step started.
+    nominal_v: float = Field(gt=0, le=60)
+
+
+Point = Union[
+    LoraCwPoint, LoraModPoint, LteCwPoint, LteModPoint, BlePoint, FreqPoint, ObwPoint, ModeSweepPoint, SupplyCwPoint,
+    LteSupplyPoint, BleSupplyPoint,
+]
 
 
 class PowerSource(BaseModel):
@@ -186,6 +226,8 @@ class StepIn(BaseModel):
     obw: Optional[ObwSettings] = None
     #: Mode Sweep only.
     mode_sweep: Optional[ModeSweepSettings] = None
+    #: Voltage Sweep only: how the supply is stepped.
+    supply: Optional[SupplySettings] = None
 
 
 class PathLossPoint(BaseModel):

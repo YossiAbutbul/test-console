@@ -55,19 +55,19 @@ export function PageBody({ children, width = 'panel', scroll, grow }: PageBodyPr
         ...(scroll
           ? {
               flexGrow: 1, minHeight: 0, overflowY: 'auto', scrollbarGutter: 'stable',
-              pr: 1, pb: 2, '& > *': { flexShrink: 0 },
+              pr: 1, '& > *': { flexShrink: 0 },
             }
           : null),
         // `minHeight: 0` is the load-bearing half: without it the flex item
         // refuses to shrink below its content and the inner scroll never
         // engages, pushing the table off the bottom of the page instead.
         //
-        // No bottom padding, unlike `scroll`. `main` already carries a 24px
-        // gutter, so a second one here only shortened the panel that was
-        // supposed to be taking the leftover height -- 16px of empty card
-        // under a results table that wanted the room. A scrolling body needs
-        // the gap so its last row does not butt against the edge; a growing
-        // one ends in a bordered panel that provides its own.
+        // No bottom padding, scrolling or growing. `main` already carries a
+        // 24px gutter, and every page ends on it: a second one here left the
+        // scrolling pages (Frequency Accuracy, Mode Sweep, Load Pull) ending
+        // 40px up while the rest ended at 24, which read as a misalignment
+        // when switching pages. A scroll body's last card meets the body's
+        // edge, and the gutter under that edge is the gap.
         ...(grow && !scroll ? { flexGrow: 1, minHeight: 0 } : null),
       }}
     >

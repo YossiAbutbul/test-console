@@ -1,17 +1,17 @@
-import { useContext, type ReactNode } from 'react'
+import type { ReactNode } from 'react'
 import { Box, IconButton, Stack, TextField, Tooltip, Typography, type TextFieldProps } from '@mui/material'
 import DeleteIcon from '@mui/icons-material/DeleteRounded'
 import { CONTROL_H } from '../../ui'
 import { withoutIndex } from '../engine/automationLayout'
-import { PlanCompact } from './planCompact'
 
-/** Compact: the heading's leading spacer (always the first span; every
- *  heading after it is a span too) is not shown. */
+/** The heading's leading spacer (always the first span; every heading
+ *  after it is a span too) is not shown: the rows carry no number any more,
+ *  as the sweep rows (engine/AutomationKit.tsx SweepRowShell). */
 const INDEX_HIDDEN = { '& > span:first-of-type': { display: 'none' } } as const
 
 /*
  * The pieces of the Sweep table the power, CW and modulated pages share --
- * headings once above the rows, numbered rows, a readout and a remove key at
+ * headings once above the rows, the rows, a readout and a remove key at
  * the end, a hint line under a rule -- so both tables on this page read as
  * that one.
  */
@@ -46,14 +46,13 @@ export function PlanGrid({ cols, minWidth, heads, children, maxRows }: {
   // overflowX is set too: overflowY alone makes overflowX compute to auto,
   // and the heading and the rows each drew a sideways bar of their own.
   const gutter = maxRows ? { scrollbarGutter: 'stable', overflowY: 'hidden', overflowX: 'hidden' } : {}
-  const compact = useContext(PlanCompact)
   return (
     <Box sx={{ overflowX: 'auto' }}>
-      {/* Compact, less the index track and its gap. */}
-      <Box sx={{ minWidth: compact ? minWidth - 28 : minWidth }}>
+      {/* Less the old index track and its gap. */}
+      <Box sx={{ minWidth: minWidth - 28 }}>
         <Box sx={{
-          display: 'grid', gridTemplateColumns: compact ? withoutIndex(cols) : cols, gap: 1, alignItems: 'end', mb: 0.75,
-          ...gutter, ...(compact ? INDEX_HIDDEN : null),
+          display: 'grid', gridTemplateColumns: withoutIndex(cols), gap: 1, alignItems: 'end', mb: 0.75,
+          ...gutter, ...INDEX_HIDDEN,
         }}
         >
           {heads}
@@ -78,14 +77,12 @@ export function PlanRow({ cols, n, children, readout, onRemove, removeDisabled, 
   removeDisabled?: boolean
   removeLabel?: string
 }) {
-  const compact = useContext(PlanCompact)
   return (
     <Box sx={{
-      display: 'grid', gridTemplateColumns: compact ? withoutIndex(cols) : cols, gap: 1, alignItems: 'center',
+      display: 'grid', gridTemplateColumns: withoutIndex(cols), gap: 1, alignItems: 'center',
       flexShrink: 0,
     }}
     >
-      {!compact && <Typography sx={{ fontSize: 12, color: 'text.secondary', textAlign: 'right' }}>{n}.</Typography>}
       {children}
       {/* A column of its own only for tables that have one. */}
       {readout !== undefined && (

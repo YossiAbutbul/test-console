@@ -149,7 +149,7 @@ frontend/
       GlobalEStop.tsx      toolbar E-Stop key + Shift+Esc
       BackendWatch.tsx     standing notice while the backend does not answer
       StorageWatch.tsx     standing notice when localStorage is full
-      Sidebar.tsx          page sections, Settings, DC supply (5 V cap)
+      Sidebar.tsx          page sections, Settings, DC supply (5 V cap by default)
       ConnectionPanel.tsx InstrumentsModal.tsx PreflightDialog.tsx
       MeasurementCard.tsx LogPanel.tsx ChatPanel.tsx PageHeader.tsx
       reports/AddToReport.tsx ...
@@ -185,6 +185,9 @@ frontend/
         useBackendRun.ts      the same, for Mode Sweep's /test/status
       power/ modulated/     LoRa CW, LoRa Modulated (Manual + Automation)
       loraObw/              LoRa Occupied BW (automation only)
+      supplyCw/             Voltage Sweep, LoRa / LTE / BLE: CW at nominal ± a swing;
+                            makeSupplyTest wraps a radio's CW SweepTest, and the
+                            backend's _SupplySteps wraps its executor
       cwDebug/              LoRa Debug (one-shot)
       freqAccuracy/         Frequency Accuracy, LoRa and LTE (module.ts,
                             lteModule.ts)
@@ -407,8 +410,8 @@ stoppable from every page:
   409 while a run holds the rig (`refuse_if_rig_busy`); the Trombone and
   Switch pages read `useActiveRun()`, disable their move keys and say which
   run holds them. Stop is never held back.
-- **DC supply** in the sidebar footer refuses more than 5 V
-  (`DUT_SUPPLY_MAX_V` in `Sidebar.tsx`); the analyzer itself allows 60, and
+- **DC supply** in the sidebar footer refuses more than its limit (5 V by default,
+  set under Settings, `DcLimitSetting` in `Sidebar.tsx`); the analyzer itself allows 60, and
   higher voltages are set on the DC Analyzer page.
 - **Re-cable prompt** focuses Stop, not Continue, so a stray Enter does not
   carry a run on into the wrong cabling.
@@ -419,7 +422,7 @@ Every test reports itself the same way:
 
 | | loop runs in | page side |
 |---|---|---|
-| LoRa CW / Modulated, LTE CW / Modulated, BLE CW, LoRa Occupied BW | backend (`sequence/`, one-step) | `useAutomationRun` + its `SweepTest` |
+| LoRa CW / Modulated, LTE CW / Modulated, BLE CW, LoRa Occupied BW, Voltage Sweep (LoRa, LTE, BLE) | backend (`sequence/`, one-step) | `useAutomationRun` + its `SweepTest` |
 | Test Sequence | backend (`sequence/`) | `fullRun/useFullRun.ts` |
 | Load Pull | backend (`loadpull/`) | `loadPull/useLoadPullRun.ts` |
 | Frequency Accuracy | backend (`api/freq_accuracy.py`) | `freqAccuracy/useFreqRun.ts` |

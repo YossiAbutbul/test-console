@@ -1,11 +1,13 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
   Box, ButtonBase, CircularProgress, Collapse, Drawer, IconButton, ListItemButton,
   ListItemText, MenuItem, MenuList, Popover, Stack, Switch, TextField, Tooltip, Typography,
 } from '@mui/material'
 import { instrumentsApi } from '../api/instruments'
+import { MAX_VOLTAGE_V } from '../api/dcAnalyzer'
 import { STORAGE_KEYS } from '../store/keys'
 import { usePersistedState } from '../store/persistent'
+import { DUT_SUPPLY_DEFAULT_MAX_V, DUT_SUPPLY_MIN_LIMIT_V, useDcSupplyLimit } from '../store/dcSupplyLimit'
 import ChevronRightIcon from '@mui/icons-material/ChevronRightRounded'
 import ScienceIcon from '@mui/icons-material/ScienceRounded'
 import SettingsIcon from '@mui/icons-material/SettingsRounded'
@@ -79,7 +81,7 @@ const ROOT_ORDER = ['Runs & Reports', 'Components']
 
 /**
  * Each protocol's pages, top to bottom, by id: CW, Modulated, Occupied BW,
- * Frequency Accuracy, Mode Sweep, Load Pull, then Debug. By registry order
+ * Frequency Accuracy, Voltage Sweep, Mode Sweep, Load Pull, then Debug. By registry order
  * Debug sat between two qualification tests, inviting the wrong click from
  * an operator scanning for the test rather than the protocol header. A page
  * not named here goes after the named ones, but still before Debug.
@@ -89,6 +91,7 @@ const PAGE_ORDER = [
   'modulated', 'lte-modulated',
   'lora-obw',
   'freq-accuracy', 'lte-freq-accuracy',
+  'supply-cw', 'lte-supply-cw', 'ble-supply-cw',
   'power-sweep',
   'load-pull', 'lte-load-pull',
 ]
@@ -144,10 +147,6 @@ const THEME_OPTIONS: { value: ThemePreference; label: string }[] = [
   { value: 'system', label: 'Match system' },
 ]
 
-/** The highest voltage the sidebar footer will put on the DUT. The LoRa,
- *  LTE and BLE units on this bench run from a 3.6 V cell; 5 V leaves room for
- *  a USB-powered unit and still stops a mistyped 36. */
-const DUT_SUPPLY_MAX_V = 5
 
 export function DcSupplySection() {
   const { mode } = useThemeMode()
@@ -164,6 +163,7 @@ export function DcSupplySection() {
   const { connect, openInstrument } = useInstrumentsActions()
   const [enabled, setEnabled] = usePersistedState<boolean>(STORAGE_KEYS.dcSupplyEnabled, false)
   const [voltage, setVoltage] = usePersistedState<number>(STORAGE_KEYS.dcSupplyVoltage, 3.6)
+  const [maxV] = useDcSupplyLimit()
   const [draft, setDraft] = useState<string>(String(voltage))
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
@@ -200,6 +200,12 @@ export function DcSupplySection() {
   }
 
   const onToggle = (next: boolean) => {
+    // The limit can be lowered in Settings below the voltage kept here; On
+    // would then put the old, now-too-high value on the DUT.
+    if (next && voltage > maxV) {
+      setErr(`${voltage} V is above the ${maxV} V DC supply limit; set a lower voltage first.`)
+      return
+    }
     setEnabled(next)
     void apply(next, voltage)
   }
@@ -238,11 +244,11 @@ export function DcSupplySection() {
     if (!Number.isFinite(n) || n < 0) { setDraft(String(voltageRef.current)); return }
     // This footer powers the DUT, so a slip ("36" for "3.6") went straight to
     // the DUT; the analyzer itself allows 60 V. Anything above the DUT
-    // ceiling is refused here. A higher voltage, for another load, is set on
-    // the DC Analyzer page.
-    if (n > DUT_SUPPLY_MAX_V) {
+    // ceiling (Settings, 5 V by default) is refused here. A higher voltage,
+    // for another load, is set on the DC Analyzer page.
+    if (n > maxV) {
       setDraft(String(voltageRef.current))
-      setErr(`${n} V is above the ${DUT_SUPPLY_MAX_V} V DUT limit; kept ${voltageRef.current} V. Use the DC Analyzer page for more.`)
+      setErr(`${n} V is above the ${maxV} V DC supply limit; kept ${voltageRef.current} V. Raise it in Settings, or use the DC Analyzer page.`)
       return
     }
     setHint(null)
@@ -370,7 +376,7 @@ export function DcSupplySection() {
             }
           }}
           onFocus={(e) => { setFocused(true); selectOnFocus(e) }}
-          inputProps={{ step: 0.1, min: 0, max: DUT_SUPPLY_MAX_V, 'aria-label': 'DC supply voltage' }}
+          inputProps={{ step: 0.1, min: 0, max: maxV, 'aria-label': 'DC supply voltage' }}
           InputProps={{
             // One slot, the unit's width: the unit, or while a change waits
             // on a live supply, the key that applies it. It holds focus on
@@ -404,6 +410,72 @@ export function DcSupplySection() {
 }
 
 /**
+ * One row of Settings: its name and a line on what it does at the left, its
+ * control at the right, the same for every row. The settings were three
+ * layouts (a heading over a field, a heading over a field and a caption, a
+ * switch row), so each had to be read to find where its control was.
+ *
+ * A label, so a click on the words reaches the control: it focuses a field,
+ * and flips a switch. Only a switch row lights on hover, since only there
+ * does the click do something by itself.
+ */
+function SettingRow({ title, detail, control, toggles = false }: {
+  title: string
+  detail: ReactNode
+  control: ReactNode
+  toggles?: boolean
+}) {
+  const { mode } = useThemeMode()
+  const s = getAppPalette(mode).sidebar
+  return (
+    <Stack
+      component="label"
+      direction="row"
+      alignItems="center"
+      sx={{
+        px: 1.5, py: 0.75, gap: 1.5, minHeight: 48, borderRadius: '6px',
+        cursor: toggles ? 'pointer' : 'default',
+        ...(toggles ? { '&:hover': { bgcolor: s.hover } } : null),
+      }}
+    >
+      <Box sx={{ flexGrow: 1, minWidth: 0 }}>
+        <Typography sx={{ fontSize: 13, fontWeight: 500, lineHeight: '18px', color: s.text }}>
+          {title}
+        </Typography>
+        {/* Always one line, so a detail that changes with state (the scan
+            time while a DUT is connected) moves nothing. */}
+        <Typography noWrap sx={{ fontSize: 12, lineHeight: '16px', color: s.textDim }}>
+          {detail}
+        </Typography>
+      </Box>
+      <Box sx={{ flexShrink: 0, display: 'flex' }}>{control}</Box>
+    </Stack>
+  )
+}
+
+/** A named group of rows, set apart from the one above by a hairline. */
+function SettingsSection({ title, first = false, children }: { title: string; first?: boolean; children: ReactNode }) {
+  const { mode } = useThemeMode()
+  const s = getAppPalette(mode).sidebar
+  return (
+    <Box
+      role="group"
+      aria-label={title}
+      sx={first ? undefined : { mt: 0.75, pt: 0.75, borderTop: `1px solid ${s.border}` }}
+    >
+      <Typography sx={{ px: 1.5, pt: 0.5, pb: 0.25, fontSize: 12, fontWeight: 600, color: s.textDim }}>
+        {title}
+      </Typography>
+      {children}
+    </Box>
+  )
+}
+
+/** The settings' fields: one width, the unit inside, so they line up down
+ *  the right edge whatever they hold. */
+const SETTING_FIELD_SX = { width: 76, '& input': { pl: 1.25, pr: 0.5 } } as const
+
+/**
  * How long a DUT scan listens. It sat in the top bar as an unlabelled "5 s"
  * field beside the device type, a setting chosen once and then left; here it
  * is named, and the bar keeps the controls used on every connect.
@@ -412,48 +484,94 @@ function ScanTimeSetting() {
   const { mode } = useThemeMode()
   const s = getAppPalette(mode).sidebar
   const { duration, setDuration, isConnected, scanning } = useDutLink()
+  const locked = isConnected || scanning
   return (
-    <Box sx={{ px: 1.5, pt: 0.75, pb: 1 }}>
-      <Typography sx={{ fontSize: 12, fontWeight: 600, color: s.textDim, mb: 0.5 }}>
-        DUT scan time
-      </Typography>
-      <NumberField
-        size="small"
-        value={duration}
-        disabled={isConnected || scanning}
-        onChange={(e) => setDuration(Math.max(1, Math.min(30, Number(e.target.value) || 1)))}
-        onFocus={selectOnFocus}
-        inputProps={{ min: 1, max: 30, 'aria-label': 'DUT scan time in seconds' }}
-        InputProps={{ endAdornment: <Typography sx={{ fontSize: 12, color: s.textDim }}>s</Typography> }}
-        sx={{ width: 96, '& .MuiInputBase-root': { color: s.text } }}
-      />
-    </Box>
+    <SettingRow
+      title="Scan time"
+      // Says why the field is greyed, rather than leaving it to be guessed.
+      detail={scanning ? 'Scanning now' : isConnected ? 'Disconnect the DUT to change' : 'How long a DUT scan listens'}
+      control={
+        <NumberField
+          size="small"
+          value={duration}
+          disabled={locked}
+          onChange={(e) => setDuration(Math.max(1, Math.min(30, Number(e.target.value) || 1)))}
+          onFocus={selectOnFocus}
+          inputProps={{ min: 1, max: 30, 'aria-label': 'DUT scan time in seconds' }}
+          InputProps={{ endAdornment: <Typography sx={{ fontSize: 12, color: s.textDim }}>s</Typography> }}
+          sx={{ ...SETTING_FIELD_SX, '& .MuiInputBase-root': { color: s.text, pr: 1 } }}
+        />
+      }
+    />
+  )
+}
+
+/**
+ * The DC Supply footer's ceiling. 5 V by default, for this bench's 3.6 V
+ * units; a DUT that needs more sets it here, up to the analyzer's own 60 V.
+ * Typed, then kept on Enter or on leaving the field, not per keystroke: on
+ * the way to "4.2" the field reads "4", and on the way to "12" it reads "1".
+ * Lowering it never touches a supply that is on; it only refuses what comes
+ * next (a new voltage, or On with a kept voltage above it).
+ */
+function DcLimitSetting() {
+  const { mode } = useThemeMode()
+  const s = getAppPalette(mode).sidebar
+  const [maxV, setMaxV] = useDcSupplyLimit()
+  const [draft, setDraft] = useState(String(maxV))
+  // Follows a limit changed elsewhere (a reset, another tab), adjusted during
+  // render rather than in an effect, so the field never shows the old value.
+  const [shownMax, setShownMax] = useState(maxV)
+  if (shownMax !== maxV) { setShownMax(maxV); setDraft(String(maxV)) }
+  const commit = () => {
+    const n = draft.trim() === '' ? NaN : Number(draft)
+    if (!Number.isFinite(n)) { setDraft(String(maxV)); return }
+    const v = Math.round(Math.max(DUT_SUPPLY_MIN_LIMIT_V, Math.min(MAX_VOLTAGE_V, n)) * 100) / 100
+    setMaxV(v)
+    setDraft(String(v))
+  }
+  // Above the default is a choice made for another DUT, so the row says so
+  // in the warning colour rather than reading like the safe value.
+  const raised = maxV > DUT_SUPPLY_DEFAULT_MAX_V
+  return (
+    <SettingRow
+      title="DC supply limit"
+      detail={
+        <Box component="span" sx={{ color: raised ? getAppPalette(mode).data.warn : undefined }}>
+          {raised ? `Above the ${DUT_SUPPLY_DEFAULT_MAX_V} V default` : `Highest the DC Supply sets`}
+        </Box>
+      }
+      control={
+        <NumberField
+          size="small"
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+          onBlur={commit}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') { commit(); (e.target as HTMLInputElement).blur() }
+            else if (e.key === 'Escape') setDraft(String(maxV))
+          }}
+          onFocus={selectOnFocus}
+          inputProps={{ step: 0.1, min: DUT_SUPPLY_MIN_LIMIT_V, max: MAX_VOLTAGE_V, 'aria-label': 'DC supply limit in volts' }}
+          InputProps={{ endAdornment: <Typography sx={{ fontSize: 12, color: s.textDim }}>V</Typography> }}
+          sx={{ ...SETTING_FIELD_SX, '& .MuiInputBase-root': { color: s.text, pr: 1 } }}
+        />
+      }
+    />
   )
 }
 
 /** Whether clicking into a field selects its value. Off by default. */
 function SelectOnFocusSetting() {
-  const { mode } = useThemeMode()
-  const s = getAppPalette(mode).sidebar
   const [on, setOn] = useSelectOnFocusSetting()
   return (
     // The whole row toggles, as a settings row does; the switch mirrors it.
-    <Stack
-      component="label"
-      direction="row"
-      alignItems="center"
-      sx={{ px: 1.5, py: 0.5, gap: 1, cursor: 'pointer', borderRadius: '6px', '&:hover': { bgcolor: s.hover } }}
-    >
-      <Box sx={{ flexGrow: 1, minWidth: 0 }}>
-        <Typography sx={{ fontSize: 13, fontWeight: 500, color: s.text }}>
-          Select text on focus
-        </Typography>
-        <Typography sx={{ fontSize: 12, color: s.textDim }}>
-          Clicking a field selects its value
-        </Typography>
-      </Box>
-      <Switch size="small" checked={on} onChange={(e) => setOn(e.target.checked)} inputProps={{ 'aria-label': 'Select text on focus' }} />
-    </Stack>
+    <SettingRow
+      toggles
+      title="Select text on focus"
+      detail="Clicking a field selects its value"
+      control={<Switch size="small" checked={on} onChange={(e) => setOn(e.target.checked)} inputProps={{ 'aria-label': 'Select text on focus' }} />}
+    />
   )
 }
 
@@ -478,12 +596,16 @@ function SettingsButton() {
         anchorEl={anchor}
         onClose={() => setAnchor(null)}
         keepMounted
+        // Grows out of the gear that opened it, and folds back into it.
         anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
         transformOrigin={{ vertical: 'top', horizontal: 'right' }}
         slotProps={{
           paper: {
+            'aria-label': 'Settings',
             sx: {
-              minWidth: 240,
+              // One width, so a longer detail line (the scan time while a
+              // DUT is connected) is cut, not a wider panel.
+              width: 312,
               bgcolor: getAppPalette(mode).paper,
               color: s.text,
               borderRadius: '10px',
@@ -493,38 +615,44 @@ function SettingsButton() {
           },
         }}
       >
-        <ScanTimeSetting />
-        <SelectOnFocusSetting />
-        <Typography sx={{ px: 1.5, pt: 0.5, pb: 0.5, fontSize: 12, fontWeight: 600, color: s.textDim }}>
-          Theme
-        </Typography>
-        {/* Real menu items, so the theme can be chosen from the keyboard and
-            a screen reader hears which one is on. They were clickable rows
-            with no role or tab stop. */}
-        <MenuList dense aria-label="Theme" sx={{ py: 0 }}>
-          {THEME_OPTIONS.map((opt) => {
-            const sel = preference === opt.value
-            return (
-              <MenuItem
-                key={opt.value}
-                role="menuitemradio"
-                aria-checked={sel}
-                onClick={() => { setPreference(opt.value); setAnchor(null) }}
-                sx={{
-                  px: 1.5, minHeight: CONTROL_H.md, borderRadius: '6px', color: s.text, gap: 1,
-                  // The hover row is the accent fill, so an accent check on
-                  // it vanished; it takes the row's text colour there.
-                  '&:hover .theme-check, &.Mui-focusVisible .theme-check': { color: 'inherit' },
-                }}
-              >
-                <Typography sx={{ flexGrow: 1, fontSize: 13, fontWeight: 500 }}>
-                  {opt.label}
-                </Typography>
-                <CheckIcon className="theme-check" sx={{ fontSize: 16, color: s.accent, visibility: sel ? 'visible' : 'hidden' }} />
-              </MenuItem>
-            )
-          })}
-        </MenuList>
+        {/* Grouped by what they act on: the device under test, how fields
+            behave, how the app looks. */}
+        <SettingsSection title="DUT" first>
+          <ScanTimeSetting />
+          <DcLimitSetting />
+        </SettingsSection>
+        <SettingsSection title="Editing">
+          <SelectOnFocusSetting />
+        </SettingsSection>
+        <SettingsSection title="Theme">
+          {/* Real menu items, so the theme can be chosen from the keyboard and
+              a screen reader hears which one is on. They were clickable rows
+              with no role or tab stop. */}
+          <MenuList dense aria-label="Theme" sx={{ py: 0 }}>
+            {THEME_OPTIONS.map((opt) => {
+              const sel = preference === opt.value
+              return (
+                <MenuItem
+                  key={opt.value}
+                  role="menuitemradio"
+                  aria-checked={sel}
+                  onClick={() => { setPreference(opt.value); setAnchor(null) }}
+                  sx={{
+                    px: 1.5, minHeight: CONTROL_H.md, borderRadius: '6px', color: s.text, gap: 1,
+                    // The hover row is the accent fill, so an accent check on
+                    // it vanished; it takes the row's text colour there.
+                    '&:hover .theme-check, &.Mui-focusVisible .theme-check': { color: 'inherit' },
+                  }}
+                >
+                  <Typography sx={{ flexGrow: 1, fontSize: 13, fontWeight: 500 }}>
+                    {opt.label}
+                  </Typography>
+                  <CheckIcon className="theme-check" sx={{ fontSize: 16, color: s.accent, visibility: sel ? 'visible' : 'hidden' }} />
+                </MenuItem>
+              )
+            })}
+          </MenuList>
+        </SettingsSection>
       </Popover>
     </>
   )

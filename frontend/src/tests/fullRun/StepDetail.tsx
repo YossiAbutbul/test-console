@@ -22,6 +22,9 @@ import { LteAutomationPanel } from '../lteCw/LteAutomationPanel'
 import { AutomationPanel as LteModulatedPanel } from '../lteModulated/AutomationPanel'
 import { AutomationPanel as ModulatedPanel } from '../modulated/AutomationPanel'
 import { AutomationPanel as LoraCwPanel } from '../power/AutomationPanel'
+import { SupplyCwPanel } from '../supplyCw/SupplyCwPanel'
+import { VoltageSweepPanel } from '../supplyCw/VoltageSweepPanel'
+import { bleSupplyTest, lteSupplyTest } from '../supplyCw/radioSupplyTests'
 import { BandsModal } from '../lte/BandsModal'
 import type { ChannelUnit } from '../lte/channel'
 import type { BleLink } from '../ble/useBleLink'
@@ -191,6 +194,8 @@ function Panel({ step, view, link, modem, onChange }: {
   switch (step.testId) {
     case 'power':
       return <LoraCwPanel protocol="LoRa" store={store} editor editorView={view} />
+    case 'supply-cw':
+      return <SupplyCwPanel store={store} editor editorView={view} />
     case 'modulated':
       return <ModulatedPanel protocol="LoRa" store={store} editor editorView={view} />
     case 'ble-cw':
@@ -214,6 +219,35 @@ function Panel({ step, view, link, modem, onChange }: {
         </>
       )
     }
+    // The radio's own CW editor under the Supply fields, as on their pages.
+    case 'lte-supply-cw':
+      return (
+        <>
+          <VoltageSweepPanel
+            test={lteSupplyTest} store={store} editor editorView={view}
+            renderEditor={(st, v) => (
+              <LteAutomationPanel
+                modem={modem} unit={(unit as ChannelUnit) ?? 'mhz'} bands={bands}
+                onUnitChange={changeUnit} onEditBands={() => setBandsOpen(true)}
+                store={st} editor editorView={v}
+              />
+            )}
+          />
+          <BandsModal open={bandsOpen} onClose={() => setBandsOpen(false)} bands={bands} onSave={saveBands} />
+        </>
+      )
+    case 'ble-supply-cw':
+      return (
+        <VoltageSweepPanel
+          test={bleSupplyTest} store={store} editor editorView={view}
+          renderEditor={(st, v) => (
+            <BleAutomationPanel
+              link={link} unit={(unit as BleChannelUnit) ?? 'channel'}
+              onUnitChange={changeUnit} store={st} editor editorView={v}
+            />
+          )}
+        />
+      )
     case 'freq-accuracy':
     case 'lte-freq-accuracy':
       return <FreqStepEditor step={step} view={view} onChange={onChange} />

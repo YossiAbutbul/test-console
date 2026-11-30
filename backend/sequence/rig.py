@@ -81,6 +81,14 @@ class Rig(Protocol):
     async def ble_power_set(self, param: int) -> BlePowerSet: ...
     async def ble_relink(self) -> None: ...
 
+    # The DC analyzer's output, which powers the DUT.
+    async def supply_get(self) -> tuple[bool, Optional[float]]:
+        """Whether the output is on, and its voltage setpoint (None: unread)."""
+        ...
+    async def supply_set(self, voltage_v: float) -> None:
+        """Program the voltage on an output that is on (it stays on)."""
+        ...
+
     # Instruments
     async def measure(
         self, freq_hz: int, power: PowerSource, expected_dbm: Optional[float], current: bool = True,

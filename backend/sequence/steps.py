@@ -27,7 +27,7 @@ from ..obw.calc import compute_obw
 from ..obw.verdict import Unmeasured, judge as judge_obw
 from .models import (
     BlePoint, FreqPoint, FreqSettings, LoraCwPoint, LoraModPoint, LteCwPoint, LteModPoint, ModeSweepPoint,
-    ModeSweepSettings, ObwPoint, ObwSettings, PathLoss, StepIn,
+    ModeSweepSettings, ObwPoint, ObwSettings, PathLoss, StepIn, SupplyCwPoint, SupplySettings, LteSupplyPoint, BleSupplyPoint,
 )
 from .rig import Rig
 
@@ -722,6 +722,97 @@ class BleCw(Executor):
 # ---------------------------------------------------------------- Frequency accuracy
 
 
+class _SupplySteps:
+    """A radio's CW points at each of several DC supply voltages: the points as
+    they are, repeated per voltage, with the analyzer's output moved between
+    them. Mixed in front of the radio's own executor (LoraCw, LteCw, BleCw),
+    whose keying, reading and judging it leaves as they are.
+
+    The supply moves only between points, with the DUT keyed down (every
+    point ends with a stop or an abort), and only when the next point's
+    voltage differs: the page orders the points voltage by voltage. At the
+    end it goes back to the setpoint it had before the step, however the
+    step ended, so the DUT is not left at an extreme for the next test.
+    """
+
+    #: The point model, the radio's own plus `supply_v`.
+    POINT: Any = None
+    ctx: StepCtx
+
+    def __init__(self, ctx: StepCtx) -> None:
+        super().__init__(ctx)  # type: ignore[call-arg]
+        #: What the supply was set to before the step, restored at the end.
+        self._restore: Optional[float] = None
+        #: What this step last set; None until it sets one.
+        self._applied: Optional[float] = None
+
+    @property
+    def points(self) -> list[Any]:
+        return [self.POINT(**p) for p in self.ctx.step.points]
+
+    @property
+    def supply(self) -> SupplySettings:
+        s = self.ctx.step.supply
+        if s is None:   # refused by api/sequence.py; here for the runner's tests
+            raise RuntimeError("no supply settings")
+        return s
+
+    def blank_row(self, p: Any) -> Row:
+        return {"supply_v": p.supply_v, **super().blank_row(p)}  # type: ignore[misc]
+
+    async def before(self) -> None:
+        on, v = await self.ctx.rig.supply_get()
+        # Off, the DUT is not powered from the analyzer, or not at all:
+        # stepping a supply nothing draws from would read as a pass at every
+        # voltage. Switching it on is the operator's call (the sidebar).
+        if not on:
+            raise RuntimeError("the DC supply is off. Switch it on in the sidebar first: this test steps its voltage")
+        self._restore = v if v is not None else self.supply.nominal_v
+        await super().before()  # type: ignore[misc]
+
+    async def before_item(self, p: Any, i: int) -> None:
+        # The supply first: a BLE power change reboots the DUT, and it should
+        # come back up at the voltage it is about to be measured at.
+        if self._applied is None or abs(p.supply_v - self._applied) >= 1e-6:
+            await self.ctx.rig.supply_set(p.supply_v)
+            self._applied = p.supply_v
+            self.ctx.note(f"supply set to {p.supply_v:g} V")
+            await self.ctx.sleep(self.supply.settle_ms / 1000)
+        await super().before_item(p, i)  # type: ignore[misc]
+
+    async def after(self) -> None:
+        await super().after()  # type: ignore[misc]
+        if self._applied is None or self._restore is None or abs(self._applied - self._restore) < 1e-6:
+            return
+        try:
+            await self.ctx.rig.supply_set(self._restore)
+            self._applied = self._restore
+            self.ctx.note(f"supply back to {self._restore:g} V")
+        except Exception as e:
+            # Said plainly: the DUT is still at the last test voltage.
+            self.ctx.note(f"could not put the supply back to {self._restore:g} V, it is still at "
+                          f"{self._applied:g} V: {message(e)}", "error")
+
+
+class SupplyCw(_SupplySteps, LoraCw):
+    """LoRa CW at each supply voltage."""
+
+    POINT = SupplyCwPoint
+
+
+class LteSupplyCw(_SupplySteps, LteCw):
+    """LTE CW at each supply voltage. The modem is restarted once, before the
+    first voltage, as for LTE CW."""
+
+    POINT = LteSupplyPoint
+
+
+class BleSupplyCw(_SupplySteps, BleCw):
+    """BLE CW at each supply voltage."""
+
+    POINT = BleSupplyPoint
+
+
 class _FreqAccuracy(Executor):
     """Key a CW carrier, zoom the analyzer in on it stage by stage, judge its
     error in ppm, key it down. As backend/api/freq_accuracy.py runs a plan
@@ -892,9 +983,13 @@ EXECUTORS: dict[str, type[Executor]] = {
     "lte-freq-accuracy": LteFreqAccuracy,
     "lora-obw": LoraObw,
     "power-sweep": ModeSweep,
+    "supply-cw": SupplyCw,
+    "lte-supply-cw": LteSupplyCw,
+    "ble-supply-cw": BleSupplyCw,
 }
 
 PROTOCOL_OF: dict[str, str] = {
     "power": "LoRa", "modulated": "LoRa", "lte-cw": "LTE", "lte-modulated": "LTE", "ble-cw": "BLE",
     "freq-accuracy": "LoRa", "lte-freq-accuracy": "LTE", "lora-obw": "LoRa", "power-sweep": "LoRa",
+    "supply-cw": "LoRa", "lte-supply-cw": "LTE", "ble-supply-cw": "BLE",
 }

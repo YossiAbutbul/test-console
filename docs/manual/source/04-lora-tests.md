@@ -9,6 +9,7 @@
 - [4.5 Mode Sweep](#45-mode-sweep)
 - [4.6 Load Pull Test](#46-load-pull-test)
 - [4.7 Occupied BW](#47-occupied-bw)
+- [4.8 Voltage Sweep](#48-voltage-sweep)
 
 ---
 
@@ -686,3 +687,49 @@ the trace and keys the DUT down.
   the other sweep pages (see
   [3.13](03-using-the-console.md#313-results-tables-undo-replacing-expanding-rows)).
   An imported row has no trace to draw, and the chart says so.
+
+---
+
+## 4.8 Voltage Sweep
+
+*LoRa › Voltage Sweep.* This page runs the LoRa CW sweep at the DUT's normal
+supply voltage and on either side of it, and reads TX power and current at
+each. With **Nominal** 3.6 V and **Swing** ± 10 % it runs every CW point at
+3.24 V, then at 3.6 V, then at 3.96 V.
+
+The DUT must be powered from the **DC analyzer**, with its output **on**
+(the sidebar's DC Supply). The run refuses to start its step if the output is
+off: stepping a supply the DUT does not draw from would pass at every voltage.
+
+### Supply
+
+- **Nominal** (V) and **Swing** (± %, 0 to 50) set the voltages. The line
+  beside the heading lists them.
+- **Supply settle** (ms) is the wait after each supply change, before the next
+  point keys the DUT.
+- No voltage may be above the **DC supply limit** (Settings, 5 V by default).
+  Run stays off and the line says which voltage is over.
+
+### Sweep and results
+
+The sweep table is the CW page's: **Freq**, **Power**, **PA mode** and
+**Tolerance** per row, judged the same way (see [4.2](#42-cw)). Each row's
+point count includes every voltage.
+
+The supply moves only between points, with the DUT keyed down, once per
+voltage. At the end the supply goes back to the voltage it had before the
+run, however the run ended (finished, stopped or failed). If that fails, the
+log says so in red and names the voltage it was left at.
+
+The results table adds a **Supply** (V) column. The graph draws one line per
+voltage. **Export**, **Import**, **Add to report** (sheet "LoRa Voltage
+Sweep"), **Clear** and **Undo** work as on the CW page. The test can also be
+a Test Sequence step.
+
+LTE and BLE have the same page (*LTE › Voltage Sweep*, *BLE › Voltage
+Sweep*). Their Sweep card is the CW page's own table, channel unit and bands
+or tone included, and Supply and Results work as above. The BLE page runs on
+the BLE bench setup, with the DUT's BLE output cabled to the sensor.
+
+While any run is in progress the sidebar's DC Supply cannot be switched on
+or changed; switching it off always works.
