@@ -25,6 +25,8 @@ import { useSnapshotState } from '../../store/useSnapshotState'
 import { pageStoresLoaded } from '../../store/makePageStore'
 import type { JudgedRow } from './sweepTest'
 import type { Preflight } from './useInstrumentPreflight'
+import { usePowerSourceGate } from './usePowerSourceGate'
+import type { PowerSourceState } from '../../lib/powerSource'
 import { useRunReporter } from './useRunReporter'
 import { SEQUENCE_STATUS_KEY, useActiveRun, useSequenceStatus } from '../../lib/useRunStatus'
 import { recalledRunStart, rememberRunStart, startedAtMs } from '../../lib/runMemo'
@@ -109,6 +111,10 @@ export interface AutomationRunOptions<Item, Row extends JudgedRow> {
   /** Reads an exported CSV back into rows. */
   parseCsv: (text: string) => Row[]
   onControlsChange?: (c: AutomationControls) => void
+  /** What reads power, asked as Run is pressed (usePowerSourceGate) and
+   *  written back when the operator starts with another. Left out by a run
+   *  that measures no power. */
+  powerSource?: { value: PowerSourceState; onChange: (next: PowerSourceState) => void }
 }
 
 export function useAutomationRun<Item, Row extends JudgedRow>(o: AutomationRunOptions<Item, Row>) {
@@ -349,12 +355,20 @@ export function useAutomationRun<Item, Row extends JudgedRow>(o: AutomationRunOp
     pending.current = true
     runMutate()
   }, [runMutate])
+  const gate = usePowerSourceGate({
+    preflight: o.preflight,
+    value: o.passive ? undefined : o.powerSource?.value,
+    onChange: (v) => o.powerSource?.onChange(v),
+    go,
+    onCancel: () => reporter.note('Run cancelled: power source not confirmed', 'warn'),
+  })
+  const askThenGo = gate.start
   // A new run replaces the table. When that table was never exported or
   // added to a report, ask first: it is the only copy.
   const onRun = useCallback(() => {
     if (unsavedRef.current && resultsRef.current.length > 0) setConfirmRun(true)
-    else go()
-  }, [go])
+    else void askThenGo()
+  }, [askThenGo])
   const guard: ResultsGuard<Row> = {
     unsaved,
     markSaved: () => setUnsaved(false),
@@ -362,7 +376,7 @@ export function useAutomationRun<Item, Row extends JudgedRow>(o: AutomationRunOp
     confirm: {
       open: confirmRun,
       points: results.length,
-      go: () => { setConfirmRun(false); go() },
+      go: () => { setConfirmRun(false); void askThenGo() },
       cancel: () => setConfirmRun(false),
     },
   }

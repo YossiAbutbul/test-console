@@ -18,17 +18,36 @@ from pathlib import Path
 from typing import Any, Iterable, Sequence
 
 from openpyxl.formatting.rule import ColorScaleRule, FormulaRule
-from openpyxl.styles import Font, PatternFill
+from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.utils import get_column_letter
 from openpyxl.worksheet.worksheet import Worksheet
 
-HEADER_FONT = Font(bold=True)
-HEADER_FILL = PatternFill("solid", start_color="DDE5F0", end_color="DDE5F0")
+# A report's look, mirrored by the in-app sheet (frontend/src/tests/reports/
+# sheetView.ts): a dark slate header with white type, hairline rules between
+# rows and a faint band on every other one, no gridlines. The light blue-grey
+# header and Excel's gridlines read as a sheet nobody had formatted.
+INK = "1F2A37"
+MUTED = "5E6672"
+HEADER_BG = "2B3A4A"
+HEADER_FONT = Font(bold=True, color="FFFFFF")
+HEADER_FILL = PatternFill("solid", start_color=HEADER_BG, end_color=HEADER_BG)
+#: Bold dark text on the page itself (a fact's label, a level on the Best
+#: sheet): the header's white font would vanish there.
+LABEL_FONT = Font(bold=True, color=INK)
+#: Context beside the measurement (MAC, unit, run, when): there to filter by,
+#: quieter than the readings.
+MUTED_FONT = Font(color=MUTED)
 #: Section labels on the Run sheet ("Summary", "Rig"): bold like a header, but
-#: a lighter fill so they do not read as a second table.
-SECTION_FILL = PatternFill("solid", start_color="EEF2F7", end_color="EEF2F7")
+#: a light fill so they do not read as a second table.
+SECTION_FILL = PatternFill("solid", start_color="E6EAF0", end_color="E6EAF0")
+BAND_FILL = PatternFill("solid", start_color="F5F7FA", end_color="F5F7FA")
+_RULE = Side(style="thin", color="DCE1E7")
+ROW_BORDER = Border(bottom=_RULE)
+HEADER_ROW_HEIGHT = 22
 BAD_FILL = PatternFill("solid", start_color="FFC7CE", end_color="FFC7CE")
 BAD_FONT = Font(color="9C0006")
+GOOD_FILL = PatternFill("solid", start_color="E3F4E8", end_color="E3F4E8")
+GOOD_FONT = Font(color="1E7B34")
 
 #: Two decimals is the operator's explicit requirement for every reading.
 DECIMAL_FORMAT = "0.00"
@@ -53,8 +72,9 @@ _WIDTHS = {
 }
 _WIDTH_MIN = 9
 #: The auto-filter drop-down sits over the right edge of the header cell, so a
-#: width that exactly fits the text hides its last characters behind it.
-_FILTER_PAD = 5
+#: width that exactly fits the text hides its last characters behind it, and
+#: the cells' one-character indent takes a little more.
+_FILTER_PAD = 7
 
 
 def number_format(header: str | None, value: Any) -> str | None:
@@ -66,11 +86,19 @@ def number_format(header: str | None, value: Any) -> str | None:
     """
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         return None
-    if isinstance(value, int):
-        return INTEGER_FORMAT
+    # A whole-MHz channel (915) keeps the column's decimals, so it lines up
+    # with 902.30 above it.
     if header is not None and header.startswith("Freq"):
         return FREQ_FORMAT
+    if isinstance(value, int):
+        return INTEGER_FORMAT
     return DECIMAL_FORMAT
+
+
+#: A character's padding inside every cell: a right-aligned number and the
+#: left-aligned text in the next column otherwise touched ("14 Auto").
+_NUM_ALIGN = Alignment(horizontal="right", vertical="center", indent=1)
+_TEXT_ALIGN = Alignment(horizontal="left", vertical="center", indent=1)
 
 
 def write_cell(ws: Worksheet, row: int, col: int, value: Any, header: str | None = None) -> None:
@@ -78,6 +106,7 @@ def write_cell(ws: Worksheet, row: int, col: int, value: Any, header: str | None
     fmt = number_format(header, value)
     if fmt is not None:
         cell.number_format = fmt
+    cell.alignment = _NUM_ALIGN if fmt is not None else _TEXT_ALIGN
 
 
 def write_header(ws: Worksheet, headers: Sequence[str], row: int = 1, start_col: int = 1) -> None:
@@ -85,6 +114,33 @@ def write_header(ws: Worksheet, headers: Sequence[str], row: int = 1, start_col:
         cell = ws.cell(row=row, column=c, value=name)
         cell.font = HEADER_FONT
         cell.fill = HEADER_FILL
+        cell.alignment = _TEXT_ALIGN
+    ws.row_dimensions[row].height = HEADER_ROW_HEIGHT
+
+
+def style_body(ws: Worksheet, first_row: int, last_row: int, n_cols: int, start_col: int = 1) -> None:
+    """A rule under every row and a band on every other one, from the first
+    row under the header. Fills are static: the red and green verdict rules
+    are conditional and draw over them."""
+    for i, r in enumerate(range(first_row, last_row + 1)):
+        for c in range(start_col, start_col + n_cols):
+            cell = ws.cell(row=r, column=c)
+            cell.border = ROW_BORDER
+            if i % 2:
+                cell.fill = BAND_FILL
+
+
+def page_setup(ws: Worksheet, header_row: int = 1) -> None:
+    """Clean on screen and on paper: no gridlines, landscape, one page wide,
+    the header repeated on every page, the sheet name and page number below."""
+    ws.sheet_view.showGridLines = False
+    ws.page_setup.orientation = "landscape"
+    ws.page_setup.fitToWidth = 1
+    ws.page_setup.fitToHeight = 0
+    ws.sheet_properties.pageSetUpPr.fitToPage = True
+    ws.print_title_rows = f"{header_row}:{header_row}"
+    ws.oddFooter.left.text = "&A"
+    ws.oddFooter.right.text = "Page &P of &N"
 
 
 def set_widths(ws: Worksheet, headers: Sequence[str], start_col: int = 1) -> None:
@@ -113,6 +169,8 @@ def finish_table(
     lets a row be traced back to the All sheet while scrolling a wide one.
     """
     set_widths(ws, headers)
+    style_body(ws, 2, row_count + 1, len(headers))
+    page_setup(ws)
     if freeze:
         ws.freeze_panes = freeze
     if autofilter and headers:
@@ -174,13 +232,14 @@ def write_run_entries(ws: Worksheet, entries: Sequence[tuple[Any, Any]]) -> None
     write_header(ws, ["Setting", "Value"])
     for i, (label, value) in enumerate(entries, start=2):
         a = ws.cell(row=i, column=1, value=label)
-        a.font = HEADER_FONT
+        a.font = LABEL_FONT
         if value is SECTION and label in SECTION_TITLES:
             a.fill = SECTION_FILL
             ws.cell(row=i, column=2).fill = SECTION_FILL
             continue
         write_cell(ws, i, 2, value, str(label) if label is not None else None)
     set_widths(ws, ["Setting", "Value"])
+    page_setup(ws)
     ws.freeze_panes = "A2"
 
 

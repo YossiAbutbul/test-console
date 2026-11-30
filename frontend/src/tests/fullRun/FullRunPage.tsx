@@ -152,6 +152,8 @@ export function FullRunPage() {
     onBench: setBench,
     onResult: (uid, r) => setResults((all) => ({ ...all, [uid]: { ...r, planKey: planKeyOf(uid) } })),
     onStart: () => { setOpen(null); setResults({}); fullRunSnapshot.lastRunAt = Date.now() },
+    // A power source chosen as Run was pressed, written into its step.
+    onSettingsEdited: () => { persistFullRun(); setEdits((n) => n + 1) },
   })
   const { running } = run
 

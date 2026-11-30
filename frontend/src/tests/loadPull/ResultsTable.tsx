@@ -1,4 +1,4 @@
-import { memo, useLayoutEffect, useRef, useState } from 'react'
+import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Box, Table, TableBody, TableCell, TableHead, TableRow } from '@mui/material'
 import { fmt } from '../../lib/format'
 import { HeadCell, NUM_CELL_SX, RESULTS_H, FollowLatest, useFollowBottom } from '../../ui'
@@ -41,6 +41,16 @@ export const LoadPullResultsTable = memo(function LoadPullResultsTable({ results
   const firstRowRef = useRef<HTMLTableRowElement | null>(null)
   const [scrollTop, setScrollTop] = useState(0)
   const [rowH, setRowH] = useState(ROW_H_GUESS)
+  // The table's own height: it fills the Results card (ResultsFloor), so the
+  // rows in view are worked out from what it measures, not a fixed figure.
+  const [viewH, setViewH] = useState(RESULTS_H)
+  useEffect(() => {
+    const el = scrollRef.current
+    if (!el || typeof ResizeObserver === 'undefined') return
+    const ro = new ResizeObserver(() => setViewH(el.clientHeight || RESULTS_H))
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
 
   // Measured off a real row rather than assumed, so the spacers match the
   // theme's density whatever it is.
@@ -52,16 +62,17 @@ export const LoadPullResultsTable = memo(function LoadPullResultsTable({ results
   // Follow the newest row, unless the operator has scrolled up to read one.
   const follow = useFollowBottom(scrollRef, results.length)
 
-  const visible = Math.ceil(RESULTS_H / rowH)
+  const visible = Math.ceil(viewH / rowH)
   const first = Math.max(0, Math.floor(scrollTop / rowH) - OVERSCAN)
   const last = Math.min(results.length, first + visible + OVERSCAN * 2)
   const above = first * rowH
   const below = (results.length - last) * rowH
 
   return (
-    // One height, whatever is in it. `maxHeight` let the panel grow with
-    // the first rows and collapse again on Clear, so everything below —
-    // and the page's scroll position — moved on its own.
+    // The card's height, whatever is in it: it fills the Results card,
+    // whose floor (ResultsFloor) holds it when empty. `maxHeight` let the
+    // panel grow with the first rows and collapse again on Clear, so
+    // everything below -- and the page's scroll position -- moved on its own.
     //
     // No "no data yet" line: the table itself, header and an empty
     // body, so the panel looks the same before the first row as after.
@@ -69,7 +80,7 @@ export const LoadPullResultsTable = memo(function LoadPullResultsTable({ results
       ref={scrollRef}
       onScroll={(e) => setScrollTop(e.currentTarget.scrollTop)}
       sx={{
-        height: RESULTS_H,
+        flex: '1 1 0', minHeight: 0,
         // `scroll`, not `auto`: a scrollbar that appears with the ninth
         // row would resize the columns under the cursor.
         overflowY: 'scroll',

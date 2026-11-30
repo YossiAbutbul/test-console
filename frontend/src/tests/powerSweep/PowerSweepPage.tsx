@@ -1,4 +1,5 @@
 import ReplayIcon from '@mui/icons-material/ReplayRounded'
+import { ResultsFloor } from '../../ui/ResultsFloor'
 import PasteIcon from '@mui/icons-material/ContentPasteRounded'
 import { PasteTableSheet } from './PasteTableSheet'
 import { RemeasureSheet } from './RemeasureSheet'
@@ -45,6 +46,7 @@ import { SweepResultsTable } from './SweepResultsTable'
 import { useBackendRun } from '../engine/useBackendRun'
 import { useInstrumentPreflight } from '../engine/useInstrumentPreflight'
 import { useRunReporter } from '../engine/useRunReporter'
+import { usePowerSourceGate } from '../engine/usePowerSourceGate'
 import { RANGE_ROW_HEIGHT, RangeRow } from './RangeRow'
 import { RangeEditorModal } from './RangeEditorModal'
 import {
@@ -427,6 +429,12 @@ export function PowerSweepPage({ protocol, group, active }: TestPageProps) {
     }
     run.mutate()
   }
+  // "Measure power from" before the sweep (components/PowerSourceDialog).
+  const powerGate = usePowerSourceGate({
+    preflight, value: powerSrc, onChange: setPowerSrc,
+    go: () => void onRun(),
+    onCancel: () => reporter.note('Run cancelled: power source not confirmed', 'warn'),
+  })
 
   const [remeasureAnchor, setRemeasureAnchor] = useState<HTMLElement | null>(null)
   const onRemeasure = async (
@@ -567,7 +575,7 @@ export function PowerSweepPage({ protocol, group, active }: TestPageProps) {
                 canRun={totalSteps > 0 && specValid}
                 runLabel="Run sweep"
                 progress={total > 0 ? `${completed}/${total}` : undefined}
-                onRun={() => void onRun()}
+                onRun={() => void powerGate.start()}
                 onStop={() => cancel.mutate()}
             />
           </Stack>
@@ -868,71 +876,74 @@ export function PowerSweepPage({ protocol, group, active }: TestPageProps) {
 
         {/* Actions sit on the panel they act on, as the automation tab does —
             Run/Stop stay in the header, these belong to the results. */}
-        <Section
-          title="Results"
-          panel
-          // The table is its own scroller, so it should meet the panel edge.
-          flush
-          action={
-            <Stack direction="row" alignItems="center" spacing={0.75} sx={{ minWidth: 0 }}>
-              <MiniAction
-                startIcon={<ShowChartIcon />}
-                onClick={() => setGraphOpen(true)}
-                disabled={rows.length === 0}
-              >
-                Graph
-              </MiniAction>
-              <MiniAction
-                startIcon={<DownloadIcon />}
-                onClick={() => exportXlsx.mutate()}
-                // With a file open this re-exports the file (see exportXlsx),
-                // so it needs no run of this backend.
-                disabled={(!hasSweep && !imported) || exportXlsx.isPending}
-              >
-                Export
-              </MiniAction>
-              <MiniAction
-                // Label fixed, spinner in the icon's place: see Load Pull's Export.
-                startIcon={importXlsx.isPending ? <KeySpinner /> : <UploadFileIcon />}
-                onClick={() => fileInput.current?.click()}
-                disabled={running || importXlsx.isPending}
-              >
-                Import
-              </MiniAction>
-              {/* Clear last and apart, in the same order as every results
-                  panel: it is the one action here that throws results away. */}
-              <Divider orientation="vertical" flexItem sx={{ mx: 0.5, my: 0.5 }} />
-              <MiniAction
-                tone="destructive"
-                startIcon={<DeleteSweepIcon />}
-                onClick={() => (imported ? closeImported() : clearResults.mutate())}
-                // Refused mid-run by the backend; disabled here so the refusal
-                // is not the way the operator finds that out.
-                disabled={rows.length === 0 || running || clearResults.isPending}
-              >
-                Clear
-              </MiniAction>
-            </Stack>
-          }
-        >
+        <ResultsFloor>
+          <Section
+            title="Results"
+            grow
+            panel
+            // The table is its own scroller, so it should meet the panel edge.
+            flush
+            action={
+              <Stack direction="row" alignItems="center" spacing={0.75} sx={{ minWidth: 0 }}>
+                <MiniAction
+                  startIcon={<ShowChartIcon />}
+                  onClick={() => setGraphOpen(true)}
+                  disabled={rows.length === 0}
+                >
+                  Graph
+                </MiniAction>
+                <MiniAction
+                  startIcon={<DownloadIcon />}
+                  onClick={() => exportXlsx.mutate()}
+                  // With a file open this re-exports the file (see exportXlsx),
+                  // so it needs no run of this backend.
+                  disabled={(!hasSweep && !imported) || exportXlsx.isPending}
+                >
+                  Export
+                </MiniAction>
+                <MiniAction
+                  // Label fixed, spinner in the icon's place: see Load Pull's Export.
+                  startIcon={importXlsx.isPending ? <KeySpinner /> : <UploadFileIcon />}
+                  onClick={() => fileInput.current?.click()}
+                  disabled={running || importXlsx.isPending}
+                >
+                  Import
+                </MiniAction>
+                {/* Clear last and apart, in the same order as every results
+                    panel: it is the one action here that throws results away. */}
+                <Divider orientation="vertical" flexItem sx={{ mx: 0.5, my: 0.5 }} />
+                <MiniAction
+                  tone="destructive"
+                  startIcon={<DeleteSweepIcon />}
+                  onClick={() => (imported ? closeImported() : clearResults.mutate())}
+                  // Refused mid-run by the backend; disabled here so the refusal
+                  // is not the way the operator finds that out.
+                  disabled={rows.length === 0 || running || clearResults.isPending}
+                >
+                  Clear
+                </MiniAction>
+              </Stack>
+            }
+          >
 
-          {/* The table sets its own fixed height (RESULTS_H) and scrolls its
-              rows; the page scrolls around it when the cards above are tall. */}
-          <SweepResultsTable rows={rows} />
-          <input
-            ref={fileInput}
-            type="file"
-            accept=".xlsx"
-            hidden
-            onChange={(e) => {
-              const f = e.target.files?.[0]
-              // Reset first: picking the same file twice fires no change event
-              // otherwise, so a re-import after an edit would look ignored.
-              e.target.value = ''
-              if (f) importXlsx.mutate(f)
-            }}
-          />
-        </Section>
+            {/* The table fills the card and scrolls its rows; the page scrolls
+                around it when the cards above are tall (ResultsFloor). */}
+            <SweepResultsTable rows={rows} />
+            <input
+              ref={fileInput}
+              type="file"
+              accept=".xlsx"
+              hidden
+              onChange={(e) => {
+                const f = e.target.files?.[0]
+                // Reset first: picking the same file twice fires no change event
+                // otherwise, so a re-import after an edit would look ignored.
+                e.target.value = ''
+                if (f) importXlsx.mutate(f)
+              }}
+            />
+          </Section>
+        </ResultsFloor>
       </PageBody>
 
       <SweepResultsModal

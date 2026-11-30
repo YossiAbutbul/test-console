@@ -6,13 +6,14 @@
  */
 import { useContext, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { IconButton, Stack, Tooltip, Typography } from '@mui/material'
+import { Stack, Typography } from '@mui/material'
 import AddIcon from '@mui/icons-material/AddRounded'
-import TuneIcon from '@mui/icons-material/FilterListRounded'
-import { MiniAction, SegmentedChoice } from '../../ui'
+import { MiniAction } from '../../ui'
 import { setStepSetting, type FullRunStep } from '../../store/fullRunStore'
 import { SweepActionsSlot } from '../engine/automationLayout'
 import { BandsModal } from '../lte/BandsModal'
+import { ChannelUnitControls } from '../lte/ChannelUnitControls'
+import { SweepSettingsMenu } from '../engine/AutomationKit'
 import type { ChannelUnit } from '../lte/channel'
 import { FreqSweepTable } from '../freqAccuracy/AutomationPanel'
 import { MeasureSection } from '../freqAccuracy/MeasureSection'
@@ -60,22 +61,19 @@ export function FreqStepEditor({ step, view, onChange }: {
         {total} point{total === 1 ? '' : 's'}
       </Typography>
       {lte && (
-        <>
-          <SegmentedChoice
-            value={unit}
-            options={[{ value: 'mhz', label: 'MHz' }, { value: 'earfcn', label: 'EARFCN' }]}
-            onChange={(next: ChannelUnit) => {
+        // The Sweep settings menu, as every other step's.
+        <SweepSettingsMenu>
+          <ChannelUnitControls
+            unit={unit}
+            onUnitChange={(next) => {
               // The channels keep meaning the same ones in the other unit.
               setStepSetting(step, 'rows', s.rows.map((r) => ({ ...r, freq: convertSpec(r.freq, unit, next, bands) })))
               write('unit', next)
             }}
+            onEditBands={() => setBandsOpen(true)}
+            bands={bands}
           />
-          <Tooltip title="Bands in use">
-            <IconButton size="small" aria-label="Bands in use" onClick={() => setBandsOpen(true)}>
-              <TuneIcon sx={{ fontSize: 18 }} />
-            </IconButton>
-          </Tooltip>
-        </>
+        </SweepSettingsMenu>
       )}
       <MiniAction
         startIcon={<AddIcon />}
@@ -89,7 +87,8 @@ export function FreqStepEditor({ step, view, onChange }: {
     <>
       {slot ? createPortal(keys, slot) : keys}
       <PlanCompact.Provider value>
-        <FreqSweepTable radio={s.radio} rows={s.rows} onRowsChange={setRows} disabled={false} />
+        <FreqSweepTable radio={s.radio} rows={s.rows} onRowsChange={setRows} disabled={false}
+          onEditBands={lte ? () => setBandsOpen(true) : undefined} />
       </PlanCompact.Provider>
       {lte && (
         <BandsModal open={bandsOpen} onClose={() => setBandsOpen(false)} bands={bands} onSave={(b) => write('bands', b)} />

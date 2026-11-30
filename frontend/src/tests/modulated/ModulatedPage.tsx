@@ -272,6 +272,9 @@ export function ModulatedPage({ protocol, group, active }: TestPageProps) {
         sx={{
           mt: 1, flexGrow: 1, minHeight: 0, flexDirection: 'column',
           display: tab === 'automation' ? 'flex' : 'none',
+          // Scrolls when the cards are taller than the window, rather than
+          // squeezing the Results table below its floor (ResultsFloor).
+          overflowY: 'auto', scrollbarGutter: 'stable', '& > *': { flexShrink: 0 },
         }}
       >
         <AutomationPanel protocol={protocol} onControlsChange={setAutoCtl} />

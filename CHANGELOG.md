@@ -10,6 +10,62 @@ turns that heading into the version and date.
 
 ## [Unreleased]
 
+### Added
+
+- LTE and BLE Voltage Sweep pages have a results graph, one line per
+  supply voltage, as the LoRa one has.
+- "Measure power from" is asked as Run is pressed, on every automation
+  page that measures power (LoRa, LTE and BLE CW and Modulated, the three
+  Voltage Sweeps, Mode Sweep, Load Pull) and for a Test Sequence, one row
+  per step with a key that sets them all. Starting with another source
+  writes it back to the page or step.
+
+### Changed
+
+- Sidebar: each section's pages hang off a tree line from its heading,
+  indented under it, so the three protocols' same-named pages are easier
+  to tell apart.
+- Excel exports and the in-app report sheet have a finished look: a dark
+  header row, hairline rules and banded rows with no gridlines, pass in
+  green beside fail in red, MAC, unit, run and date in grey, padding
+  between columns, and landscape one-page-wide printing with the header on
+  every page. Readings imported as text are written as numbers.
+- Export Excel on Product Reports carries Excel's mark, in one colour.
+- Every sweep's settings (Channel, Bands, Settle, tone and the like) sit
+  behind one gear, "Sweep settings", as labelled rows, on the pages and in
+  Test Sequence steps alike, LTE Frequency Accuracy included. Bands names
+  the ticked bands ("B2, B4, B12 +1 more"). On the Manual tabs the Bands
+  key is a named "Bands" key in place of the filter glyph.
+- Frequency Accuracy's Settle moved into a "Measure settings" gear on the
+  Measure card, like the sweeps' settings.
+- One Results height on every test page: 320 px, as Occupied BW had, and
+  the page scrolls past it. The CW and Modulated Automation tabs now scroll,
+  LoRa Frequency Accuracy's table is no longer squeezed, and Mode Sweep and
+  Load Pull's tables fill that card rather than a fixed 240 px.
+- Bands: the overlapping-bands warning is down to one line per clash.
+- Sidebar counts are a soft tinted capsule centred at the end of the row,
+  in place of a solid circle pinned to the row's top corner.
+- "Backend not answering" says it in one line.
+- Notices (toasts) are all one width, so a stack of them lines up.
+
+### Fixed
+
+- Frequency Accuracy: every other point failed with the spectrum analyzer
+  refusing stage 1's span ("Span[0] out of range"). The 1 MHz span was sent
+  while the previous point's narrow RBW was still in, which the FSC3
+  refuses. The span is now sent again once the RBW is set, in every analyzer
+  setup (Occupied BW and power on the analyzer too), so a step after a
+  Frequency Accuracy step does not hit it either.
+- LTE CW and LTE Modulated: a MHz value in two selected bands (707.5 MHz in
+  bands 12 and 28) was flagged in its field but dropped from the run, and a
+  Test Sequence step still read Ready. It now holds the run until one band
+  is kept, and the field says "keep one".
+  Its red mark opens Bands directly (an "Edit Bands" tooltip on hover), on
+  LTE CW, LTE Modulated and LTE Frequency Accuracy, Manual and Automation,
+  and in a Test Sequence step. LTE Frequency Accuracy's channel field shows
+  the same bubble as the others in place of a browser tooltip, and the
+  bubble now draws over a step's tab row.
+
 ## [1.7.0] - 2026-11-30
 
 ### Added

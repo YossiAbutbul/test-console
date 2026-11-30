@@ -19,8 +19,7 @@
  * power-off failed.
  */
 import { useEffect, useState } from 'react'
-import { Box, IconButton, Stack, Tab, Tooltip } from '@mui/material'
-import TuneIcon from '@mui/icons-material/FilterListRounded'
+import { Box, Stack, Tab, Tooltip } from '@mui/material'
 import { PageHeader } from '../../components/PageHeader'
 import { usePersistedState } from '../../store/persistent'
 import { DEFAULT_SETTLE_MS, MIN_SETTLE_MS, clampSettleMs } from '../../lib/settle'
@@ -28,8 +27,10 @@ import { STORAGE_KEYS } from '../../store/keys'
 import type { FreqAccuracyStatus, FreqPointStatus } from '../../api/freqAccuracy'
 import { useInstrumentPreflight } from '../engine/useInstrumentPreflight'
 import type { TestPageProps } from '../types'
-import { DenseTabs, LatchingKey, PageBody, RunControls, SegmentedChoice } from '../../ui'
+import { DenseTabs, LatchingKey, PageBody, RunControls } from '../../ui'
 import { BandsModal } from '../lte/BandsModal'
+import { ChannelUnitControls } from '../lte/ChannelUnitControls'
+import { SweepSettingsMenu } from '../engine/AutomationKit'
 import { useLteBands, useLteChannelUnit, type ChannelUnit } from '../lte/channel'
 import { useLteModem } from '../lte/useLteModem'
 import {
@@ -235,26 +236,20 @@ function FreqAccuracy({ protocol, group, radioId }: TestPageProps & { radioId: R
 
   // LTE: how channels are read, in the heading of whichever section types them,
   // as on the LTE CW page.
+  // In the Sweep settings menu, as every sweep's.
   const channelControls = lte ? (
-    <Stack direction="row" alignItems="center" spacing={0.75}>
-      <SegmentedChoice
-        value={unit}
-        options={[
-          { value: 'mhz', label: 'MHz' },
-          { value: 'earfcn', label: 'EARFCN' },
-        ]}
-        onChange={(next: ChannelUnit) => {
+    <SweepSettingsMenu disabled={running}>
+      <ChannelUnitControls
+        unit={unit}
+        onUnitChange={(next) => {
           // Written in the unit on screen first, so the switch converts from it.
           set({})
           setUnit(next)
         }}
+        onEditBands={() => setBandsOpen(true)}
+        bands={bands}
       />
-      <Tooltip title="Bands in use">
-        <IconButton size="small" aria-label="Bands in use" onClick={() => setBandsOpen(true)}>
-          <TuneIcon sx={{ fontSize: 18 }} />
-        </IconButton>
-      </Tooltip>
-    </Stack>
+    </SweepSettingsMenu>
   ) : undefined
 
   return (
@@ -329,6 +324,7 @@ function FreqAccuracy({ protocol, group, radioId }: TestPageProps & { radioId: R
             planned={running && run.origin === 'automation' ? status?.points.length : undefined}
             onResultsChange={(r) => set({ results: r })}
             disabled={running}
+            onEditBands={radio.id === 'LTE' ? () => setBandsOpen(true) : undefined}
           />
         )}
       </PageBody>

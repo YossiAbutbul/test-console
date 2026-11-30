@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   KNOWN_BANDS, bandRangeMhz, channelIssues, describeChannelIssues, describeEarfcn, shortChannelIssue,
   uplinkFromEarfcn, uplinkFromMhz,
-} from './earfcn'
+ channelSpecProblem } from './earfcn'
 
 describe('uplinkFromEarfcn', () => {
   // The two EARFCNs from the captured LTE CW frames — the only values we have
@@ -167,7 +167,7 @@ describe('channelIssues', () => {
       { value: 707.5, kind: 'several', bands: [12, 17] },
       { value: 1880, kind: 'several', bands: [2, 25] },
     ])
-    expect(shortChannelIssue(issues)).toBe('707.5: in bands 12, 17 +1 more')
+    expect(shortChannelIssue(issues)).toBe('707.5: in bands 12, 17, keep one +1 more')
     expect(describeChannelIssues(issues)).toEqual([
       '707.5 (in bands 12 and 17, keep one)', '1880 (in bands 2 and 25, keep one)',
     ])
@@ -181,5 +181,14 @@ describe('channelIssues', () => {
     expect(channelIssues([1880], false, [2])).toEqual([])
     expect(channelIssues([18900], true, [])).toEqual([])
     expect(channelIssues([5], true, [])[0].kind).toBe('unknown')
+  })
+})
+
+describe('channelSpecProblem', () => {
+  it('holds a run on a MHz value two selected bands share, rather than dropping it', () => {
+    expect(channelSpecProblem(['707.5, 1732.5,1880'], false, [2, 4, 12, 28]))
+      .toBe('channel 707.5 (in bands 12 and 28, keep one)')
+    expect(channelSpecProblem(['707.5'], false, [12])).toBeNull()
+    expect(channelSpecProblem(['', '18900'], true, [2])).toBeNull()
   })
 })

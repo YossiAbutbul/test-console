@@ -374,8 +374,9 @@ export function ObwPanel({ onControlsChange, store = PAGE_STORE }: ObwPanelProps
           </Section>
       </Box>
 
-      {/* A floor for the table: the page scrolls rather than squeeze it. */}
-      <Box sx={{ flex: '1 0 auto', minHeight: 320, display: 'flex', flexDirection: 'column' }}>
+      {/* The Results card sets its own height, the same on every page
+          (ResultsFloor). */}
+      <Box sx={{ display: 'flex', flexDirection: 'column' }}>
       <ResultsCard
         guard={run.guard}
         results={results}

@@ -294,3 +294,30 @@ def test_lte_points_need_an_earfcn_and_at_most_23_dbm():
         fa.StartRequest(points=[fa.PointIn(freq_hz=LTE_HZ, power_dbm=24, earfcn=18900)], stages=st, radio="LTE")
     with pytest.raises(Exception):
         fa.StartRequest(points=[fa.PointIn(freq_hz=NOMINAL, power_dbm=14.5)], stages=st)
+
+
+class SpanRbwAnalyzer(FakeAnalyzer):
+    """As the FSC3: refuses a span more than 10 000 times its RBW."""
+
+    def __init__(self, rbw: float) -> None:
+        super().__init__()
+        self.rbw = rbw
+
+    def set_rbw(self, hz=None, auto=False):
+        self.rbw = hz
+        return self._ok(f"rbw {hz}")
+
+    def set_frequency(self, center_hz=None, span_hz=None, **_):
+        if span_hz is not None and span_hz / self.rbw > 10_000:
+            self.log.append(f"span {span_hz:g} refused")
+            return [f"FREQ:SPAN {span_hz:.0f}  ->  -222,\"Data out of range;Span[0] out of range.\""]
+        return super().set_frequency(center_hz=center_hz, span_hz=span_hz)
+
+
+def test_stage_one_widens_the_span_after_the_last_stage_left_a_narrow_rbw():
+    # The previous point's last stage left a 10 Hz RBW; stage 1 asks for
+    # 1 MHz, which the analyzer refuses until stage 1's own RBW is in.
+    an = SpanRbwAnalyzer(rbw=10)
+    setup_stage(an, 1, Stage(span_hz=1e6, rbw_hz=10e3, vbw_hz=30e3), NOMINAL)
+    assert an.span == 1e6 and an.rbw == 10e3
+    assert an.log[0] == "span 1e+06 refused"

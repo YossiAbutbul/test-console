@@ -247,6 +247,8 @@ export function AutomationPanel({
     plannedMs: plannedRunMs,
     ready: lteModulatedTest.problem(settings) == null,
     preflight,
+    // Asked again as Run is pressed (components/PowerSourceDialog).
+    powerSource: { value: powerSrc, onChange: setPowerSrc },
     wire: () => wireStep(lteModulatedTest, settings),
     passive: editor,
     // The backend cycles the modem for the run and leaves it off.
@@ -290,6 +292,7 @@ export function AutomationPanel({
             unit={unit}
             onUnitChange={onUnitChange}
             onEditBands={onEditBands}
+            bands={bands}
             disabled={running}
           />
           <SettleField value={settleMs} onChange={setSettleMs} disabled={running} />
@@ -386,6 +389,9 @@ export function AutomationPanel({
                             ? 'Not a number, range or list'
                             : shortChannelIssue(issues) || 'Not in the selected bands'
                       }
+                      // A band to keep or tick: Bands, from the field itself.
+                      action={!running && issues.some((x) => x.kind === 'several' || x.kind === 'unselected')
+                        ? { label: 'Edit Bands', onClick: onEditBands } : undefined}
                     />
                   ),
                 }}

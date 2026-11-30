@@ -1,3 +1,4 @@
+import { parseRangeSpec } from './numericList'
 /**
  * E-UTRA uplink channel number to frequency.
  *
@@ -199,15 +200,29 @@ export function describeChannelIssues(issues: ChannelIssue[]): string[] {
 
 /**
  * The first issue, short, with a count of the rest: `707.5: in bands 12, 17,
- * 28 +2 more`. For a validation bubble, which cannot leave its panel -- a
+ * 28, keep one +2 more`. For a validation bubble, which cannot leave its panel -- a
  * long one wraps into a block over the field above.
  */
 export function shortChannelIssue(issues: ChannelIssue[]): string {
   const [i] = issues
   if (!i) return ''
-  const what = i.kind === 'several' ? `in bands ${i.bands.join(', ')}`
+  // "keep one" says what to do about it: the bare band list read as a
+  // fact rather than a fault.
+  const what = i.kind === 'several' ? `in bands ${i.bands.join(', ')}, keep one`
     : i.kind === 'unselected' ? `band ${i.bands.join(' or ')}, not selected`
       : i.kind === 'none' ? 'in no LTE band'
         : 'unknown EARFCN'
   return `${i.value}: ${what}${issues.length > 1 ? ` +${issues.length - 1} more` : ''}`
+}
+
+/**
+ * Why the channel fields of a sweep do not all resolve, or null: a run's
+ * problem, so Run waits for it. A value that named two selected bands (707.5
+ * MHz: 12 and 28) used to be flagged in its field and dropped from the plan,
+ * and the run went ahead without it -- the step even read Ready.
+ */
+export function channelSpecProblem(specs: string[], isEarfcn: boolean, bands: number[]): string | null {
+  const values = specs.flatMap((s) => (s.trim() ? parseRangeSpec(s) : []))
+  const issues = channelIssues(values, isEarfcn, bands)
+  return issues.length ? `channel ${describeChannelIssues(issues).join('; ')}` : null
 }

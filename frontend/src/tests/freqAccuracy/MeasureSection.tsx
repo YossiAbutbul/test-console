@@ -9,6 +9,7 @@ import { MiniAction, Section } from '../../ui'
 import { MIN_SETTLE_MS, clampSettleMs } from '../../lib/settle'
 import { DEFAULT_STAGES, MAX_STAGES, formatHz, limitValid, settleValid, stageTols } from './stages'
 import { CellField, ColHead, HeadField, PlanFooter, PlanGrid, PlanRow } from './planTable'
+import { SweepSettingsMenu } from '../engine/AutomationKit'
 
 export interface MeasureSettings {
   stages: FreqStage[]
@@ -63,15 +64,18 @@ export function MeasureSection({ value, onChange, disabled, bare, slot }: {
   )
   const controls = (
     <Stack direction="row" alignItems="center" spacing={1.25}>
-      {/* Raised to the floor on blur, not per keystroke, so "4" can
-          still be typed on the way to "450". */}
-      <HeadField label="Settle" unit="ms" type="number"
-        value={value.settleMs}
-        disabled={disabled} error={!settleValid(value.settleMs)}
-        inputProps={{ min: MIN_SETTLE_MS, step: 50 }}
-        onFocus={selectOnFocus}
-        onBlur={() => set({ settleMs: String(clampSettleMs(Number(value.settleMs))) })}
-        onChange={(e) => set({ settleMs: e.target.value })} />
+      {/* Behind a gear like every sweep's settings (SweepSettingsMenu).
+          Raised to the floor on blur, not per keystroke, so "4" can still be
+          typed on the way to "450". */}
+      <SweepSettingsMenu title="Measure settings" disabled={disabled}>
+        <HeadField label="Settle" unit="ms" type="number"
+          value={value.settleMs}
+          disabled={disabled} error={!settleValid(value.settleMs)}
+          inputProps={{ min: MIN_SETTLE_MS, step: 50 }}
+          onFocus={selectOnFocus}
+          onBlur={() => set({ settleMs: String(clampSettleMs(Number(value.settleMs))) })}
+          onChange={(e) => set({ settleMs: e.target.value })} />
+      </SweepSettingsMenu>
       <MiniAction startIcon={<AddIcon />} disabled={disabled || stages.length >= MAX_STAGES}
         onClick={() => {
           const last = stages[stages.length - 1] ?? DEFAULT_STAGES[0]

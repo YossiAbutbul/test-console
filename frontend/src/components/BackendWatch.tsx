@@ -20,8 +20,10 @@ export function BackendWatch() {
     if (down) {
       since.current ??= new Date().toLocaleTimeString()
       notify.notice(KEY, 'error',
-        `No answer since ${since.current}. A run in progress may still be going on the backend; `
-        + 'its page picks it back up when the backend answers again. If you restarted it, the run is gone.',
+        // Two short facts: since when, and what happens to a run. The full
+        // account (picked back up by its page, lost on a restart) ran to
+        // three lines in a corner notice.
+        `No answer since ${since.current}. A running test resumes when it answers, unless it was restarted.`,
         'Backend not answering')
     } else if (since.current) {
       since.current = null

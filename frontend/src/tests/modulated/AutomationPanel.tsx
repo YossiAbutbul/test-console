@@ -207,6 +207,8 @@ export function AutomationPanel({
     plannedMs: estimatedRunMs,
     ready: modulatedTest.problem(settings) == null,
     preflight,
+    // Asked again as Run is pressed (components/PowerSourceDialog).
+    powerSource: { value: powerSrc, onChange: setPowerSrc },
     wire: () => wireStep(modulatedTest, settings),
     passive: editor,
     refuse: () => (editor ? 'these are a Test Sequence step’s settings' : hasBackend ? null : 'not available for this radio yet'),

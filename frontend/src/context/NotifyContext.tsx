@@ -172,8 +172,12 @@ function Toast({ entry, onClose, onExited }: {
             }}
             sx={{
               position: 'relative',
-              minWidth: 280,
-              maxWidth: 420,
+              // One width for every notice, so a stack of them lines up: each
+              // used to size to its own text between 280 and 420, and two
+              // stacked toasts had ragged edges. Short notices take a line,
+              // long ones wrap. Narrower than that only on a narrow window.
+              width: 380,
+              maxWidth: 'calc(100vw - 32px)',
               borderRadius: RADIUS.card,
               bgcolor: 'background.paper',
               border: 0,

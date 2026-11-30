@@ -11,6 +11,7 @@
  * strings, possibly from an older build); `R` is the same resolved: rows
  * normalised, settle clamped, power source filled in.
  */
+import type { PowerSourceState } from '../../lib/powerSource'
 import type { ReportEntryDraft } from '../../api/reports'
 import type { SequenceStepIn, SequenceTestId, WiredStep } from '../../api/sequence'
 import type { InstrumentId } from '../../context/InstrumentsContext'
@@ -52,6 +53,9 @@ export interface SweepTest<Raw extends object, R, Item, Row extends JudgedRow> {
   /** The planned run time, ms. */
   estimateMs: (r: R, plan: Item[]) => number
   instruments: (r: R) => InstrumentId[]
+  /** Writes a power source into stored settings, for a test that keeps it
+   *  other than as `powerSource` (Mode Sweep: its own saved fields). */
+  writePowerSource?: (raw: Raw, p: PowerSourceState) => void
   stepTimeoutMs: (r: R) => number
   /** The frequency a point measures at, in MHz. */
   freqMhz: (item: Item) => number
@@ -86,6 +90,20 @@ export function wireStep<R, Item>(
   t: SweepTest<any, R, Item, any>, r: R, label = t.label,
 ): Omit<SequenceStepIn, 'uid'> {
   return { test: t.id as SequenceTestId, setup: t.setup, label, ...t.wire(r, t.plan(r)) }
+}
+
+/** The power source a resolved step reads with, or undefined when it reads
+ *  no power (Frequency Accuracy, Occupied BW). A Voltage Sweep's is its CW
+ *  sweep's (makeSupplyTest: `base`). */
+export function powerSourceOfResolved(r: unknown): PowerSourceState | undefined {
+  const o = r as { powerSrc?: PowerSourceState; base?: { powerSrc?: PowerSourceState } } | null
+  return o?.powerSrc ?? o?.base?.powerSrc
+}
+
+/** Writes a power source into a step's stored settings. */
+export function writePowerSource(t: AnySweepTest, raw: Record<string, unknown>, p: PowerSourceState): void {
+  if (t.writePowerSource) t.writePowerSource(raw, p)
+  else raw.powerSource = { ...p }
 }
 
 /** A sweep test whose types are not known where it is used -- the Full Run

@@ -6,7 +6,7 @@
  * another run has the rig. What the backend sends the rig for these points is
  * pinned in backend/tests/test_sequence_runner.py.
  */
-import { act, cleanup, waitFor } from '@testing-library/react'
+import { act, cleanup, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { installFakeBackend, rigTrace } from '../../testing/fakeBackend'
 import { fakeSequence } from '../../testing/fakeSequence'
@@ -67,6 +67,24 @@ describe('LoRa CW automation panel', () => {
     expect(rows[0].textContent).toContain('902.300')
     expect(rows[0].textContent).toContain('13.80')
     expect(rows[1].textContent).toContain('11.00')
+  }, 15000)
+
+  it('asks what reads power as Run is pressed, and runs with the one chosen', async () => {
+    const seq = fakeSequence({ measure })
+    installFakeBackend(seq.routes)
+    render()
+    await waitFor(() => expect(controls?.canRun).toBe(true))
+
+    act(() => controls!.onRun())
+    const dialog = (await screen.findByText('Measure power from')).closest('[role="dialog"]') as HTMLElement
+    act(() => within(dialog).getByRole('button', { name: 'Spectrum analyzer' }).click())
+    act(() => within(dialog).getByRole('button', { name: 'Start Run' }).click())
+    await runAnyway()
+    await waitFor(() => expect(seq.bodies).toHaveLength(1))
+    // The run used the analyzer, and the page now says so too.
+    expect((seq.bodies[0] as { steps: Array<{ power: { source: string } }> }).steps[0].power.source).toBe('spectrum')
+    expect((powerPageSnapshot.automation as { powerSource?: { source: string } }).powerSource?.source).toBe('spectrum')
+    await waitFor(() => expect(controls?.running).toBe(false), { timeout: 8000 })
   }, 15000)
 
   it('stops the backend run', async () => {

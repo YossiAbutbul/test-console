@@ -1,8 +1,8 @@
-import type { ReactNode } from 'react'
+import { useContext, type ReactNode } from 'react'
 import { Box, IconButton, Stack, TextField, Tooltip, Typography, type TextFieldProps } from '@mui/material'
 import DeleteIcon from '@mui/icons-material/DeleteRounded'
 import { CONTROL_H } from '../../ui'
-import { withoutIndex } from '../engine/automationLayout'
+import { MENU_LABEL_W, SweepMenuContext, withoutIndex } from '../engine/automationLayout'
 
 /** The heading's leading spacer (always the first span; every heading
  *  after it is a span too) is not shown: the rows carry no number any more,
@@ -112,9 +112,13 @@ export function CellField(props: TextFieldProps) {
 
 /** A small labelled number in a section heading, as Sweep's "Settle ___ ms". */
 export function HeadField({ label, unit, width = 84, ...props }: TextFieldProps & { label: string; unit: string; width?: number }) {
+  // In a settings menu, a named row like every other setting there.
+  const inMenu = useContext(SweepMenuContext)
   return (
     <Stack direction="row" alignItems="center" spacing={0.75}>
-      <Typography sx={{ fontSize: 12, color: 'text.secondary', whiteSpace: 'nowrap' }}>{label}</Typography>
+      <Typography sx={inMenu
+        ? { fontSize: 13, color: 'text.secondary', width: MENU_LABEL_W, flexShrink: 0 }
+        : { fontSize: 12, color: 'text.secondary', whiteSpace: 'nowrap' }}>{label}</Typography>
       <TextField size="small" {...props}
         sx={{ width, '& .MuiInputBase-root': { height: CONTROL_H.sm } }} />
       <Typography sx={{ fontSize: 12, color: 'text.secondary' }}>{unit}</Typography>

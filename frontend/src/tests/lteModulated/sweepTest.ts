@@ -4,7 +4,7 @@
  * here; see `engine/sweepTest.ts`.
  */
 import type { InstrumentId } from '../../context/InstrumentsContext'
-import { uplinkFromEarfcn, uplinkFromMhz, type UplinkMatch, DEFAULT_BANDS } from '../../lib/earfcn'
+import { channelSpecProblem, uplinkFromEarfcn, uplinkFromMhz, type UplinkMatch, DEFAULT_BANDS } from '../../lib/earfcn'
 import { parseRangeSpec } from '../../lib/numericList'
 import {
   powerInstrument, powerSourceOf, wiredPowerOf, powerSourceValid, type PowerSourceState,
@@ -291,6 +291,8 @@ export const lteModulatedTest: SweepTest<LteModulatedRaw, LteModulatedSettings, 
   plan: (s) => s.rows.flatMap((r) => rowPoints(r, s.unit, s.bands)),
   problem: (s) => {
     if (s.rows.some(rowInvalid)) return 'a row has a bad tolerance, MCS or RB count'
+    const channels = channelSpecProblem(s.rows.map((r) => r.earfcn), s.unit === 'earfcn', s.bands)
+    if (channels) return channels
     if (!powerSourceValid(s.powerSrc)) return 'spectrum analyzer settings must be positive numbers'
     return null
   },

@@ -27,7 +27,7 @@ export { useFollowBottom, type FollowBottom } from './followBottom'
 export { FollowLatest } from './FollowLatest'
 export {
   ACTION_W, CARD_SX, CARD_PAD, CONTROL_H, TOP_BAR_H, FIELD_MAX_W, GRID_GAP, MONO,
-  PANEL_SX, PAGE_W, RADIUS, RESULTS_H, TEXT, TILE_PAD, type TileAccent,
+  PANEL_SX, PAGE_W, RADIUS, RESULTS_H, RESULTS_MIN_H, TEXT, TILE_PAD, type TileAccent,
 } from './tokens'
 export { NumberField } from './NumberField'
 export { useShellLayout, type ShellLayout } from './useShellLayout'
@@ -53,3 +53,4 @@ export {
 export { downloadChartPng, fileTimestamp, type LegendItem } from './chart/exportPng'
 export { TRACE_Y_AXIS_W, traceYTick, useTraceChart, type TraceChart } from './chart/traceChart'
 export { ModalShell, type ModalFooter } from './ModalShell'
+export { ResultsFloor } from './ResultsFloor'

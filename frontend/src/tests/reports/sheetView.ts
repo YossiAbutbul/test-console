@@ -3,17 +3,26 @@
  *
  * Laid out and styled as the exported workbook is (backend/reports/sheets.py
  * and backend/workbook.py): the Summary sheet's title and facts above its
- * table, the header row bold on the workbooks' blue-grey fill, numbers to two
- * decimals (frequencies up to four), a failed verdict in Excel's light red.
- * So the page and the .xlsx read alike.
+ * table, the header row in white on the workbooks' dark slate, every other
+ * row banded, who-and-when columns in grey, numbers to two decimals
+ * (frequencies up to four), a verdict in Excel's light red or green, and no
+ * gridlines. So the page and the .xlsx read alike.
  */
 import type { Cell, CellWithRowAndCol, Sheet } from '@fortune-sheet/core'
 import type { ReportCell, ReportSheets } from '../../api/reports'
 
-/** backend/workbook.py: HEADER_FILL, BAD_FILL, BAD_FONT. */
-export const HEADER_BG = '#DDE5F0'
+/** backend/workbook.py: HEADER_BG, BAND_FILL, INK, MUTED, BAD_*, GOOD_*. */
+export const HEADER_BG = '#2B3A4A'
+const HEADER_FC = '#FFFFFF'
+export const BAND_BG = '#F5F7FA'
+const INK = '#1F2A37'
+const MUTED = '#5E6672'
 export const BAD_BG = '#FFC7CE'
 export const BAD_FC = '#9C0006'
+export const GOOD_BG = '#E3F4E8'
+const GOOD_FC = '#1E7B34'
+/** backend/reports/sheets.py: _CONTEXT. */
+const CONTEXT = new Set(['MAC', 'Unit', 'Run', 'Added'])
 
 export const SUMMARY = 'Summary'
 
@@ -40,23 +49,37 @@ export function cellText(column: string, v: ReportCell): string {
   if (typeof v === 'boolean') return v ? 'TRUE' : 'FALSE'
   if (typeof v === 'string') return v
   if (!Number.isFinite(v)) return String(v)
-  if (Number.isInteger(v)) return String(v)
   if (column.startsWith('Freq')) return v.toFixed(4).replace(/0{1,2}$/, '')
+  if (Number.isInteger(v)) return String(v)
   return v.toFixed(2)
 }
 
 /** The Excel number format the workbook gives the cell (backend/workbook.py's
  *  number_format), shown in the spreadsheet's format box. */
 function numberFormat(column: string, v: number): string {
-  if (Number.isInteger(v)) return '0'
-  return column.startsWith('Freq') ? '0.00##' : '0.00'
+  if (column.startsWith('Freq')) return '0.00##'
+  return Number.isInteger(v) ? '0' : '0.00'
+}
+
+function isPass(v: ReportCell): boolean {
+  return typeof v === 'string' && v.trim().toLowerCase().startsWith('pass')
 }
 
 export function isFail(v: ReportCell): boolean {
   return typeof v === 'string' && v.trim().toLowerCase().startsWith('fail')
 }
 
-function valueCell(column: string, v: ReportCell): Cell | null {
+/** A reading that arrived as text ("15.78") as the number it is, as the
+ *  workbook writes it (backend/reports/sheets.py's as_number). Not MAC: an
+ *  all-digit MAC is an id and would lose its leading zeros. */
+function asNumber(column: string, v: ReportCell): ReportCell {
+  if (typeof v !== 'string' || column === 'MAC') return v
+  const t = v.trim()
+  return t !== '' && Number.isFinite(Number(t)) ? Number(t) : v
+}
+
+function valueCell(column: string, raw: ReportCell): Cell | null {
+  const v = asNumber(column, raw)
   if (v == null || v === '') return null
   if (typeof v === 'number') {
     return { ...BASE, v, m: cellText(column, v), ct: { fa: numberFormat(column, v), t: 'n' } }
@@ -81,15 +104,19 @@ interface Table {
 function tableCells(t: Table): CellWithRowAndCol[] {
   const out: CellWithRowAndCol[] = []
   t.columns.forEach((name, c) => {
-    out.push({ r: t.top, c, v: { ...BASE, v: name, m: name, bl: 1, bg: HEADER_BG, ct: { fa: '@', t: 's' } } })
+    out.push({ r: t.top, c, v: { ...BASE, v: name, m: name, bl: 1, bg: HEADER_BG, fc: HEADER_FC, ct: { fa: '@', t: 's' } } })
   })
   const verdictCol = t.columns.findIndex((c) => c === 'Verdict' || c === 'Result')
   t.rows.forEach((row, i) => {
     t.columns.forEach((name, c) => {
       const v = row[c] ?? null
-      const cell = valueCell(name, v)
+      // A banded row's empty cells carry the band too, or it breaks up.
+      const cell = valueCell(name, v) ?? (i % 2 ? { ...BASE } : null)
       if (!cell) return
+      if (i % 2) cell.bg = BAND_BG
+      cell.fc = CONTEXT.has(name) ? MUTED : INK
       if (c === verdictCol && isFail(v)) Object.assign(cell, { bg: BAD_BG, fc: BAD_FC })
+      else if (c === verdictCol && isPass(v)) Object.assign(cell, { bg: GOOD_BG, fc: GOOD_FC })
       out.push({ r: t.top + 1 + i, c, v: cell })
     })
   })
@@ -121,7 +148,10 @@ function sheetOf(name: string, order: number, t: Table, celldata: CellWithRowAnd
     celldata,
     row: lastRow + 1 + SPARE_ROWS,
     column: Math.max(MIN_COLS, t.columns.length + 4),
-    config: { columnlen: widths },
+    // The header row's height, and the Summary title's, as the workbook's.
+    config: { columnlen: widths, rowlen: { [String(t.top)]: 22, ...(order === 0 ? { 0: 32 } : {}) } },
+    // As the workbook: a formatted report, not a blank grid.
+    showGridLines: 0,
     // The header stays in view; on a test sheet the MAC column does too, as
     // the workbook's B2 freeze.
     frozen: order === 0
@@ -139,10 +169,10 @@ export function toWorkbook(rs: ReportSheets): Sheet[] {
   const top = facts.length + 2
   const summary: Table = { columns: rs.summary_columns, rows: rs.summary_rows, top }
   const head: CellWithRowAndCol[] = [
-    { r: 0, c: 0, v: { ...BASE, v: `${rs.product} test report`, m: `${rs.product} test report`, bl: 1, fs: 14 } },
+    { r: 0, c: 0, v: { ...BASE, v: `${rs.product} test report`, m: `${rs.product} test report`, bl: 1, fs: 18, fc: INK } },
     ...facts.flatMap(([k, v], i): CellWithRowAndCol[] => [
-      { r: i + 1, c: 0, v: { ...BASE, v: k, m: k, bl: 1, ct: { fa: '@', t: 's' } } },
-      { r: i + 1, c: 1, v: { ...BASE, v, m: v, ct: { fa: '@', t: 's' } } },
+      { r: i + 1, c: 0, v: { ...BASE, v: k, m: k, fc: MUTED, ct: { fa: '@', t: 's' } } },
+      { r: i + 1, c: 1, v: { ...BASE, v, m: v, fc: INK, ct: { fa: '@', t: 's' } } },
     ]),
   ]
   const sheets = [sheetOf(SUMMARY, 0, summary, [...head, ...tableCells(summary)], columnWidths(summary))]

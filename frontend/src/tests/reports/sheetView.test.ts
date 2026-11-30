@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { ReportSheets } from '../../api/reports'
-import { BAD_BG, HEADER_BG, SUMMARY, cellText, toWorkbook } from './sheetView'
+import { BAD_BG, BAND_BG, GOOD_BG, HEADER_BG, SUMMARY, cellText, toWorkbook } from './sheetView'
 
 const rs: ReportSheets = {
   product: 'Sonata', notes: '',
@@ -46,7 +46,9 @@ describe('toWorkbook', () => {
     expect(at(0, 2, 0)?.v).toBe('Runs')
     expect(at(0, 4, 0)).toMatchObject({ v: 'Run', bl: 1, bg: HEADER_BG })
     expect(at(0, 5, 2)).toMatchObject({ v: 'Fail', bg: BAD_BG })
-    expect(at(0, 6, 2)?.bg).toBeUndefined()
+    // A pass in green, on the second row's band otherwise.
+    expect(at(0, 6, 2)).toMatchObject({ bg: GOOD_BG })
+    expect(at(0, 6, 0)).toMatchObject({ bg: BAND_BG })
   })
 
   it('writes a test sheet header first and its rows under it', () => {

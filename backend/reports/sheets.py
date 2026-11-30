@@ -19,7 +19,7 @@ from typing import Any
 
 from openpyxl import Workbook
 from openpyxl.formatting.rule import FormulaRule
-from openpyxl.styles import Font
+from openpyxl.styles import Alignment, Font
 from openpyxl.utils import get_column_letter
 from pydantic import BaseModel
 
@@ -178,15 +178,39 @@ def build_sheets(prod: Product) -> ReportSheets:
 
 # --- workbook --------------------------------------------------------------
 
-TITLE_FONT = Font(bold=True, size=12)
+TITLE_FONT = Font(bold=True, size=18, color=wbk.INK)
+FACT_FONT = Font(color=wbk.MUTED)
+#: Who and when, beside the readings: quieter, as in the app's tables.
+_CONTEXT = {"MAC", "Unit", "Run", "Added"}
 _WIDE = {"MAC": 16, "Added": 20, "Unit": 14, "Test": 20}
+
+
+def as_number(v: Any) -> Any:
+    """A reading that arrived as text ("15.78", from an imported CSV) as the
+    number it is: Excel flagged every such cell "number stored as text",
+    left-aligned it, and would not sum or chart it."""
+    if isinstance(v, str):
+        t = v.strip()
+        try:
+            n = float(t)
+        except ValueError:
+            return v
+        if t and n == n and n not in (float("inf"), float("-inf")):
+            return int(n) if t.lstrip("+-").isdigit() else n
+    return v
 
 
 def _write_table(ws: Any, columns: list[str], rows: list[list[Cell]], top: int) -> None:
     wbk.write_header(ws, columns, row=top)
     for r, row in enumerate(rows, start=top + 1):
         for c, v in enumerate(row, start=1):
-            wbk.write_cell(ws, r, c, v, columns[c - 1])
+            # Not MAC: an all-digit MAC is an id, and "001122334455" would
+            # lose its leading zeros.
+            wbk.write_cell(ws, r, c, v if columns[c - 1] == "MAC" else as_number(v), columns[c - 1])
+            if columns[c - 1] in _CONTEXT:
+                ws.cell(row=r, column=c).font = wbk.MUTED_FONT
+    wbk.style_body(ws, top + 1, top + len(rows), len(columns))
+    wbk.page_setup(ws, top)
     wbk.set_widths(ws, columns)
     # Wider than their headers: a 12-digit MAC, a date and time, a nickname.
     for name, width in _WIDE.items():
@@ -197,19 +221,22 @@ def _write_table(ws: Any, columns: list[str], rows: list[list[Cell]], top: int) 
         ws.auto_filter.ref = f"A{top}:{get_column_letter(len(columns))}{max(last, top)}"
     for name in ("Verdict", "Result"):
         if name in columns:
-            _flag_fail(ws, columns.index(name) + 1, top + 1, last)
+            _flag_verdict(ws, columns.index(name) + 1, top + 1, last)
 
 
-def _flag_fail(ws: Any, col: int, first: int, last: int) -> None:
-    """The workbooks' red on a failed verdict, as a rule so an edited cell
-    follows (see backend/workbook.py's flag_bad_status)."""
+def _flag_verdict(ws: Any, col: int, first: int, last: int) -> None:
+    """The workbooks' red on a failed verdict and green on a pass, as rules
+    so an edited cell follows (see backend/workbook.py's flag_bad_status)."""
     if last < first:
         return
     letter = get_column_letter(col)
     ref = f"${letter}{first}"
+    cells = f"{letter}{first}:{letter}{last}"
     ws.conditional_formatting.add(
-        f"{letter}{first}:{letter}{last}",
-        FormulaRule(formula=[f'LEFT(LOWER({ref}),4)="fail"'], fill=wbk.BAD_FILL, font=wbk.BAD_FONT),
+        cells, FormulaRule(formula=[f'LEFT(LOWER({ref}),4)="fail"'], fill=wbk.BAD_FILL, font=wbk.BAD_FONT),
+    )
+    ws.conditional_formatting.add(
+        cells, FormulaRule(formula=[f'LEFT(LOWER({ref}),4)="pass"'], fill=wbk.GOOD_FILL, font=wbk.GOOD_FONT),
     )
 
 
@@ -218,13 +245,22 @@ def build_xlsx(prod: Product, app_version: str) -> bytes:
     wb = Workbook()
     ws = wb.active
     ws.title = SUMMARY_SHEET
-    ws.cell(row=1, column=1, value=f"{rs.product} test report").font = TITLE_FONT
+    title = ws.cell(row=1, column=1, value=f"{rs.product} test report")
+    title.font = TITLE_FONT
+    title.alignment = Alignment(vertical="center")
+    ws.row_dimensions[1].height = 32
     facts = rs.facts + [("App version", app_version)]
+    # The facts as a quiet label and its value, not a bold block: the title
+    # and the table are what the page is for.
     for i, (k, v) in enumerate(facts, start=2):
-        ws.cell(row=i, column=1, value=k).font = wbk.HEADER_FONT
-        ws.cell(row=i, column=2, value=v)
+        ws.cell(row=i, column=1, value=k).font = FACT_FONT
+        cell = ws.cell(row=i, column=2, value=as_number(v))
+        cell.font = Font(color=wbk.INK)
+        cell.alignment = Alignment(horizontal="left")
     top = len(facts) + 3
     _write_table(ws, rs.summary_columns, rs.summary_rows, top)
+    # The facts' labels sit over the narrow Run column.
+    ws.column_dimensions["A"].width = max(ws.column_dimensions["A"].width or 0, 14)
     ws.freeze_panes = f"A{top + 1}"
 
     for s in rs.sheets:

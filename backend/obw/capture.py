@@ -19,6 +19,7 @@ running, a max hold only ever rises.
 """
 
 from __future__ import annotations
+from ..spectrum.framing import frame
 
 from dataclasses import dataclass
 from typing import Any, Optional
@@ -57,9 +58,9 @@ def prepare(an: Any, center_hz: float, span_hz: float, rbw_hz: float, vbw_hz: fl
     problems = an.set_ref_offset(0)          # levels at the analyzer; path loss is added in software
     problems += an.set_attenuation(auto=True)
     problems += an.set_ref_level(ref_level_dbm)
-    problems += an.set_frequency(center_hz=center_hz, span_hz=span_hz)
-    problems += an.set_rbw(rbw_hz)
-    problems += an.set_vbw(vbw_hz)
+    # Span with RBW and VBW through frame(): after a Frequency Accuracy
+    # step's narrow RBW the span alone was refused (spectrum/framing.py).
+    problems += frame(an, center_hz, span_hz, rbw_hz, vbw_hz)
     # Follows span and RBW: a fixed time left from elsewhere could be too fast
     # for a narrow RBW and flatten the trace.
     problems += an.set_sweep_time(auto=True)

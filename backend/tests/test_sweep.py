@@ -7,6 +7,8 @@ from io import BytesIO
 import pytest
 from openpyxl import Workbook, load_workbook
 
+from backend import workbook as wbk
+
 from backend.sweep.export import (
     BEST_HEADERS, HEADERS, build_workbook, parse_workbook, rebuild_workbook,
 )
@@ -527,7 +529,7 @@ class TestWorkbookFormatting:
             assert ws.freeze_panes == "B2", name
             assert ws.auto_filter.ref and ws.auto_filter.ref.startswith("A1:"), name
             assert ws.cell(row=1, column=1).font.b, name
-            assert ws.cell(row=1, column=1).fill.fgColor.rgb.endswith("DDE5F0"), name
+            assert ws.cell(row=1, column=1).fill.fgColor.rgb.endswith(wbk.HEADER_BG), name
 
     def test_failed_status_is_flagged_and_current_is_colour_scaled(self) -> None:
         wb = load_workbook(BytesIO(build_workbook(

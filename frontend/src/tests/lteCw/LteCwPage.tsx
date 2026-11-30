@@ -221,6 +221,13 @@ export function LteCwPage({ protocol, group, active }: TestPageProps) {
 
   // Kept short: the message renders in a bubble that cannot escape the panel
   // it sits in, so a long one wraps into a block that covers the field above.
+  // A band to keep or tick fixes it: the field's mark opens Bands.
+  const bandsFix = (() => {
+    const v = asNum(earfcn)
+    return Number.isFinite(v)
+      && channelIssues([v], unit === 'earfcn', bands).some((i) => i.kind === 'several' || i.kind === 'unselected')
+  })()
+
   const channelError = (): string => {
     if (earfcn.trim() === '') return 'Enter a value'
     // Names the bands, so the fix (which to untick, or tick) is in the
@@ -320,7 +327,7 @@ export function LteCwPage({ protocol, group, active }: TestPageProps) {
 
   // `msg` is the whole message, blank case included — the channel field's
   // reason for being invalid depends on which unit it is in.
-  const validation = (value: string, valid: boolean, msg: string, key: string) => ({
+  const validation = (value: string, valid: boolean, msg: string, key: string, action?: { label: string; onClick: () => void }) => ({
     error: !valid,
     ...focusBind(key),
     InputProps: {
@@ -328,6 +335,7 @@ export function LteCwPage({ protocol, group, active }: TestPageProps) {
         <ValidationAdornment
           show={shouldShowValidation(value, valid, focusKey === key)}
           message={msg}
+          action={action}
         />
       ),
     },
@@ -416,7 +424,8 @@ export function LteCwPage({ protocol, group, active }: TestPageProps) {
               <LabeledField
                 label={unit === 'earfcn' ? 'EARFCN' : 'Frequency'}
                 hint={channelHint()} type="number" value={earfcn}
-                {...validation(earfcn, channelValid, channelError(), 'earfcn')}
+                {...validation(earfcn, channelValid, channelError(), 'earfcn',
+                  bandsFix && !busy ? { label: 'Edit Bands', onClick: () => setBandsOpen(true) } : undefined)}
                 onChange={(e) => setEarfcn(e.target.value)}
               />
               <LabeledField
@@ -470,6 +479,9 @@ export function LteCwPage({ protocol, group, active }: TestPageProps) {
         sx={{
           mt: 1, flexGrow: 1, minHeight: 0, flexDirection: 'column',
           display: tab === 'automation' ? 'flex' : 'none',
+          // Scrolls when the cards are taller than the window, rather than
+          // squeezing the Results table below its floor (ResultsFloor).
+          overflowY: 'auto', scrollbarGutter: 'stable', '& > *': { flexShrink: 0 },
         }}
       >
         <LteAutomationPanel

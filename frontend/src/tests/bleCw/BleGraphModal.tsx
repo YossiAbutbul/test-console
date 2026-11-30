@@ -26,9 +26,12 @@ interface Props {
   open: boolean
   onClose: () => void
   results: BleAutomationResultRow[]
+  /** What else tells points apart (the Voltage Sweep's supply voltage):
+   *  each value is its own line, crossed with the usual grouping. */
+  seriesOf?: (r: BleAutomationResultRow) => string
 }
 
-export function BleGraphModal({ open, onClose, results }: Props) {
+export function BleGraphModal({ open, onClose, results, seriesOf }: Props) {
   const chart = useChart()
   const { opts, theme } = chart
   const { status: ble } = useConnection()
@@ -48,28 +51,45 @@ export function BleGraphModal({ open, onClose, results }: Props) {
     const yOf = (r: BleAutomationResultRow) => (metric === 'power'
       ? r.measured_dbm
       : r.current_a == null ? null : r.current_a * 1000)
-    const groups = [...new Set(results.map(gOf))].sort((a, b) => a - b)
+    const groupName = (g: number) => (byFreq ? `param ${g}` : `${g} MHz`)
+    const cOf = (r: BleAutomationResultRow) => seriesOf?.(r) ?? ''
+    // Series order is first appearance, the order the run measured them in.
+    const configs: string[] = []
+    for (const r of results) if (!configs.includes(cOf(r))) configs.push(cOf(r))
+    const values = [...new Set(results.map(gOf))]
+    const idOf = (g: number, c: string) => `${g}|${c}`
+    const seen = new Map<string, { g: number; c: string }>()
+    for (const r of results) seen.set(idOf(gOf(r), cOf(r)), { g: gOf(r), c: cOf(r) })
+    const groups = [...seen.values()]
+      .sort((a, b) => a.g - b.g || configs.indexOf(a.c) - configs.indexOf(b.c))
+      .map((grp) => ({
+        ...grp,
+        // Name only what varies: one tone power over three voltages reads
+        // "3.24 V", not "param 31 · 3.24 V".
+        name: [values.length > 1 || configs.length === 1 ? groupName(grp.g) : null, configs.length > 1 ? grp.c : null]
+          .filter(Boolean).join(' · '),
+      }))
+    const index = new Map(groups.map((grp, i) => [idOf(grp.g, grp.c), i]))
     const rows = new Map<number, Record<string, number | null>>()
     for (const r of results) {
       const x = xOf(r)
       const row = rows.get(x) ?? { x }
       // A repeated point is a re-measurement; the latest reading stands, as
       // it does in the table.
-      row[`g${groups.indexOf(gOf(r))}`] = yOf(r)
+      row[`g${index.get(idOf(gOf(r), cOf(r)))}`] = yOf(r)
       rows.set(x, row)
     }
     return { data: [...rows.values()].sort((a, b) => (a.x as number) - (b.x as number)), groups }
-  }, [results, byFreq, metric])
+  }, [results, byFreq, metric, seriesOf])
 
   const xLabel = byFreq ? 'Freq [MHz]' : 'Power [param]'
   const yLabel = metric === 'power' ? 'Measured [dBm]' : 'Current [mA]'
-  const groupName = (g: number) => (byFreq ? `param ${g}` : `${g} MHz`)
   const yFmt = (v: number) => (metric === 'power' ? v.toFixed(2) : v.toFixed(1))
 
   const downloadPng = () => {
     const base = macSlug(ble?.address) || 'ble-cw-graph'
     const legend = opts.showLegend
-      ? groups.map((g, i) => ({ label: groupName(g), color: theme.seriesColor(i) }))
+      ? groups.map((g, i) => ({ label: g.name, color: theme.seriesColor(i) }))
       : []
     return chart.exportPng(`${base}-${metric}-${fileTimestamp()}.png`, legend)
   }
@@ -129,7 +149,7 @@ export function BleGraphModal({ open, onClose, results }: Props) {
               )}
               {groups.map((g, i) => (
                 <Line
-                  key={g} name={groupName(g)} type="linear" dataKey={`g${i}`}
+                  key={`g${i}`} name={g.name} type="linear" dataKey={`g${i}`}
                   stroke={theme.seriesColor(i)} strokeWidth={2}
                   dot={{ r: 3 }} activeDot={{ r: 5 }} connectNulls isAnimationActive={false}
                 />

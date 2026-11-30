@@ -154,6 +154,9 @@ export const GRID_GAP = 12
  *  Fixed, so the panel is the same size empty, mid-run and full, and the two
  *  pages' tables read as one control. */
 export const RESULTS_H = 240
+/** A page's Results card, on every page (ResultsFloor): fixed, and the
+ *  page scrolls past it. */
+export const RESULTS_MIN_H = 320
 export const CARD_PAD = 16
 export const TILE_PAD = 12
 

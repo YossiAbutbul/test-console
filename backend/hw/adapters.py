@@ -5,6 +5,7 @@ Install: pip install git+https://github.com/YossiAbutbul/rf-instrument-wrappers
 """
 
 from __future__ import annotations
+from ..spectrum.framing import frame
 
 import math
 from typing import Optional
@@ -267,9 +268,8 @@ class SpectrumPowerMeter(PowerMeter):
             # reference to the expected power (expect_dbm) also keeps the
             # mixer out of overload.
             problems += an.set_attenuation(auto=True)
-            problems += an.set_frequency(center_hz=freq_hz, span_hz=s.span_hz)
-            problems += an.set_rbw(s.rbw_hz)
-            problems += an.set_vbw(s.vbw_hz)
+            # Through frame(): see spectrum/framing.py.
+            problems += frame(an, freq_hz, s.span_hz, s.rbw_hz, s.vbw_hz)
             problems += an.set_detector(s.detector)
             problems += an.set_trace_mode("WRIT")  # a held trace would not follow the steps
             problems += an.set_marker_count(1)

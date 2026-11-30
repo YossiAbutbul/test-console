@@ -13,12 +13,15 @@ import {
 } from '../../store/voltageSweepStores'
 import { RunControls } from '../../ui'
 import { BleAutomationPanel } from '../bleCw/BleAutomationPanel'
+import { BleGraphModal } from '../bleCw/LazyBleGraphModal'
 import { useBleLink } from '../ble/useBleLink'
 import type { AutomationControls } from '../engine/useAutomationRun'
 import { BandsModal } from '../lte/BandsModal'
 import { useLteBands, useLteChannelUnit } from '../lte/channel'
 import { useLteModem } from '../lte/useLteModem'
 import { LteAutomationPanel } from '../lteCw/LteAutomationPanel'
+import { ResultsGraphModal } from '../power/LazyResultsGraphModal'
+import { lteChannelPoint } from '../power/graphSeries'
 import type { TestPageProps } from '../types'
 import { bleSupplyTest, lteSupplyTest, parseBleSupplyCsv, parseLteSupplyCsv } from './radioSupplyTests'
 import { VoltageSweepPanel } from './VoltageSweepPanel'
@@ -35,6 +38,9 @@ function storeOf(snapshot: { automation?: Record<string, unknown> }, persist: ()
 }
 const LTE_STORE = storeOf(lteSupplyCwPageSnapshot, persistLteSupplyCwPage)
 const BLE_STORE = storeOf(bleSupplyCwPageSnapshot, persistBleSupplyCwPage)
+
+/** A graph line's name: the voltage the row ran at. */
+const voltsOf = (r: { supply_v: number }) => `${r.supply_v} V`
 
 function Shell({ protocol, group, ctl, children }: {
   protocol: string
@@ -87,6 +93,16 @@ export function LteVoltageSweepPage({ protocol, group }: TestPageProps) {
         // The backend cycles the modem for the run and leaves it off.
         onEnd={() => modem.markOff()}
         onControlsChange={setCtl}
+        // A line per supply voltage, as on the LoRa Voltage Sweep; points
+        // named by band and EARFCN, as on the LTE CW page.
+        renderGraph={(results, open, onClose) => (
+          <ResultsGraphModal
+            open={open} onClose={onClose}
+            results={results.map((r) => ({
+              ...r, point: lteChannelPoint(r.band, r.earfcn, r.freq_mhz), series: voltsOf(r),
+            }))}
+          />
+        )}
         renderEditor={(store, view) => (
           <LteAutomationPanel
             modem={modem} unit={unit} bands={bands}
@@ -118,6 +134,12 @@ export function BleVoltageSweepPage({ protocol, group }: TestPageProps) {
         // The backend sets the tone power for the run; the page reads it again.
         onEnd={() => link.forget()}
         onControlsChange={setCtl}
+        renderGraph={(results, open, onClose) => (
+          <BleGraphModal open={open} onClose={onClose} results={results}
+            // The rows handed in are these results, so each has its voltage.
+            seriesOf={(r) => voltsOf(r as (typeof results)[number])}
+          />
+        )}
         renderEditor={(store, view) => (
           <BleAutomationPanel link={link} unit={unit} onUnitChange={setUnit} store={store} editor editorView={view} />
         )}

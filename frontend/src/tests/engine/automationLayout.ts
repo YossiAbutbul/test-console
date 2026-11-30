@@ -38,6 +38,16 @@ export const SweepActionsSlot = createContext<HTMLElement | null>(null)
  */
 export const SweepCompactContext = createContext(false)
 
+/**
+ * Inside the compact sweep's "Sweep settings" menu: each setting a row,
+ * its name in a column of its own (MENU_LABEL_W) and its control beside it.
+ * In the heading they sat as a line of bare controls; stacked in a menu the
+ * same controls read as an unlabelled pile -- a lone filter glyph that was
+ * LTE's Bands, which nobody found.
+ */
+export const SweepMenuContext = createContext(false)
+export const MENU_LABEL_W = 64
+
 /** A row template without its leading index track (every panel's `COLS`
  *  starts with it), for a compact sweep. */
 export const withoutIndex = (cols: string): string => cols.replace(/^\S+\s+/, '')

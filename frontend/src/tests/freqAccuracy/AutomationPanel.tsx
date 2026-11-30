@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from 'react'
+import { ResultsFloor } from '../../ui/ResultsFloor'
 import {
   Box, MenuItem, Stack, Table, TableBody, TableCell, TableHead, TableRow, Typography,
 } from '@mui/material'
@@ -12,6 +13,7 @@ import { clampSettleMs } from '../../lib/settle'
 import { selectOnFocus } from '../../lib/selectOnFocus'
 import { parseRangeSpec } from '../../lib/numericList'
 import { channelIssues, shortChannelIssue } from '../../lib/earfcn'
+import { ValidationAdornment } from '../../components/ValidationAdornment'
 import {
   FAIL_ROW_SX, HeadCell, MONO, MiniAction, NUM_CELL_SX, Section, TEXT, VerdictMark, VerdictTally,
   type VerdictFilter,
@@ -62,7 +64,7 @@ const LTE_COLS = '20px minmax(160px, 2fr) minmax(120px, 1.3fr) 112px 64px 32px'
 const LTE_MIN_TABLE_W = 20 + 160 + 120 + 112 + 64 + 32 + 5 * 8
 
 export function AutomationPanel({
-  radio, sweepAction, rows, onRowsChange, measure, onMeasureChange, results, planned, onResultsChange, disabled,
+  radio, sweepAction, rows, onRowsChange, measure, onMeasureChange, results, planned, onResultsChange, disabled, onEditBands,
 }: {
   radio: Radio
   /** LTE: the channel unit and bands, beside Add. */
@@ -78,6 +80,8 @@ export function AutomationPanel({
   /** Clear, Import and Undo: the results replaced wholesale. */
   onResultsChange: (next: AutoResult[]) => void
   disabled: boolean
+  /** LTE: opens Bands, from a frequency's mark when a band fixes it. */
+  onEditBands?: () => void
 }) {
   const { status: bleStatus } = useConnection()
   const { log } = useLog()
@@ -162,7 +166,7 @@ export function AutomationPanel({
           </Stack>
         }
       >
-        <FreqSweepTable radio={radio} rows={rows} onRowsChange={onRowsChange} disabled={disabled} />
+        <FreqSweepTable radio={radio} rows={rows} onRowsChange={onRowsChange} disabled={disabled} onEditBands={onEditBands} />
 
         <PlanFooter hint={!lte
           ? 'Freq / Power: "915" · "900-930:5" · "902.3,915" · Tolerance blank = no verdict'
@@ -183,86 +187,88 @@ export function AutomationPanel({
       {/* Grows into what the page leaves, as every Results card does, so the
           page ends on the shell's gutter like the others instead of 50 px up
           with a gap under a short table. */}
-      <Section
-        title="Results"
-        panel
-        grow
-        action={
-          // The kit's results keys, in the order every results panel has them.
-          <ResultsToolbar
-            onGraph={() => setGraphOpen(true)}
-            empty={results.length === 0}
-            running={disabled}
-            onExport={exportCsv}
-            report={() => ({
-              test: slug, title: `${radio.id} frequency accuracy`,
-              settings: reportSettings(), columns: reportHeader(lte),
-              rows: results.map((r, i) => reportRow(r, verdicts[i] ?? null, lte)),
-            })}
-            onImport={(f) => void importFile(f)}
-            undo={{
-              disabled: !undo,
-              title: undo?.label,
-              onUndo: () => {
-                if (!undo) return
-                onResultsChange(undo.rows)
-                setUndo(null)
-              },
-            }}
-            onClear={() => { keep('Undo clear'); setFilter('all'); onResultsChange([]) }}
-          />
-        }
-      >
-        <Box sx={{ mb: 1 }}>
-          <VerdictTally pass={pass} fail={fail} na={results.length - pass - fail}
-            measured={results.length} planned={planned} filter={filter} onFilter={setFilter} />
-        </Box>
-        <Table size="small" sx={{ '& tbody tr:last-of-type td': { borderBottom: 0 } }}>
-          <TableHead>
-            <TableRow>
-              <HeadCell label="#" />
-              <HeadCell label="Frequency" unit="MHz" numeric />
-              <HeadCell label="Power" unit="dBm" numeric />
-              {lte ? <HeadCell label="EARFCN" numeric /> : <HeadCell label="PA" />}
-              <HeadCell label="Measured" unit="MHz" numeric />
-              <HeadCell label="Error" unit="Hz" numeric />
-              <HeadCell label="Error" unit="ppm" numeric />
-              <HeadCell label="Level" unit="dBm" numeric />
-              <HeadCell label="Verdict" />
-            </TableRow>
-          </TableHead>
-          <TableBody>
-            {shown.length === 0 && (
+      <ResultsFloor>
+        <Section
+          title="Results"
+          panel
+          grow
+          action={
+            // The kit's results keys, in the order every results panel has them.
+            <ResultsToolbar
+              onGraph={() => setGraphOpen(true)}
+              empty={results.length === 0}
+              running={disabled}
+              onExport={exportCsv}
+              report={() => ({
+                test: slug, title: `${radio.id} frequency accuracy`,
+                settings: reportSettings(), columns: reportHeader(lte),
+                rows: results.map((r, i) => reportRow(r, verdicts[i] ?? null, lte)),
+              })}
+              onImport={(f) => void importFile(f)}
+              undo={{
+                disabled: !undo,
+                title: undo?.label,
+                onUndo: () => {
+                  if (!undo) return
+                  onResultsChange(undo.rows)
+                  setUndo(null)
+                },
+              }}
+              onClear={() => { keep('Undo clear'); setFilter('all'); onResultsChange([]) }}
+            />
+          }
+        >
+          <Box sx={{ mb: 1 }}>
+            <VerdictTally pass={pass} fail={fail} na={results.length - pass - fail}
+              measured={results.length} planned={planned} filter={filter} onFilter={setFilter} />
+          </Box>
+          <Table size="small" sx={{ '& tbody tr:last-of-type td': { borderBottom: 0 } }}>
+            <TableHead>
               <TableRow>
-                <TableCell colSpan={9} sx={{ ...TEXT.hint, color: 'text.secondary', py: 2 }}>
-                  {results.length === 0 ? 'Run the sweep to measure each frequency.' : 'No rows match the filter.'}
-                </TableCell>
+                <HeadCell label="#" />
+                <HeadCell label="Frequency" unit="MHz" numeric />
+                <HeadCell label="Power" unit="dBm" numeric />
+                {lte ? <HeadCell label="EARFCN" numeric /> : <HeadCell label="PA" />}
+                <HeadCell label="Measured" unit="MHz" numeric />
+                <HeadCell label="Error" unit="Hz" numeric />
+                <HeadCell label="Error" unit="ppm" numeric />
+                <HeadCell label="Level" unit="dBm" numeric />
+                <HeadCell label="Verdict" />
               </TableRow>
-            )}
-            {shown.map(({ r, v, i }) => (
-              <TableRow key={i} sx={v === 'fail' ? FAIL_ROW_SX : undefined} title={r.note || undefined}>
-                <TableCell>{i + 1}</TableCell>
-                <TableCell sx={NUM_CELL_SX}>{r.freqMhz.toFixed(4)}</TableCell>
-                <TableCell sx={NUM_CELL_SX}>{r.power}</TableCell>
-                {lte
-                  ? <TableCell sx={NUM_CELL_SX}>{r.earfcn ?? ''}</TableCell>
-                  : <TableCell>{PA_MODE_LABEL[r.paMode] ?? r.paMode}</TableCell>}
-                <TableCell sx={{ ...NUM_CELL_SX, fontFamily: MONO }}>
-                  {r.measuredHz != null ? mhzToHz(r.measuredHz) : ''}
-                </TableCell>
-                <TableCell sx={NUM_CELL_SX}>{r.errorHz != null ? formatErrorHz(r.errorHz) : ''}</TableCell>
-                <TableCell sx={NUM_CELL_SX}>{r.errorPpm != null ? r.errorPpm.toFixed(3) : ''}</TableCell>
-                <TableCell sx={NUM_CELL_SX}>{r.levelDbm != null ? r.levelDbm.toFixed(1) : ''}</TableCell>
-                <TableCell>
-                  {r.measuredHz == null
-                    ? <Box component="span" sx={{ color: 'error.main', fontSize: TEXT.label.fontSize }}>{r.note || 'Failed'}</Box>
-                    : <VerdictMark verdict={v} />}
-                </TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      </Section>
+            </TableHead>
+            <TableBody>
+              {shown.length === 0 && (
+                <TableRow>
+                  <TableCell colSpan={9} sx={{ ...TEXT.hint, color: 'text.secondary', py: 2 }}>
+                    {results.length === 0 ? 'Run the sweep to measure each frequency.' : 'No rows match the filter.'}
+                  </TableCell>
+                </TableRow>
+              )}
+              {shown.map(({ r, v, i }) => (
+                <TableRow key={i} sx={v === 'fail' ? FAIL_ROW_SX : undefined} title={r.note || undefined}>
+                  <TableCell>{i + 1}</TableCell>
+                  <TableCell sx={NUM_CELL_SX}>{r.freqMhz.toFixed(4)}</TableCell>
+                  <TableCell sx={NUM_CELL_SX}>{r.power}</TableCell>
+                  {lte
+                    ? <TableCell sx={NUM_CELL_SX}>{r.earfcn ?? ''}</TableCell>
+                    : <TableCell>{PA_MODE_LABEL[r.paMode] ?? r.paMode}</TableCell>}
+                  <TableCell sx={{ ...NUM_CELL_SX, fontFamily: MONO }}>
+                    {r.measuredHz != null ? mhzToHz(r.measuredHz) : ''}
+                  </TableCell>
+                  <TableCell sx={NUM_CELL_SX}>{r.errorHz != null ? formatErrorHz(r.errorHz) : ''}</TableCell>
+                  <TableCell sx={NUM_CELL_SX}>{r.errorPpm != null ? r.errorPpm.toFixed(3) : ''}</TableCell>
+                  <TableCell sx={NUM_CELL_SX}>{r.levelDbm != null ? r.levelDbm.toFixed(1) : ''}</TableCell>
+                  <TableCell>
+                    {r.measuredHz == null
+                      ? <Box component="span" sx={{ color: 'error.main', fontSize: TEXT.label.fontSize }}>{r.note || 'Failed'}</Box>
+                      : <VerdictMark verdict={v} />}
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </Section>
+      </ResultsFloor>
 
       <FreqGraphModal open={graphOpen} onClose={() => setGraphOpen(false)} results={results} slug={slug} />
     </>
@@ -274,11 +280,12 @@ export function AutomationPanel({
  * Sweep card shows them, and without the card, where a Test Sequence step
  * shows them inside its own.
  */
-export function FreqSweepTable({ radio, rows, onRowsChange, disabled }: {
+export function FreqSweepTable({ radio, rows, onRowsChange, disabled, onEditBands }: {
   radio: Radio
   rows: PlanRowSpec[]
   onRowsChange: (next: PlanRowSpec[]) => void
   disabled: boolean
+  onEditBands?: () => void
 }) {
   const lte = radio.id === 'LTE'
   const cols = lte ? LTE_COLS : COLS
@@ -301,11 +308,15 @@ export function FreqSweepTable({ radio, rows, onRowsChange, disabled }: {
         const badTol = !limitValid(r.tolPpm)
         const n = rowPointCount(r, radio)
         // Names the bands, so the fix (which to untick, or tick) is in it.
-        const freqHelp = !badFreq ? undefined
+        const issues = badFreq && radio.id === 'LTE' ? channelIssues(parseRangeSpec(r.freq), byEarfcn, radio.bands) : []
+        const freqHelp = !badFreq ? ''
           : radio.id === 'LTE'
-            ? shortChannelIssue(channelIssues(parseRangeSpec(r.freq), byEarfcn, radio.bands))
+            ? shortChannelIssue(issues)
               || (byEarfcn ? 'Try 18900 or 18700-19100:200' : 'Try 1880 or 1860-1900:20')
             : 'Try 915, 902.3,915 or 902.3-927.5:0.2'
+        // A band to keep or tick fixes it: the mark opens Bands.
+        const bandsFix = !disabled && onEditBands
+          && issues.some((x) => x.kind === 'several' || x.kind === 'unselected')
         return (
           <PlanRow key={i} cols={cols} n={i + 1}
             readout={`${n} point${n === 1 ? '' : 's'}`}
@@ -313,7 +324,18 @@ export function FreqSweepTable({ radio, rows, onRowsChange, disabled }: {
             removeDisabled={disabled || rows.length <= 1}>
             <CellField value={r.freq} disabled={disabled}
               placeholder={!lte ? '915 or 900-930' : byEarfcn ? '18900 or 18700-19100:200' : '1880 or 1860-1900:20'}
-              error={badFreq} onFocus={selectOnFocus} title={freqHelp}
+              error={badFreq} onFocus={selectOnFocus}
+              // The bubble and mark every other channel field has, in place
+              // of the browser's title tooltip it used to show.
+              InputProps={{
+                endAdornment: (
+                  <ValidationAdornment
+                    show={badFreq && r.freq.trim() !== ''}
+                    message={freqHelp}
+                    action={bandsFix ? { label: 'Edit Bands', onClick: onEditBands } : undefined}
+                  />
+                ),
+              }}
               onChange={(e) => update(i, { freq: e.target.value })} />
             <CellField value={r.power} placeholder={lte ? '23 or 10,23' : '14 or 0,16,30'} disabled={disabled}
               error={badPower} onFocus={selectOnFocus}

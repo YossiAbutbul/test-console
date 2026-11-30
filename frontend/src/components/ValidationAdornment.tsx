@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef } from 'react'
-import { Box, InputAdornment } from '@mui/material'
+import { Box, IconButton, InputAdornment, Tooltip } from '@mui/material'
 // Outlined, not the Rounded family's filled disc: a solid info mark beside the
 // grey Scan key read as heavier than the key itself.
 import InfoOutlinedIcon from '@mui/icons-material/InfoOutlined'
@@ -44,7 +44,16 @@ function clipRect(from: HTMLElement): { top: number; bottom: number } {
   return { top: 0, bottom: window.innerHeight }
 }
 
-export function ValidationAdornment({ show, message }: { show: boolean; message: string }) {
+export function ValidationAdornment({ show, message, action }: {
+  show: boolean
+  message: string
+  /** What fixes it, when that is somewhere else (LTE's Bands): the mark
+   *  becomes a key for it, named in a hover tooltip like every other key's
+   *  (a portaled one, so no panel clips it). A channel in two selected
+   *  bands was flagged in a Test Sequence step whose Bands sat in a menu
+   *  behind the sweep's settings key, and the operator found no way to it. */
+  action?: { label: string; onClick: () => void }
+}) {
   const anchorRef = useRef<HTMLDivElement | null>(null)
   const bubbleRef = useRef<HTMLDivElement | null>(null)
 
@@ -79,7 +88,18 @@ export function ValidationAdornment({ show, message }: { show: boolean; message:
   if (!show) return null
   return (
     <InputAdornment ref={anchorRef} position="end" sx={{ position: 'relative', overflow: 'visible' }}>
-      <InfoOutlinedIcon sx={{ fontSize: 17, color: 'error.main' }} />
+      {action ? (
+        <Tooltip title={action.label}>
+          <IconButton
+            size="small" aria-label={action.label} onClick={action.onClick}
+            sx={{ p: 0.25, mr: -0.25, color: 'error.main' }}
+          >
+            <InfoOutlinedIcon sx={{ fontSize: 17 }} />
+          </IconButton>
+        </Tooltip>
+      ) : (
+        <InfoOutlinedIcon sx={{ fontSize: 17, color: 'error.main' }} />
+      )}
       <Box
         ref={bubbleRef}
         role="alert"
@@ -109,8 +129,10 @@ export function ValidationAdornment({ show, message }: { show: boolean; message:
           boxShadow: 3,
           // Above the fields it overlaps. It cannot escape an ancestor's
           // overflow whatever this is set to — hence the width cap above and
-          // the flip below, which are what actually keep it on screen.
-          zIndex: 20,
+          // the flip below, which are what actually keep it on screen. Over a
+          // tab row or sticky head beside it (a Test Sequence step's tabs
+          // covered it at 20), and still under the app bar and dialogs (1100+).
+          zIndex: 100,
           pointerEvents: 'none',
           // Arrow, pointing back at the field from whichever side it ended up.
           '&::after': {

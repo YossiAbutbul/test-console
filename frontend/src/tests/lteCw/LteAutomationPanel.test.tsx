@@ -97,6 +97,8 @@ describe('LTE CW channel unit during a run', () => {
     installFakeBackend({ ...fakeSequence().routes, 'GET /runs/active': () => ({ run: active }) })
     renderWithApp(<UnitHarness />)
 
+    // The unit and Bands sit in the Sweep settings menu.
+    act(() => screen.getByRole('button', { name: 'Sweep settings' }).click())
     const mhz = await screen.findByRole('button', { name: 'MHz' })
     await waitFor(() => expect((mhz as HTMLButtonElement).disabled).toBe(true))
     expect((screen.getByRole('button', { name: 'Bands in use' }) as HTMLButtonElement).disabled).toBe(true)

@@ -26,6 +26,8 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import {
   PreflightDialog, type PreflightPathLoss, type PreflightStep, type PreflightVerb,
 } from '../../components/PreflightDialog'
+import { PowerSourceDialog, type PowerSourceItem } from '../../components/PowerSourceDialog'
+import type { PowerSourceState } from '../../lib/powerSource'
 import {
   CONNECT_TIMEOUT_MS, useInstrumentsActions, useInstrumentsState,
   type InstrumentId,
@@ -40,6 +42,10 @@ export interface PreflightRunOptions {
    * place, for the one frequency on screen.
    */
   freqsMhz?: number[]
+  /** In place of the instruments the hook was given: a Test Sequence's,
+   *  worked out again after the power source was asked (usePowerSourceGate),
+   *  without waiting for the page to render with it. */
+  instruments?: InstrumentId[]
 }
 
 export interface Preflight {
@@ -51,6 +57,9 @@ export interface Preflight {
   run: (opts?: PreflightRunOptions) => Promise<boolean>
   /** Why the last `run` resolved `false`, for the caller's log line. */
   cancelNote: () => string
+  /** "Measure power from", asked before the run (usePowerSourceGate). The
+   *  chosen values in the items' order, or null when cancelled. */
+  askPower: (items: PowerSourceItem[]) => Promise<PowerSourceState[] | null>
   /** Render this somewhere in the page. */
   dialog: ReactNode
 }
@@ -112,7 +121,7 @@ export function useInstrumentPreflight(
   }, [])
 
   const run = useCallback(async (opts?: PreflightRunOptions): Promise<boolean> => {
-    const ids = requiredKey ? (requiredKey.split(',') as InstrumentId[]) : []
+    const ids = opts?.instruments ?? (requiredKey ? (requiredKey.split(',') as InstrumentId[]) : [])
     if (ids.length === 0) return true
     // A preflight is already deciding; ignore the extra press.
     if (inFlight.current) return false
@@ -202,7 +211,25 @@ export function useInstrumentPreflight(
         : 'instruments not connected'
   }, [])
 
+  // The power source question: its own dialog, before this one opens.
+  const [powerItems, setPowerItems] = useState<PowerSourceItem[] | null>(null)
+  const answerPower = useRef<((v: PowerSourceState[] | null) => void) | null>(null)
+  const askPower = useCallback((items: PowerSourceItem[]) => {
+    // A second press while it is up keeps the first question.
+    if (answerPower.current) return Promise.resolve(null)
+    setPowerItems(items)
+    return new Promise<PowerSourceState[] | null>((resolve) => { answerPower.current = resolve })
+  }, [])
+  const powerAnswered = (v: PowerSourceState[] | null) => {
+    setPowerItems(null)
+    const resolve = answerPower.current
+    answerPower.current = null
+    resolve?.(v)
+  }
+
   const dialog = (
+    <>
+    <PowerSourceDialog items={powerItems} onStart={powerAnswered} onCancel={() => powerAnswered(null)} />
     <PreflightDialog
       open={open}
       steps={steps}
@@ -215,7 +242,8 @@ export function useInstrumentPreflight(
       onCancel={() => settle(false)}
       onOpenInstruments={() => { settle(false); setOpen(true) }}
     />
+    </>
   )
 
-  return { run, cancelNote, dialog }
+  return { run, cancelNote, askPower, dialog }
 }

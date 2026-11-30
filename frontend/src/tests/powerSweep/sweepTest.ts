@@ -161,6 +161,14 @@ export const modeSweepTest: SweepTest<ModeSweepRaw, ModeSweepSettings, PlanPoint
       ...(raw.specDetector != null ? { detector: raw.specDetector } : {}),
     }),
   }),
+  // This page keeps its source as its own saved fields (PowerSweepPage).
+  writePowerSource: (raw, p) => {
+    raw.powerSource = p.source
+    raw.specSpanKhz = p.spanKhz
+    raw.specRbwKhz = p.rbwKhz
+    raw.specVbwKhz = p.vbwKhz
+    raw.specDetector = p.detector
+  },
   plan: planOf,
   problem: (s) => {
     if (freqOf(s) == null) return 'the frequency must be a positive number of MHz'

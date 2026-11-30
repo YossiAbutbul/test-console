@@ -118,6 +118,8 @@ export function SupplyCwPanel({ onControlsChange, store = PAGE_STORE, editor = f
     plannedMs: estimatedRunMs,
     ready: problem == null,
     preflight,
+    // Asked again as Run is pressed (components/PowerSourceDialog).
+    powerSource: { value: powerSrc, onChange: setPowerSrc },
     wire: () => wireStep(supplyCwTest, settings),
     passive: editor,
     refuse: () => (editor ? 'these are a Test Sequence step’s settings' : null),
@@ -174,9 +176,9 @@ export function SupplyCwPanel({ onControlsChange, store = PAGE_STORE, editor = f
         </Box>
       )}
 
-      {/* A floor for the table, as on the Occupied BW page: the page scrolls
-          rather than squeeze it to a few rows. */}
-      {!editor && <Box sx={{ flex: '1 0 auto', minHeight: 320, display: 'flex', flexDirection: 'column' }}>
+      {/* The Results card sets its own height, the same on every page
+          (ResultsFloor). */}
+      {!editor && <Box sx={{ display: 'flex', flexDirection: 'column' }}>
       <ResultsCard
         guard={run.guard}
         results={results}

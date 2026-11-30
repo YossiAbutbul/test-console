@@ -9,8 +9,20 @@
  */
 import { act, screen } from '@testing-library/react'
 
-/** Wait for the preflight's Run anyway and press it. */
+/** Wait for the preflight's Run anyway and press it -- first starting with
+ *  the source "Measure power from" offers, when the run measures power
+ *  (components/PowerSourceDialog). */
 export async function runAnyway(): Promise<void> {
+  const first = await screen.findByRole('button', { name: /^(start run|run anyway)$/i }, { timeout: 5000 })
+  act(() => first.click())
+  if (/run anyway/i.test(first.textContent ?? '')) return
   const key = await screen.findByRole('button', { name: /run anyway/i }, { timeout: 5000 })
+  act(() => key.click())
+}
+
+/** Start with the source "Measure power from" offers, for a test whose run
+ *  needs no other answer. */
+export async function startWithPowerSource(): Promise<void> {
+  const key = await screen.findByRole('button', { name: /^start run$/i }, { timeout: 5000 })
   act(() => key.click())
 }

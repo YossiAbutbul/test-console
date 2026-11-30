@@ -145,7 +145,7 @@ def _write_best_sheet(ws: Worksheet, buckets: dict[int, list[ResultRow]]) -> Non
         group = buckets[level]
         best = _cheapest(group)
         wbk.write_cell(ws, last, 1, level)
-        ws.cell(row=last, column=1).font = wbk.HEADER_FONT
+        ws.cell(row=last, column=1).font = wbk.LABEL_FONT
         if best is None:
             # Kept rather than dropped: the level was reached, the file should
             # say so, and say why it has no recommendation.

@@ -24,7 +24,7 @@ import { useBleLink } from '../ble/useBleLink'
 import { useLteModem } from '../lte/useLteModem'
 import { useRunReporter } from '../engine/useRunReporter'
 import { useInstrumentPreflight } from '../engine/useInstrumentPreflight'
-import { wireStep, type SetupId } from '../engine/sweepTest'
+import { powerSourceOfResolved, wireStep, writePowerSource, type SetupId } from '../engine/sweepTest'
 import { suiteTest } from './catalog'
 import { DEFAULT_SETUPS, unwirePathLoss, wirePathLoss } from './setups'
 import { stepVerdict, type StepOutcome } from './suiteVerdict'
@@ -69,6 +69,9 @@ interface Options {
   onResult: (uid: string, r: StepResult) => void
   /** Called as a run starts (or is picked back up), to clear the last run's results. */
   onStart: () => void
+  /** A step's settings were written here (its power source, chosen as Run
+   *  was pressed): for the page to save and show them. */
+  onSettingsEdited?: () => void
 }
 
 /** A step's outcome as the page's tables read it. A step still running is
@@ -82,7 +85,7 @@ function outcomeOf(o: SequenceStepOutcome): StepOutcome {
   }
 }
 
-export function useFullRun({ steps, bench, setupLoss, onBench, onResult, onStart }: Options) {
+export function useFullRun({ steps, bench, setupLoss, onBench, onResult, onStart, onSettingsEdited }: Options) {
   const { points: lossPoints, defaultDb } = usePathLoss()
   const reporter = useRunReporter('Test Sequence', 'Automation', 'steps')
   const notify = useNotify()
@@ -122,9 +125,9 @@ export function useFullRun({ steps, bench, setupLoss, onBench, onResult, onStart
   } : null)
 
   // The latest of everything the run reads, so the callbacks keep one identity.
-  const latest = useRef({ steps, bench, setupLoss, onBench, onResult, onStart, lossPoints, defaultDb, preflight })
+  const latest = useRef({ steps, bench, setupLoss, onBench, onResult, onStart, onSettingsEdited, lossPoints, defaultDb, preflight })
   useEffect(() => {
-    latest.current = { steps, bench, setupLoss, onBench, onResult, onStart, lossPoints, defaultDb, preflight }
+    latest.current = { steps, bench, setupLoss, onBench, onResult, onStart, onSettingsEdited, lossPoints, defaultDb, preflight }
   })
 
   /**
@@ -282,7 +285,14 @@ export function useFullRun({ steps, bench, setupLoss, onBench, onResult, onStart
       out.push({ uid: s.uid, ...wireStep(t, r, s.name?.trim() || t.label) })
     }
     if (out.length === 0) return
-    if (!(await L.preflight.run())) {
+    // From the steps as they are now, not as of the last render: the power
+    // source asked a moment ago may have changed what reads power.
+    const instruments = new Set<InstrumentId>()
+    for (const s of L.steps.filter((x) => x.enabled !== false)) {
+      const t = suiteTest(s.testId)
+      if (t) for (const id of t.instruments(t.resolve(s.settings))) instruments.add(id)
+    }
+    if (!(await L.preflight.run({ instruments: [...instruments] }))) {
       reporter.note('Run cancelled: instruments not connected', 'warn')
       return
     }
@@ -317,6 +327,38 @@ export function useFullRun({ steps, bench, setupLoss, onBench, onResult, onStart
     setStatus(st)
   }, [reporter, notify])
 
+  /**
+   * "Measure power from" for each enabled step that measures power, in one
+   * dialog (components/PowerSourceDialog). A source changed there is written
+   * into the step's settings, which the start then reads. False when
+   * cancelled.
+   */
+  const askPowerSources = useCallback(async (): Promise<boolean> => {
+    const L = latest.current
+    const asked = L.steps.filter((s) => s.enabled !== false).flatMap((s) => {
+      const t = suiteTest(s.testId)
+      const value = t ? powerSourceOfResolved(t.resolve(s.settings)) : undefined
+      return t && value ? [{ s, t, value, label: s.name?.trim() || t.label }] : []
+    })
+    if (asked.length === 0) return true
+    const got = await L.preflight.askPower(asked.map((a) => ({ key: a.s.uid, label: a.label, value: a.value })))
+    if (!got) {
+      reporter.note('Run cancelled: power source not confirmed', 'warn')
+      return false
+    }
+    let edited = false
+    asked.forEach((a, i) => {
+      const next = got[i]
+      const v = a.value
+      if (next.source === v.source && next.spanKhz === v.spanKhz && next.rbwKhz === v.rbwKhz
+        && next.vbwKhz === v.vbwKhz && next.detector === v.detector) return
+      writePowerSource(a.t, a.s.settings as Record<string, unknown>, next)
+      edited = true
+    })
+    if (edited) latest.current.onSettingsEdited?.()
+    return true
+  }, [reporter])
+
   const startingRef = useRef(false)
   const start = useCallback(async () => {
     // A second press during preflight or the start request is ignored, not
@@ -324,8 +366,10 @@ export function useFullRun({ steps, bench, setupLoss, onBench, onResult, onStart
     if (startingRef.current) return
     startingRef.current = true
     setStarting(true)
-    try { await startNow() } finally { startingRef.current = false; setStarting(false) }
-  }, [startNow])
+    try {
+      if (await askPowerSources()) await startNow()
+    } finally { startingRef.current = false; setStarting(false) }
+  }, [startNow, askPowerSources])
 
   const stop = useCallback(() => {
     setStopAsked(true)

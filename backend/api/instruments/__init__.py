@@ -26,6 +26,7 @@ from ._bus import bus
 from ._state import state
 from ...hw.adapters import SpectrumPowerMeter
 from ...hw.base import MeasurementError
+from ...spectrum.framing import frame
 from ...sweep.models import SpectrumSettings
 
 log = logging.getLogger(__name__)
@@ -169,12 +170,17 @@ def _apply_changed(an, have: dict, want: dict) -> None:
     problems: list[str] = []
     if want["center_hz"] != have.get("center_hz"):
         problems += an.set_frequency(center_hz=want["center_hz"])
+    span: list[str] = []
     if want["span_hz"] != have.get("span_hz"):
-        problems += an.set_frequency(span_hz=want["span_hz"])
+        span = an.set_frequency(span_hz=want["span_hz"])
     if want["rbw_hz"] != have.get("rbw_hz"):
         problems += an.set_rbw(want["rbw_hz"])
     if want["vbw_hz"] != have.get("vbw_hz"):
         problems += an.set_vbw(want["vbw_hz"])
+    if span:
+        # Refused under the RBW last left (spectrum/framing.py): sent again
+        # with this read's bandwidths in.
+        problems += frame(an, None, want["span_hz"], want["rbw_hz"], want["vbw_hz"])
     if want["detector"] != have.get("detector"):
         problems += an.set_detector(want["detector"])
     if problems:

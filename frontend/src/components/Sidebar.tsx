@@ -104,6 +104,40 @@ function pageRank(id: string): number {
   return i < 0 ? PAGE_ORDER.length : i
 }
 
+/** Where the tree's trunk runs, under the heading's first letter, and how
+ *  far in the pages sit from the sidebar's edge. */
+const TREE_TRUNK_X = 11
+const TREE_INDENT = 22
+
+/** `a` moved `t` of the way to `b`, both #RRGGBB, as one opaque colour.
+ *  The tree's lines are opaque on purpose: the elbow and the trunk overlap
+ *  for half a row, and a translucent line drew that half twice as dark. */
+function mixHex(a: string, b: string, t: number): string {
+  const ch = (h: string, i: number) => parseInt(h.slice(1 + 2 * i, 3 + 2 * i), 16)
+  return `#${[0, 1, 2].map((i) => Math.round(ch(a, i) + (ch(b, i) - ch(a, i)) * t).toString(16).padStart(2, '0')).join('')}`
+}
+
+/** One page's branch: an elbow from the trunk to the row's middle, and the
+ *  trunk carried on to the next page, except below the last. */
+function branchSx(line: string) {
+  return {
+    position: 'relative',
+    '&::before': {
+      content: '""', position: 'absolute', pointerEvents: 'none',
+      left: TREE_TRUNK_X - TREE_INDENT, top: 0, height: '50%',
+      width: TREE_INDENT - TREE_TRUNK_X - 3,
+      borderLeft: `1.5px solid ${line}`, borderBottom: `1.5px solid ${line}`,
+      // A small radius: at 8 px the elbow read as a curve, not a corner.
+      borderBottomLeftRadius: 4,
+    },
+    '&:not(:last-of-type)::after': {
+      content: '""', position: 'absolute', pointerEvents: 'none',
+      left: TREE_TRUNK_X - TREE_INDENT, top: 0, bottom: 0,
+      borderLeft: `1.5px solid ${line}`,
+    },
+  } as const
+}
+
 function useProtocolTree(): ProtocolTree {
   return useMemo(() => {
     // Rig-level pages sit below the protocols: they are not part of any
@@ -862,12 +896,9 @@ export function Sidebar({ activeId, onSelect, open, floating, onClose }: Sidebar
                   px: 1, height: 28, borderRadius: '6px',
                   color: s.textDim,
                   cursor: 'pointer',
-                  // The chevron shows on hover, as in Finder: a section header
-                  // that always carried one read as a control first and a
-                  // heading second. A closed section keeps it, as the sign
-                  // there is more inside.
-                  '& .sb-chev': { opacity: protoExp ? 0 : 1, transition: 'opacity .15s' },
-                  '&:hover .sb-chev, &:focus-visible .sb-chev': { opacity: 1 },
+                  // The chevron always shows: hover-only, as in Finder, hid
+                  // that an open section folds at all. Its turn says which
+                  // way it is.
                   '&:focus-visible': { outline: 'none', bgcolor: s.hover },
                 }}
               >
@@ -879,9 +910,15 @@ export function Sidebar({ activeId, onSelect, open, floating, onClose }: Sidebar
                 >
                   <ChevronRightIcon sx={{ fontSize: 16 }} />
                 </Box>
-                {folded && <TabBadge badge={folded} sx={{ top: 1, right: 22 }} />}
+                {folded && <TabBadge badge={folded} sx={{ right: 26 }} />}
               </Stack>
               <Collapse in={protoExp} unmountOnExit>
+                {/* A branch from the heading to each page, as a tree: the
+                    three protocols list the same page names, and as one flat
+                    grey list it was hard to see where LoRa ended and LTE
+                    began. The trunk runs down the left; each page leaves it
+                    on a rounded elbow, and the last page's elbow ends it. */}
+                <Box sx={{ pl: `${TREE_INDENT}px`, '& > *': branchSx(mixHex(s.bg, s.textDim, 0.22)) }}>
                 {mods.map((m) => {
                   const sel = m.id === activeId
                   // Greyed out rather than hidden, so the sidebar reads the
@@ -939,6 +976,7 @@ export function Sidebar({ activeId, onSelect, open, floating, onClose }: Sidebar
                     </Tooltip>
                   )
                 })}
+                </Box>
               </Collapse>
             </Box>
           )

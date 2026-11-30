@@ -144,6 +144,8 @@ export function AutomationPanel({
     plannedMs: estimatedRunMs,
     ready: loraCwTest.problem(settings) == null,
     preflight,
+    // Asked again as Run is pressed (components/PowerSourceDialog).
+    powerSource: { value: powerSrc, onChange: setPowerSrc },
     wire: () => wireStep(loraCwTest, settings),
     passive: editor,
     refuse: () => (editor ? 'these are a Test Sequence step’s settings' : hasBackend ? null : 'not available for this radio yet'),

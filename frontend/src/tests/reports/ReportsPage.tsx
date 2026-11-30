@@ -30,6 +30,7 @@ import CheckIcon from '@mui/icons-material/CheckRounded'
 import DeleteIcon from '@mui/icons-material/DeleteRounded'
 import RemoveRunIcon from '@mui/icons-material/PlaylistRemoveRounded'
 import GridIcon from '@mui/icons-material/GridOnRounded'
+import { ExcelIcon } from '../../ui/ExcelIcon'
 import { Workbook } from '@fortune-sheet/react'
 import '@fortune-sheet/react/dist/index.css'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -125,7 +126,7 @@ export function ReportsPage({ protocol, group }: TestPageProps) {
           <Tooltip title={prod ? '' : 'Create a report first'}>
             <span>
               <Button variant="contained" disabled={!prod || exportXlsx.isPending}
-                startIcon={exportXlsx.isPending ? <KeySpinner /> : <GridIcon />}
+                startIcon={exportXlsx.isPending ? <KeySpinner /> : <ExcelIcon />}
                 onClick={() => exportXlsx.mutate()} sx={actionSx(ACTION_W.wide)}>
                 Export Excel
               </Button>

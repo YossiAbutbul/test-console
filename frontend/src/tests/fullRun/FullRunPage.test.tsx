@@ -64,6 +64,14 @@ function renderPage() {
 }
 
 /** The header's Run key, by its label: its accessible name is the tooltip's. */
+/** Run, then Start Run on "Measure power from" when a step measures power
+ *  (components/PowerSourceDialog), with each step's source as it is. */
+const pressRun = async () => {
+  act(() => { fireEvent.click(runButton()) })
+  const start = await screen.findByRole('button', { name: /^start run$/i }, { timeout: 1500 }).catch(() => null)
+  if (start) act(() => { start.click() })
+}
+
 const runButton = () => {
   const b = [...document.querySelectorAll('button')].find((x) => /Run sequence|Running|Needs|Not ready|Rig busy/.test(x.textContent ?? ''))
   if (!b) throw new Error('no Run key')
@@ -90,7 +98,7 @@ describe('Full Run page', () => {
     expect(screen.getAllByText('re-cable from Main')).toHaveLength(1)
 
     await waitFor(() => expect((runButton() as HTMLButtonElement).disabled).toBe(false))
-    act(() => { fireEvent.click(runButton()) })
+    await pressRun()
 
     // The backend runs both LoRa steps, then waits at the cable.
     await screen.findByText('Re-cable the bench', undefined, { timeout: 8000 })
@@ -142,7 +150,7 @@ describe('Full Run page', () => {
     })
     renderPage()
     await waitFor(() => expect((runButton() as HTMLButtonElement).disabled).toBe(false))
-    act(() => { fireEvent.click(runButton()) })
+    await pressRun()
     await waitFor(() => expect(fullRunSnapshot.results?.f?.outcome.verdict).toBe('fail'), { timeout: 8000 })
 
     expect(seq.bodies[0].steps[0]).toMatchObject({
@@ -181,7 +189,7 @@ describe('Full Run page', () => {
     const backend = installFakeBackend(seq.routes)
     renderPage()
     await waitFor(() => expect((runButton() as HTMLButtonElement).disabled).toBe(false))
-    act(() => { fireEvent.click(runButton()) })
+    await pressRun()
     await screen.findByText('Re-cable the bench', undefined, { timeout: 8000 })
 
     act(() => { fireEvent.click(screen.getByRole('button', { name: 'Stop run' })) })
@@ -205,7 +213,7 @@ describe('Full Run page', () => {
     const backend = installFakeBackend(seq.routes)
     renderPage()
     await waitFor(() => expect((runButton() as HTMLButtonElement).disabled).toBe(false))
-    act(() => { fireEvent.click(runButton()) })
+    await pressRun()
     await waitFor(() => expect(fullRunSnapshot.results?.a?.rows).toHaveLength(1), { timeout: 8000 })
     act(() => { fireEvent.click(stopButton()) })
     await waitFor(() => expect((runButton() as HTMLButtonElement).disabled).toBe(false), { timeout: 8000 })
@@ -280,7 +288,7 @@ describe('Full Run page', () => {
     installFakeBackend(seq.routes)
     renderPage()
     await waitFor(() => expect((runButton() as HTMLButtonElement).disabled).toBe(false))
-    act(() => { fireEvent.click(runButton()) })
+    await pressRun()
     await waitFor(() => expect(fullRunSnapshot.results?.a?.outcome.verdict).toBe('pass'), { timeout: 8000 })
     await waitFor(() => expect((runButton() as HTMLButtonElement).disabled).toBe(false), { timeout: 8000 })
     // Not sent, so no re-cable prompt.
@@ -299,7 +307,7 @@ describe('Full Run page', () => {
     installFakeBackend(seq.routes)
     renderPage()
     await waitFor(() => expect((runButton() as HTMLButtonElement).disabled).toBe(false))
-    act(() => { fireEvent.click(runButton()) })
+    await pressRun()
 
     // Step a has failed; step b is under way.
     const capsule = await screen.findByRole('button', { name: /1 FAIL.*see the points/ }, { timeout: 8000 })
@@ -326,7 +334,7 @@ describe('Full Run page', () => {
     installFakeBackend(seq.routes)
     renderPage()
     await waitFor(() => expect((runButton() as HTMLButtonElement).disabled).toBe(false))
-    act(() => { fireEvent.click(runButton()) })
+    await pressRun()
     await screen.findByText('Re-cable the bench', undefined, { timeout: 8000 })
 
     // The tab goes; the run, parked at its prompt, does not.
@@ -366,7 +374,7 @@ describe('Full Run page', () => {
     installFakeBackend()
     renderPage()
     await waitFor(() => expect((runButton() as HTMLButtonElement).disabled).toBe(false))
-    act(() => { fireEvent.click(runButton()) })
+    await pressRun()
     await new Promise((r) => setTimeout(r, 300))
     expect(runButton().textContent).not.toMatch(/Running/)
     expect(Object.keys(fullRunSnapshot.results ?? {})).toEqual([])
@@ -424,7 +432,7 @@ describe('Full Run page', () => {
     installFakeBackend(fakeSequence().routes)
     renderPage()
     await waitFor(() => expect((runButton() as HTMLButtonElement).disabled).toBe(false))
-    act(() => { fireEvent.click(runButton()) })
+    await pressRun()
     await waitFor(() => expect(fullRunSnapshot.results?.a?.outcome.verdict).toBe('pass'), { timeout: 8000 })
     await waitFor(() => expect((runButton() as HTMLButtonElement).disabled).toBe(false), { timeout: 8000 })
 
@@ -490,7 +498,7 @@ describe('Full Run page', () => {
     expect(fullRunSnapshot.pathLoss?.main).toBeUndefined()
 
     await waitFor(() => expect((runButton() as HTMLButtonElement).disabled).toBe(false))
-    act(() => { fireEvent.click(runButton()) })
+    await pressRun()
     const prompt = await screen.findByRole('dialog', { name: /Re-cable the bench/ }, { timeout: 8000 })
     // Every setup with a table goes with the run; the backend picks each
     // step's by its setup.
@@ -526,7 +534,7 @@ describe('Full Run page', () => {
     expect(within(lora).getByRole('button', { name: 'Add LoRa Mode Sweep' })).toBeTruthy()
 
     await waitFor(() => expect((runButton() as HTMLButtonElement).disabled).toBe(false))
-    act(() => { fireEvent.click(runButton()) })
+    await pressRun()
     await waitFor(() => expect(fullRunSnapshot.results?.m?.rows).toHaveLength(4), { timeout: 8000 })
     const step = seq.bodies[0].steps[0]
     expect(step).toMatchObject({ test: 'power-sweep', setup: 'main', settle_ms: 400, mode_sweep: { measure_current: false } })

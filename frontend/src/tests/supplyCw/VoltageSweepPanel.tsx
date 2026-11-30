@@ -11,11 +11,12 @@
  * As a Test Sequence step's editor (`editor`), only the Supply fields and
  * the radio's editor, as every other step shows.
  */
-import { useMemo, useReducer, useState, type ReactNode } from 'react'
+import { Fragment, useMemo, useReducer, useState, type ReactNode } from 'react'
 import { Box, Stack, TableCell, TableRow, Typography } from '@mui/material'
 import { useConnection } from '../../context/ConnectionContext'
 import { downloadCsv as saveCsv, exportName } from '../../lib/download'
 import { useDcSupplyLimit } from '../../store/dcSupplyLimit'
+import { powerSourceOf, type PowerSourceState } from '../../lib/powerSource'
 import { useSnapshotState } from '../../store/useSnapshotState'
 import { FAIL_ROW_SX, GRID_GAP, HeadCell, NUM_CELL_SX, Section } from '../../ui'
 import { ResultsCard } from '../engine/AutomationKit'
@@ -48,6 +49,8 @@ interface Props<Raw extends object, R, Item, Row extends JudgedRow> {
    *  busy). */
   blocked?: boolean
   onControlsChange?: (c: AutomationControls) => void
+  /** The radio's results graph, a line per supply voltage. Page only. */
+  renderGraph?: (results: Array<SupplyRow<Row>>, open: boolean, onClose: () => void) => ReactNode
   editor?: boolean
   editorView?: 'sweep' | 'measure'
 }
@@ -92,7 +95,7 @@ function useResultsTable<Row extends JudgedRow>(test: SweepTest<object, unknown,
 }
 
 export function VoltageSweepPanel<Raw extends object, R, Item, Row extends JudgedRow>({
-  test, store, extraRaw, renderEditor, pageId, parseCsv, onEnd, blocked = false, onControlsChange,
+  test, store, extraRaw, renderEditor, pageId, parseCsv, onEnd, blocked = false, onControlsChange, renderGraph,
   editor = false, editorView = 'sweep',
 }: Props<Raw, R, Item, Row>) {
   const { status: bleStatus } = useConnection()
@@ -120,6 +123,19 @@ export function VoltageSweepPanel<Raw extends object, R, Item, Row extends Judge
   const preflight = useInstrumentPreflight(test.instruments(settings))
   const table = useResultsTable<SupplyRow<Row>>(test as unknown as SweepTest<object, unknown, unknown, SupplyRow<Row>>)
   const [slot, setSlot] = useState<HTMLElement | null>(null)
+  // The radio's editor holds the power source in its own state, read from
+  // the store once. A source switched as Run is pressed is written to the
+  // store, and the editor mounted again to show it.
+  const [editorKey, bumpEditor] = useReducer((n: number) => n + 1, 0)
+  const powerSource = {
+    value: powerSourceOf((store.snap() as { powerSource?: Partial<PowerSourceState> }).powerSource),
+    onChange: (v: PowerSourceState) => {
+      (store.snap() as { powerSource?: PowerSourceState }).powerSource = v
+      inner.persist()
+      bumpEditor()
+    },
+  }
+  const [graphOpen, setGraphOpen] = useState(false)
 
   const run = useAutomationRun<SupplyItem<Item>, SupplyRow<Row>>({
     reporterName: test.label,
@@ -137,6 +153,7 @@ export function VoltageSweepPanel<Raw extends object, R, Item, Row extends Judge
     refuse: () => (editor ? 'these are a Test Sequence step’s settings' : null),
     parseCsv: parseCsv ?? (() => { throw new Error('Import is not available here') }),
     onControlsChange,
+    powerSource,
   })
   const { results, running } = run
 
@@ -182,7 +199,7 @@ export function VoltageSweepPanel<Raw extends object, R, Item, Row extends Judge
         }
       >
         <SweepActionsSlot.Provider value={slot}>
-          {held(renderEditor(inner, 'sweep'))}
+          {held(<Fragment key={editorKey}>{renderEditor(inner, 'sweep')}</Fragment>)}
         </SweepActionsSlot.Provider>
       </Section>
 
@@ -197,18 +214,20 @@ export function VoltageSweepPanel<Raw extends object, R, Item, Row extends Judge
         <Stack sx={{ minWidth: 0, display: 'flex' }}>{supplySection}</Stack>
         <Stack sx={{ minWidth: 0, display: 'flex' }}>
           <Section title="Measure" panel grow>
-            {held(renderEditor(inner, 'measure'))}
+            {held(<Fragment key={editorKey}>{renderEditor(inner, 'measure')}</Fragment>)}
           </Section>
         </Stack>
       </Box>
 
-      {/* A floor for the table: the page scrolls rather than squeeze it. */}
-      <Box sx={{ flex: '1 0 auto', minHeight: 320, display: 'flex', flexDirection: 'column' }}>
+      {/* The Results card sets its own height, the same on every page
+          (ResultsFloor). */}
+      <Box sx={{ display: 'flex', flexDirection: 'column' }}>
         <ResultsCard
           guard={run.guard}
           results={results}
           running={running}
           totalPoints={run.totalPoints}
+          onGraph={renderGraph ? () => setGraphOpen(true) : undefined}
           onExport={() => {
             const { header, body } = test.csv(results)
             void saveCsv(header, body, exportName(test.report(settings, []).test, bleStatus?.address ?? null, 'csv'), {
@@ -224,6 +243,7 @@ export function VoltageSweepPanel<Raw extends object, R, Item, Row extends Judge
           renderRow={table.renderRow}
         />
       </Box>
+      {renderGraph?.(results, graphOpen, () => setGraphOpen(false))}
       {preflight.dialog}
     </Stack>
   )

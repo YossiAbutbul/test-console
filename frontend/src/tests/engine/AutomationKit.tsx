@@ -8,6 +8,7 @@
  * results table, extra header controls (unit, bands, tone), and the
  * estimate's wording.
  */
+import { ResultsFloor } from '../../ui/ResultsFloor'
 import { memo, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { collapseRows } from '../../lib/expandRows'
 import { createPortal } from 'react-dom'
@@ -20,7 +21,7 @@ import DeleteIcon from '@mui/icons-material/DeleteRounded'
 import DeleteSweepIcon from '@mui/icons-material/DeleteSweepRounded'
 import DownloadIcon from '@mui/icons-material/DownloadRounded'
 import ShowChartIcon from '@mui/icons-material/ShowChartRounded'
-import TuneIcon from '@mui/icons-material/TuneRounded'
+import SettingsIcon from '@mui/icons-material/SettingsRounded'
 import UploadIcon from '@mui/icons-material/UploadRounded'
 import WarningAmberIcon from '@mui/icons-material/WarningAmberRounded'
 import { AddToReport } from '../../components/reports/AddToReport'
@@ -37,7 +38,8 @@ import { RunTiming } from '../../ui/RunTiming'
 import type { JudgedRow, ResultsGuard } from './useAutomationRun'
 import UndoIcon from '@mui/icons-material/UndoRounded'
 import {
-  LONG_SETTLE_MS, PANEL_HEIGHT, PANEL_MIN_HEIGHT, SweepActionsSlot, SweepCompactContext, withoutIndex,
+  LONG_SETTLE_MS, MENU_LABEL_W, PANEL_HEIGHT, PANEL_MIN_HEIGHT, SweepActionsSlot, SweepCompactContext,
+  SweepMenuContext, withoutIndex,
 } from './automationLayout'
 import { NumberField } from '../../ui/NumberField'
 
@@ -72,6 +74,16 @@ export function ColHead({ label, hint }: { label: string; hint?: string }) {
 
 /** A small labelled number field for the Sweep card's heading: Settle, Tone. */
 export function HeaderField({ label, unit, children }: { label: string; unit: string; children: ReactNode }) {
+  const inMenu = useContext(SweepMenuContext)
+  if (inMenu) {
+    return (
+      <Stack direction="row" alignItems="center" spacing={0.75}>
+        <Typography sx={{ fontSize: 13, color: 'text.secondary', width: MENU_LABEL_W, flexShrink: 0 }}>{label}</Typography>
+        {children}
+        <Typography sx={{ fontSize: 12, color: 'text.secondary' }}>{unit}</Typography>
+      </Stack>
+    )
+  }
   return (
     <Stack direction="row" alignItems="center" spacing={0.75}>
       <Typography sx={{ fontSize: 12, color: 'text.secondary' }}>{label}</Typography>
@@ -182,6 +194,52 @@ export function SweepRowShell({ index, cols, points, readout, onRemove, disabled
 }
 
 /**
+ * The Sweep settings key: a gear that opens the sweep's settings as named
+ * rows (SweepMenuContext). One menu on every sweep, on the page and in a
+ * Test Sequence step; a page that builds its own heading (Frequency
+ * Accuracy) uses it as well.
+ */
+export function SweepSettingsMenu({ disabled, title = 'Sweep settings', children }: {
+  disabled?: boolean
+  /** The menu's name, on its key and at its top ("Measure settings"). */
+  title?: string
+  children: ReactNode
+}) {
+  const [settingsAt, setSettingsAt] = useState<HTMLElement | null>(null)
+  return (
+    <>
+      <Tooltip title={title}>
+        <span>
+          <IconButton
+            size="small"
+            aria-label={title}
+            aria-haspopup="dialog"
+            disabled={disabled}
+            onClick={(e) => setSettingsAt(e.currentTarget)}
+          >
+            <SettingsIcon sx={{ fontSize: 18 }} />
+          </IconButton>
+        </span>
+      </Tooltip>
+      <Popover
+        open={!!settingsAt}
+        anchorEl={settingsAt}
+        onClose={() => setSettingsAt(null)}
+        // Grows out of the key that opened it.
+        anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
+        transformOrigin={{ vertical: 'top', horizontal: 'right' }}
+        slotProps={{ paper: { sx: { p: 1.75, mt: 0.5, borderRadius: '12px' } } }}
+      >
+        <Stack spacing={1.25} alignItems="stretch" sx={{ minWidth: 248 }}>
+          <Typography sx={{ ...TEXT.label, fontWeight: 600 }}>{title}</Typography>
+          <SweepMenuContext.Provider value>{children}</SweepMenuContext.Provider>
+        </Stack>
+      </Popover>
+    </>
+  )
+}
+
+/**
  * The Sweep card: heading (point count, the panel's controls, Add), column
  * headings, rows, and a footer with the syntax line and the run's cost.
  */
@@ -222,7 +280,6 @@ export function SweepCard({
   children: ReactNode
 }) {
   const slot = useContext(SweepActionsSlot)
-  const [settingsAt, setSettingsAt] = useState<HTMLElement | null>(null)
   const count = (
     <Typography sx={{ fontSize: 12, color: 'text.secondary', whiteSpace: 'nowrap' }}>
       {totalPoints} point{totalPoints === 1 ? '' : 's'}
@@ -317,40 +374,18 @@ export function SweepCard({
     </>
   )
 
+  // Settle, tone, channel unit, bands: set once and left, so they sit behind
+  // a key that opens them where it is, as named rows, rather than taking the
+  // heading as a line of bare controls -- LTE's Bands was a lone glyph there
+  // nobody read as Bands. One menu on the page and in a Test Sequence step.
+  const settingsKey = <SweepSettingsMenu disabled={running}>{controls}</SweepSettingsMenu>
+
   if (compact) {
-    // Settle, tone, unit: set once and left, so they sit behind a key that
-    // opens them where it is, rather than taking the row from the sweep.
     const keys = (
       <Stack direction="row" alignItems="center" spacing={0.75}>
         {count}
-        <Tooltip title="Sweep settings">
-          <span>
-            <IconButton
-              size="small"
-              aria-label="Sweep settings"
-              aria-haspopup="dialog"
-              disabled={running}
-              onClick={(e) => setSettingsAt(e.currentTarget)}
-            >
-              <TuneIcon sx={{ fontSize: 18 }} />
-            </IconButton>
-          </span>
-        </Tooltip>
+        {settingsKey}
         {add}
-        <Popover
-          open={!!settingsAt}
-          anchorEl={settingsAt}
-          onClose={() => setSettingsAt(null)}
-          // Grows out of the key that opened it.
-          anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
-          transformOrigin={{ vertical: 'top', horizontal: 'right' }}
-          slotProps={{ paper: { sx: { p: 1.75, mt: 0.5, borderRadius: '12px' } } }}
-        >
-          <Stack spacing={1.5} alignItems="flex-start">
-            <Typography sx={{ ...TEXT.label }}>Sweep settings</Typography>
-            {controls}
-          </Stack>
-        </Popover>
       </Stack>
     )
     return (
@@ -381,9 +416,9 @@ export function SweepCard({
         panel
         grow
         action={
-          <Stack direction="row" alignItems="center" spacing={1.25}>
+          <Stack direction="row" alignItems="center" spacing={0.75}>
             {count}
-            {controls}
+            {settingsKey}
             {add}
           </Stack>
         }
@@ -578,66 +613,68 @@ export function ResultsCard<Row extends JudgedRow>({
         </Typography>
       </ModalShell>
     )}
-    <Section
-      title="Results"
-      panel
-      grow
-      action={
-        <ResultsToolbar
-          onGraph={onGraph}
-          empty={empty}
-          running={running}
-          onExport={() => { onExport(); guard?.markSaved() }}
-          report={report}
-          onAdded={guard?.markSaved}
-          onImport={(f) => { keep('Undo import'); onImport(f) }}
-          undo={guard && {
-            disabled: !undo,
-            title: undo?.label,
-            onUndo: () => {
-              if (!undo) return
-              guard.restore(undo.rows)
-              if (undo.saved) guard.markSaved()
-              setUndo(null)
-            },
-          }}
-          onClear={() => { keep('Undo clear'); onClear() }}
+    <ResultsFloor>
+      <Section
+        title="Results"
+        panel
+        grow
+        action={
+          <ResultsToolbar
+            onGraph={onGraph}
+            empty={empty}
+            running={running}
+            onExport={() => { onExport(); guard?.markSaved() }}
+            report={report}
+            onAdded={guard?.markSaved}
+            onImport={(f) => { keep('Undo import'); onImport(f) }}
+            undo={guard && {
+              disabled: !undo,
+              title: undo?.label,
+              onUndo: () => {
+                if (!undo) return
+                guard.restore(undo.rows)
+                if (undo.saved) guard.markSaved()
+                setUndo(null)
+              },
+            }}
+            onClear={() => { keep('Undo clear'); onClear() }}
+          />
+        }
+      >
+        {/* Shown with zeros before the first result too, so the first row of
+            a run lands in a table that is already where it will stay. */}
+        <VerdictTally
+          pass={t.pass}
+          fail={t.fail}
+          na={results.length - t.total}
+          measured={results.length}
+          planned={running ? totalPoints : undefined}
+          filter={shown}
+          onFilter={setVerdictFilter}
         />
-      }
-    >
-      {/* Shown with zeros before the first result too, so the first row of
-          a run lands in a table that is already where it will stay. */}
-      <VerdictTally
-        pass={t.pass}
-        fail={t.fail}
-        na={results.length - t.total}
-        measured={results.length}
-        planned={running ? totalPoints : undefined}
-        filter={shown}
-        onFilter={setVerdictFilter}
-      />
 
-      {/* No "no data yet" line: the table itself, header and an empty body,
-          so the panel looks the same before the first row as after. */}
-      <Box ref={scrollRef} sx={{ flexGrow: 1, minHeight: 0, overflowY: 'scroll', overflowX: 'auto' }}>
-        <Table size="small" stickyHeader sx={{ tableLayout: 'fixed', width: '100%', minWidth }}>
-          <colgroup>
-            {colWidths.map((w, i) => <col key={i} style={{ width: w }} />)}
-          </colgroup>
-          <TableHead>
-            <TableRow>{heads}</TableRow>
-          </TableHead>
-          <TableBody>
-            {/* Filtered by the tally's keys; each row keeps its own index,
-                so "#7" is still the seventh point. */}
-            {results.map((r, i) => (shown === 'all' || r.verdict === shown) && (
-              <ResultRow key={i} r={r} i={i} render={renderRow} />
-            ))}
-          </TableBody>
-        </Table>
-        <FollowLatest follow={follow} />
-      </Box>
-    </Section>
+        {/* No "no data yet" line: the table itself, header and an empty body,
+            so the panel looks the same before the first row as after. */}
+        <Box ref={scrollRef} sx={{ flexGrow: 1, minHeight: 0, overflowY: 'scroll', overflowX: 'auto' }}>
+          <Table size="small" stickyHeader sx={{ tableLayout: 'fixed', width: '100%', minWidth }}>
+            <colgroup>
+              {colWidths.map((w, i) => <col key={i} style={{ width: w }} />)}
+            </colgroup>
+            <TableHead>
+              <TableRow>{heads}</TableRow>
+            </TableHead>
+            <TableBody>
+              {/* Filtered by the tally's keys; each row keeps its own index,
+                  so "#7" is still the seventh point. */}
+              {results.map((r, i) => (shown === 'all' || r.verdict === shown) && (
+                <ResultRow key={i} r={r} i={i} render={renderRow} />
+              ))}
+            </TableBody>
+          </Table>
+          <FollowLatest follow={follow} />
+        </Box>
+      </Section>
+    </ResultsFloor>
     </>
   )
 }

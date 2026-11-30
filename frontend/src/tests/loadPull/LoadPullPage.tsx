@@ -1,4 +1,5 @@
 import { PowerSourceFields } from '../../components/PowerSourceFields'
+import { ResultsFloor } from '../../ui/ResultsFloor'
 import {
   powerInstrument, powerSourceOf, powerSourceValid, spectrumSettingsOf, type PowerSourceState,
 } from '../../lib/powerSource'
@@ -69,6 +70,7 @@ import { RemeasureDialog } from './RemeasureDialog'
 import { LoadPullResultsTable } from './ResultsTable'
 import { useInstrumentPreflight } from '../engine/useInstrumentPreflight'
 import { useRunReporter } from '../engine/useRunReporter'
+import { usePowerSourceGate } from '../engine/usePowerSourceGate'
 import type { InstrumentId } from '../../context/InstrumentsContext'
 import { findRange, isComplete, planTrombone, rangeAt, type FreqRange } from './tromboneRanges'
 import { TromboneRangesModal } from './TromboneRangesModal'
@@ -912,6 +914,16 @@ export function LoadPullPage({ protocol, group, active }: TestPageProps) {
     },
     onError: (e: Error) => reporter.failed(e.message),
   })
+  // "Measure power from" before the trombone moves (components/
+  // PowerSourceDialog). Run and Resume both go through it; which one was
+  // pressed rides along, as the run starts from a later render.
+  const resumeAsked = useRef(false)
+  const powerGate = usePowerSourceGate({
+    preflight, value: powerSrc, onChange: setPowerSrc,
+    go: () => runM.mutate(resumeAsked.current),
+    onCancel: () => reporter.note('Run cancelled: power source not confirmed', 'warn'),
+  })
+  const startRun = (resume: boolean) => { resumeAsked.current = resume; void powerGate.start() }
 
   // The preconditions used to go to the notice stack in the corner as a
   // "Before running" toast. They are on the check course at the top of the
@@ -1032,7 +1044,7 @@ export function LoadPullPage({ protocol, group, active }: TestPageProps) {
             canRun={canRun}
             blockedBy={firstBlocked}
             progress={mine?.phase === 'modem' ? 'Modem…' : `${progressIdx}/${totalPoints}`}
-            onRun={() => runM.mutate(false)}
+            onRun={() => startRun(false)}
             onStop={onStop}
           >
             <EmergencyStop onStop={onEmergencyStop} />
@@ -1456,103 +1468,106 @@ export function LoadPullPage({ protocol, group, active }: TestPageProps) {
           </Section>
         </Box>
 
-        <Section
-          title="Results"
-          anchorId={anchor('results')}
-          panel
-          action={
-            <Stack direction="row" alignItems="center" spacing={0.75} sx={{ minWidth: 0 }}>
-              {/* Always on the row, disabled with the reason on hover when
-                  there is nothing to continue, so the actions never shift. */}
-              <Tooltip title={resumeWhy}>
-                <span>
-                  <MiniAction
-                    startIcon={<PlayArrowIcon />}
-                    onClick={() => runM.mutate(true)}
-                    disabled={!canResume}
-                  >
-                    Continue
-                  </MiniAction>
-                </span>
-              </Tooltip>
-              <MiniAction
-                startIcon={<ScatterPlotIcon />}
-                onClick={() => setSmithOpen(true)}
-                disabled={results.length === 0}
-              >
-                Smith chart
-              </MiniAction>
-              <MiniAction
-                // The label stays "Export" while the workbook builds and the
-                // icon turns into a spinner, so the action row does not shift.
-                startIcon={exportXlsx.isPending ? <KeySpinner /> : <DownloadIcon />}
-                onClick={() => exportXlsx.mutate()}
-                disabled={results.length === 0 || exportXlsx.isPending}
-              >
-                Export
-              </MiniAction>
-              {/* The table as the workbook's All sheet has it, into a
-                  product's report, beside Export as on every sweep page. */}
-              <AddToReport
-                disabled={results.length === 0 || running}
-                build={() => loadPullReportEntry(results, {
-                  isLte, freqSpec, freqUnit, powerSpec,
-                  attSpec: attEnabled ? attSpec : null,
-                  paMode, powerSource: powerSrc.source, settleMs: settleEffectiveMs,
-                })}
-              />
-              <MiniAction
-                startIcon={<UploadFileIcon />}
-                onClick={() => csvInput.current?.click()}
-                disabled={running}
-              >
-                Import
-              </MiniAction>
-              {/* Clear last and apart, in the same order as every results
-                  panel: it is the one action here that throws results away. */}
-              <Divider orientation="vertical" flexItem sx={{ mx: 0.5, my: 0.5 }} />
-              <MiniAction
-                startIcon={<UndoIcon />}
-                disabled={!cleared || results.length > 0 || running}
-                onClick={() => {
-                  if (!cleared) return
-                  setResults(cleared.results); setImportedName(cleared.importedName)
-                  setRunKey(cleared.runKey); runTimesRef.current = cleared.runTimes
-                  setCleared(null)
-                }}
-              >
-                Undo
-              </MiniAction>
-              <MiniAction
-                tone="destructive"
-                startIcon={<DeleteSweepIcon />}
-                onClick={() => {
-                  setCleared({ results, importedName, runKey, runTimes: runTimesRef.current })
-                  setResults([]); setImportedName(null); setRunKey(null); runTimesRef.current = null
-                }}
-                disabled={results.length === 0 || running}
-              >
-                Clear
-              </MiniAction>
-            </Stack>
-          }
-        >
-          <input
-            ref={csvInput}
-            type="file"
-            accept=".xlsx,.csv"
-            hidden
-            onChange={(e) => {
-              const f = e.target.files?.[0]
-              // Reset first: re-picking the same file fires no change event
-              // otherwise, so a second import would look ignored.
-              e.target.value = ''
-              if (f) void importFile(f)
-            }}
-          />
+        <ResultsFloor>
+          <Section
+            title="Results"
+            grow
+            anchorId={anchor('results')}
+            panel
+            action={
+              <Stack direction="row" alignItems="center" spacing={0.75} sx={{ minWidth: 0 }}>
+                {/* Always on the row, disabled with the reason on hover when
+                    there is nothing to continue, so the actions never shift. */}
+                <Tooltip title={resumeWhy}>
+                  <span>
+                    <MiniAction
+                      startIcon={<PlayArrowIcon />}
+                      onClick={() => startRun(true)}
+                      disabled={!canResume}
+                    >
+                      Continue
+                    </MiniAction>
+                  </span>
+                </Tooltip>
+                <MiniAction
+                  startIcon={<ScatterPlotIcon />}
+                  onClick={() => setSmithOpen(true)}
+                  disabled={results.length === 0}
+                >
+                  Smith chart
+                </MiniAction>
+                <MiniAction
+                  // The label stays "Export" while the workbook builds and the
+                  // icon turns into a spinner, so the action row does not shift.
+                  startIcon={exportXlsx.isPending ? <KeySpinner /> : <DownloadIcon />}
+                  onClick={() => exportXlsx.mutate()}
+                  disabled={results.length === 0 || exportXlsx.isPending}
+                >
+                  Export
+                </MiniAction>
+                {/* The table as the workbook's All sheet has it, into a
+                    product's report, beside Export as on every sweep page. */}
+                <AddToReport
+                  disabled={results.length === 0 || running}
+                  build={() => loadPullReportEntry(results, {
+                    isLte, freqSpec, freqUnit, powerSpec,
+                    attSpec: attEnabled ? attSpec : null,
+                    paMode, powerSource: powerSrc.source, settleMs: settleEffectiveMs,
+                  })}
+                />
+                <MiniAction
+                  startIcon={<UploadFileIcon />}
+                  onClick={() => csvInput.current?.click()}
+                  disabled={running}
+                >
+                  Import
+                </MiniAction>
+                {/* Clear last and apart, in the same order as every results
+                    panel: it is the one action here that throws results away. */}
+                <Divider orientation="vertical" flexItem sx={{ mx: 0.5, my: 0.5 }} />
+                <MiniAction
+                  startIcon={<UndoIcon />}
+                  disabled={!cleared || results.length > 0 || running}
+                  onClick={() => {
+                    if (!cleared) return
+                    setResults(cleared.results); setImportedName(cleared.importedName)
+                    setRunKey(cleared.runKey); runTimesRef.current = cleared.runTimes
+                    setCleared(null)
+                  }}
+                >
+                  Undo
+                </MiniAction>
+                <MiniAction
+                  tone="destructive"
+                  startIcon={<DeleteSweepIcon />}
+                  onClick={() => {
+                    setCleared({ results, importedName, runKey, runTimes: runTimesRef.current })
+                    setResults([]); setImportedName(null); setRunKey(null); runTimesRef.current = null
+                  }}
+                  disabled={results.length === 0 || running}
+                >
+                  Clear
+                </MiniAction>
+              </Stack>
+            }
+          >
+            <input
+              ref={csvInput}
+              type="file"
+              accept=".xlsx,.csv"
+              hidden
+              onChange={(e) => {
+                const f = e.target.files?.[0]
+                // Reset first: re-picking the same file fires no change event
+                // otherwise, so a second import would look ignored.
+                e.target.value = ''
+                if (f) void importFile(f)
+              }}
+            />
 
-          <LoadPullResultsTable results={results} lossAt={lossAt} judgeSensorRange={powerSrc.source === 'sensor'} />
-        </Section>
+            <LoadPullResultsTable results={results} lossAt={lossAt} judgeSensorRange={powerSrc.source === 'sensor'} />
+          </Section>
+        </ResultsFloor>
       </PageBody>
 
       <SmithChartModal

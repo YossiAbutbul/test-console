@@ -21,6 +21,7 @@ and the DUT is stopped only after the last stage.
 """
 
 from __future__ import annotations
+from ..spectrum.framing import frame
 
 import math
 from dataclasses import dataclass
@@ -117,9 +118,10 @@ def setup_stage(an: Any, n: int, stage: Stage, center_hz: float | None = None) -
     """Span, RBW and VBW for stage n. Only stage 1 is given a centre (the
     nominal frequency): every later stage is already centred on the previous
     peak by `measure_stage`'s marker-to-centre, so only the span narrows."""
-    problems = an.set_frequency(center_hz=center_hz, span_hz=stage.span_hz)
-    problems += an.set_rbw(stage.rbw_hz)
-    problems += an.set_vbw(stage.vbw_hz)
+    # Through frame(): stage 1 widens the span back out over the narrow RBW
+    # the previous point's last stage left, which the FSC3 refused until the
+    # RBW was in -- every other point of a run failed that way.
+    problems = frame(an, center_hz, stage.span_hz, stage.rbw_hz, stage.vbw_hz)
     # The sweep time follows span and RBW: a fixed one left from an earlier
     # stage would be far too short for a narrow RBW and smear the peak.
     problems += an.set_sweep_time(auto=True)

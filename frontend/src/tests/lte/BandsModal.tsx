@@ -59,7 +59,7 @@ export function BandsModal({ open, onClose, bands, onSave }: Props) {
         const hi = Math.min(a.hi, b.hi)
         // Only a real clash if a channel centre actually lands in both.
         if (lo <= hi && uplinkFromMhz(lo, [draft[i], draft[j]]).length > 1) {
-          out.push(`B${draft[i]} and B${draft[j]} both cover ${lo} to ${hi} MHz`)
+          out.push(`B${draft[i]} and B${draft[j]} share ${lo} to ${hi} MHz`)
         }
       }
     }
@@ -103,12 +103,10 @@ export function BandsModal({ open, onClose, bands, onSave }: Props) {
     >
         {clashes.length > 0 && (
           <Alert severity="warning" sx={{ mb: 1.5, fontSize: 13 }}>
-            <Box sx={{ fontWeight: 600, mb: 0.25 }}>Overlapping bands selected</Box>
-            {clashes.map((c) => <Box key={c}>{c}</Box>)}
-            <Box sx={{ mt: 0.5 }}>
-              A frequency in the shared span has more than one EARFCN, so it will
-              be refused until one of the bands is unticked.
-            </Box>
+            {/* Short: the clash, and what it does. The explanation of why
+                ran to three lines the operator did not need. */}
+            <Box sx={{ fontWeight: 600, mb: 0.25 }}>Overlapping bands</Box>
+            {clashes.map((c) => <Box key={c}>{c}. Keep one to use that range.</Box>)}
           </Alert>
         )}
 

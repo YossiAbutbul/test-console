@@ -179,6 +179,8 @@ export function BleAutomationPanel({
     plannedMs: plannedRunMs,
     ready: bleCwTest.problem(settings) == null && !blocked && !link.busy,
     preflight,
+    // Asked again as Run is pressed (components/PowerSourceDialog).
+    powerSource: { value: powerSrc, onChange: setPowerSrc },
     wire: () => wireStep(bleCwTest, settings),
     passive: editor,
     // The backend sets the tone power for the run; the page reads it again.

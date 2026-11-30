@@ -1,12 +1,17 @@
 /**
- * The circle at a sidebar tab's top right: how many things happened on that
- * page while it was off screen, coloured by the worst (lib/tabBadges.ts).
+ * A sidebar row's count: how many things happened on that page while it was
+ * off screen, tinted by the worst (lib/tabBadges.ts).
+ *
+ * A soft capsule at the row's end, centred on its label, as a count sits in
+ * a macOS sidebar. It was a solid circle pinned to the row's top corner,
+ * notification-dot style, which floated above the label's line and shouted
+ * louder than the page it named.
  *
  * Positioned over the row, not in it, so a badge appearing or going never
  * moves the label beside it.
  */
 import { Box } from '@mui/material'
-import type { Theme } from '@mui/material/styles'
+import { alpha, type Theme } from '@mui/material/styles'
 import { TEXT } from '../ui/tokens'
 import { badgeLabel, type Badge, type BadgeStatus } from '../lib/tabBadges'
 
@@ -15,6 +20,13 @@ const COLOR: Record<BadgeStatus, (t: Theme) => string> = {
   attention: (t) => t.palette.warning.main,
   success: (t) => t.palette.success.main,
   info: (t) => t.palette.info.main,
+}
+
+const DARK: Record<BadgeStatus, (t: Theme) => string> = {
+  error: (t) => t.palette.error.dark,
+  attention: (t) => t.palette.warning.dark,
+  success: (t) => t.palette.success.dark,
+  info: (t) => t.palette.info.dark,
 }
 
 const MEANING: Record<BadgeStatus, string> = {
@@ -34,14 +46,14 @@ export function TabBadge({ badge, sx }: { badge: Badge; sx?: object }) {
       title={`${badge.count} new · ${MEANING[badge.status]}`}
       sx={[
         (t: Theme) => ({
-          position: 'absolute', top: 2, right: 4, zIndex: 1,
-          minWidth: 16, height: 16, px: label.length > 1 ? '4px' : 0, boxSizing: 'border-box',
-          borderRadius: '8px', display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
-          bgcolor: COLOR[badge.status](t), color: t.palette.getContrastText(COLOR[badge.status](t)),
-          fontSize: TEXT.micro.fontSize, fontWeight: 700, lineHeight: 1, fontVariantNumeric: 'tabular-nums',
-          // A hairline in the sidebar's own colour, so the circle reads as
-          // sitting on the row rather than cut into it.
-          boxShadow: `0 0 0 1.5px ${t.palette.background.paper}`,
+          position: 'absolute', top: '50%', right: 8, transform: 'translateY(-50%)', zIndex: 1,
+          minWidth: 20, height: 18, px: '6px', boxSizing: 'border-box',
+          borderRadius: '9px', display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+          // Tinted, its ink the status colour: a count beside a name, not an
+          // alarm. Light mode takes the darker shade, which reads on the tint.
+          bgcolor: alpha(COLOR[badge.status](t), t.palette.mode === 'light' ? 0.14 : 0.22),
+          color: t.palette.mode === 'light' ? DARK[badge.status](t) : COLOR[badge.status](t),
+          fontSize: TEXT.micro.fontSize, fontWeight: 600, lineHeight: 1, fontVariantNumeric: 'tabular-nums',
           pointerEvents: 'none',
         }),
         ...(sx ? [sx] : []),
