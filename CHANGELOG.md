@@ -14,6 +14,8 @@ turns that heading into the version and date.
 
 - User Guide: the PDF cover and page footers read v1.9.0; the copy released
   with 1.9.0 was built before the bump and said v1.8.1.
+- User Guide: section 7.4 covers Compare Units (adding runs, the overview,
+  the graph, the exports), and 7.3 points to Compare runs.
 
 ## [1.9.0] - 2026-12-01
 

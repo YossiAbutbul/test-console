@@ -505,6 +505,34 @@ and confirm.
 
 The sheet has a **Summary** tab and one tab per test.
 
+**Compare runs** puts a report's runs side by side, as in 7.4.
+
+### 7.4 Compare Units
+
+*Runs & Reports › Compare Units*
+
+![Compare Units](img/compare.png)
+
+Runs of the same tests on several units, side by side. The list is kept
+separate from the reports.
+
+**To add a run:** after a run, press **Add to comparison** on the test page,
+next to **Add to report**.
+
+1. ① **Report** adds runs from a product report. Tick the ones you want.
+2. ② **File** loads earlier results: a report's Excel export, a test's
+   CSV, or any results sheet.
+3. ③ **Overview** gives each unit's average, min and max, then all units
+   together. Click a test to compare it below.
+4. ④ The graph shows the units' **Values**, or their **Difference** from
+   the average, the median or one unit (**Against**).
+5. ⑤ **Export CSV** saves the point table.
+6. ⑥ **Export Excel** saves the overview and one sheet per test, with a
+   chart.
+
+A test needs at least two runs to be compared. **×** takes a run out.
+**Clear** empties the list, and **Undo clear** brings it back.
+
 ---
 
 ## 8. Instrument pages

@@ -88,6 +88,11 @@ const SHOTS = [
     { heading: 'Tests' }, { aria: 'Add LoRa CW' }, { text: 'Open steps' }, { text: 'Save steps' }, MAIN_KEY, { text: 'Remove all' }] },
   { name: 'sequence-setups', page: 'full-run', dut: true, w: 1920, h: 1200, clicks: [...SEQ_STEPS, { text: 'Setups' }], marks: [] },
   { name: 'reports', page: 'reports', marks: [{ aria: 'Switch report' }, { text: 'Remove results' }, { anyText: ['Export Excel'] }] },
+  // Wide for the same reason as the sequence: narrower, the runs list stacks
+  // above the comparison. Seeded with sample units (compareSeed below).
+  { name: 'compare', page: 'compare', w: 1920, h: 1200, seedCompare: true, marks: [
+    { text: 'Report', minX: 200 }, { text: 'File', minX: 200, badge: 'right' }, { heading: 'Overview' },
+    { text: 'Difference', sel: 'button,[role=radio],[role=tab],label' }, { text: 'Export CSV' }, { anyText: ['Export Excel'], maxY: 60 }] },
 
   // The Test setup drawing, one per distinct bench: the dialog alone, no
   // marks. Pages with the same cabling share an image.
@@ -188,6 +193,39 @@ async function click(page, t) {
   await page.waitForTimeout(900)
 }
 
+/**
+ * Sample runs for the Compare Units shot: the page shows its overview, graph
+ * and table only once a test has runs from two units, and the bench usually
+ * has one unit's report. Each run of the first report with runs is copied as
+ * three units, its measured columns nudged by a fixed small offset each, so
+ * the lines sit apart. Put straight into the page's own store; nothing is
+ * sent anywhere.
+ */
+async function compareSeed() {
+  const list = await (await fetch('http://localhost:8000/reports')).json()
+  for (const p of list) {
+    const rep = await (await fetch(`http://localhost:8000/reports/${p.id}`)).json()
+    if (!rep.entries?.length) continue
+    const units = [['D4A1B2C3E401', 'Unit 1', 0], ['D4A1B2C3E402', 'Unit 2', 0.35], ['D4A1B2C3E403', 'Unit 3', -0.4]]
+    const runs = []
+    for (const e of rep.entries) {
+      const nudge = e.columns.map((c) => /Measured|Raw|CC|Error|Offset/.test(c))
+      for (const [mac, nickname, d] of units) {
+        runs.push({
+          ...e, id: `${e.id}-${mac}`, source: `Report: ${rep.name}`, dut: { mac, name: e.dut?.name ?? '', nickname },
+          rows: e.rows.map((r, j) => r.map((v, i) => {
+            const n = Number(v)
+            if (!nudge[i] || v === '' || v == null || Number.isNaN(n)) return v
+            return (n + d * (1 + (j % 3) * 0.3)).toFixed(2)
+          })),
+        })
+      }
+    }
+    return runs
+  }
+  throw new Error('no report with runs to build the comparison from')
+}
+
 ;(async () => {
   const only = process.argv.slice(2)
   const browser = await chromium.launch({ channel: 'chrome' })
@@ -198,6 +236,9 @@ async function click(page, t) {
       localStorage.setItem('app-theme-pref', JSON.stringify('light'))
       localStorage.setItem('active-page-v1', JSON.stringify(id))
     }, s.page)
+    if (s.seedCompare) {
+      await ctx.addInitScript((runs) => localStorage.setItem('comparison-v1', JSON.stringify({ runs })), await compareSeed())
+    }
     const page = await ctx.newPage()
     await page.route('**/*', (route) => {
       const req = route.request()
