@@ -10,6 +10,8 @@ turns that heading into the version and date.
 
 ## [Unreleased]
 
+## [1.9.0] - 2026-12-01
+
 ### Added
 
 - Go to page: Ctrl+Shift+K (Cmd+Shift+K on a Mac), or the search key beside
@@ -1090,7 +1092,8 @@ The first versioned release.
 - DESIGN.md, the user manual and the testing guide describe this release.
   Manual screenshots still show the previous design.
 
-[Unreleased]: https://github.com/YossiAbutbul/test-console/compare/v1.8.1...HEAD
+[Unreleased]: https://github.com/YossiAbutbul/test-console/compare/v1.9.0...HEAD
+[1.9.0]: https://github.com/YossiAbutbul/test-console/releases/tag/v1.9.0
 [1.8.1]: https://github.com/YossiAbutbul/test-console/releases/tag/v1.8.1
 [1.8.0]: https://github.com/YossiAbutbul/test-console/releases/tag/v1.8.0
 [1.7.0]: https://github.com/YossiAbutbul/test-console/releases/tag/v1.7.0
