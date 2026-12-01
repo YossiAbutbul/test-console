@@ -10,6 +10,11 @@ turns that heading into the version and date.
 
 ## [Unreleased]
 
+### Fixed
+
+- User Guide: the PDF cover and page footers read v1.9.0; the copy released
+  with 1.9.0 was built before the bump and said v1.8.1.
+
 ## [1.9.0] - 2026-12-01
 
 ### Added
