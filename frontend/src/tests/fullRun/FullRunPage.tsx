@@ -12,12 +12,16 @@
  * is also the run's progress, so the eye stays in one place while it runs.
  */
 import { useEffect, useRef, useState } from 'react'
-import { Box, Divider, Stack, Tooltip, Typography } from '@mui/material'
+import { Box, Button, Divider, Stack, Tooltip, Typography } from '@mui/material'
 import CableIcon from '@mui/icons-material/CableRounded'
 import DeleteSweepIcon from '@mui/icons-material/DeleteSweepRounded'
+import DeleteIcon from '@mui/icons-material/DeleteOutlineRounded'
 import FolderOpenIcon from '@mui/icons-material/FolderOpenRounded'
 import SaveIcon from '@mui/icons-material/SaveOutlined'
 import UndoIcon from '@mui/icons-material/UndoRounded'
+import PlayArrowIcon from '@mui/icons-material/PlayArrowRounded'
+import { useActiveRun } from '../../lib/useRunStatus'
+import { useDutGated } from '../../ui/gate'
 import { PageHeader } from '../../components/PageHeader'
 import { AddToReport } from '../../components/reports/AddToReport'
 import type { ReportEntryDraft } from '../../api/reports'
@@ -29,7 +33,7 @@ import { useAppPalette } from '../../context/ThemeModeContext'
 import { formatDuration } from '../../lib/async'
 import { saveBlob, timestamp } from '../../lib/download'
 import {
-  CheckRail, CheckStep, GRID_GAP, MiniAction, PageBody, RunControls, RunTiming, Section, TEXT,
+  CheckRail, CheckStep, GRID_GAP, MiniAction, ModalShell, PageBody, RunControls, RunTiming, Section, TEXT,
   type CheckState,
 } from '../../ui'
 import { useSnapshotState } from '../../store/useSnapshotState'
@@ -42,8 +46,8 @@ import type { JudgedRow } from '../engine/sweepTest'
 import { LIBRARY_MIME, PROTOCOLS, protocolColor, shortLabel, suiteTest } from './catalog'
 import { RecablePrompt } from './RecablePrompt'
 import { sequenceFromFile, sequenceToFile } from './sequenceFile'
-import { recablePoints } from './suiteVerdict'
-import { DEFAULT_SETUPS, SETUP_IDS, setupLoss, type SetupLoss } from './setups'
+import { continuePlan, recablePoints } from './suiteVerdict'
+import { DEFAULT_SETUPS, SETUP_IDS, knownSetup, setupLoss, type SetupLoss } from './setups'
 import { SetupsSheet } from './SetupsSheet'
 import { StepDetail, type StepView as StepTabView } from './StepDetail'
 import { StepList, type StepView } from './StepList'
@@ -77,6 +81,12 @@ function byProtocol(steps: FullRunStep[]): FullRunStep[] {
   return steps.map((s, i) => ({ s, i })).sort((x, y) => rank(x.s) - rank(y.s) || x.i - y.i).map((x) => x.s)
 }
 
+/** When the last run started, kept with the sequence. Outside the
+ *  component: a store write and a clock read are no part of rendering. */
+function markRunStart(): void {
+  fullRunSnapshot.lastRunAt = Date.now()
+}
+
 /** The library beside the sequence, until the page is too narrow for both. */
 const LIBRARY_W = 264
 const TWO_COL_MIN = 980
@@ -100,7 +110,7 @@ export function FullRunPage() {
   // setup, as the path loss guide has, may replace the words later.
   const setups = DEFAULT_SETUPS
   const [bench, setBench] = useSnapshotState<SetupId | null>(
-    () => fullRunSnapshot.bench ?? null,
+    () => knownSetup(fullRunSnapshot.bench),
     (v) => { fullRunSnapshot.bench = v; persistFullRun() },
   )
   // Each setup's own path loss; Main without one uses the app's table.
@@ -151,7 +161,13 @@ export function FullRunPage() {
     setupLoss: setupTables,
     onBench: setBench,
     onResult: (uid, r) => setResults((all) => ({ ...all, [uid]: { ...r, planKey: planKeyOf(uid) } })),
-    onStart: () => { setOpen(null); setResults({}); fullRunSnapshot.lastRunAt = Date.now() },
+    // A continued run keeps the results it continues: the backend sends
+    // them back, carried over, and they are not to blink out meanwhile.
+    onStart: (continued) => {
+      setOpen(null)
+      if (!continued) setResults({})
+      markRunStart()
+    },
     // A power source chosen as Run was pressed, written into its step.
     onSettingsEdited: () => { persistFullRun(); setEdits((n) => n + 1) },
   })
@@ -234,12 +250,11 @@ export function FullRunPage() {
 
   // ---- sequence edits
   // One step of undo for the edits that throw an order or a step away:
-  // Remove and Group by setup -- and for Clear, which threw the results away
+  // Remove, Remove all and Group by setup -- and for Clear, which threw the results away
   // with no way back. The key is always in the bar, so it appearing moves
   // nothing.
   const [undo, setUndo] = useState<
-    { label: string; steps: FullRunStep[]; results?: undefined }
-    | { label: string; steps?: undefined; results: Record<string, StepResult> }
+    { label: string; steps?: FullRunStep[]; results?: Record<string, StepResult> }
     | null
   >(null)
   // A new run's results replace the old ones; undoing a Clear from before it
@@ -383,7 +398,34 @@ export function FullRunPage() {
       ? usedSetups.map((id) => `${setups[id].name}: ${losses[id].source === 'app' ? "app's table" : 'own table'}`).join(' · ')
       : 'No step yet'
 
+  // The planned time of what the run has finished: the steps before the one
+  // in hand, and that one's share by points.
+  const doneMs = (() => {
+    const lv = run.live
+    if (!lv) return 0
+    const prev = active.slice(0, lv.index).reduce((a, x) => a + x.estimateMs, 0)
+    const cur = active[lv.index]?.estimateMs ?? 0
+    return Math.round(prev + (lv.total > 0 ? cur * Math.min(1, lv.done / lv.total) : 0))
+  })()
+
   const canRun = active.length > 0 && problems.length === 0 && uncalibrated.length === 0
+
+  // ---- Continue: the run that stopped, from where it stopped
+  const continued = continuePlan(active.map((x) => ({
+    uid: x.step.uid, planned: x.plan.length, result: results[x.step.uid], same: results[x.step.uid]?.planKey === planKeyOf(x.step.uid),
+  })))
+  const rigBusy = useActiveRun() != null
+  const dutGated = useDutGated()
+  const continueWhy = running ? 'A run is going'
+    : !continued ? (ranAny ? 'The last run finished every step, or its steps have changed since' : 'Nothing to continue')
+      : !canRun ? 'Fix the sequence first'
+        : rigBusy ? 'Another run holds the rig'
+          : dutGated ? 'Connect the DUT first'
+            : null
+  const continueAt = continued
+    ? `step ${continued.index + 1}${continued.point ? `, point ${continued.point + 1} of ${active[continued.index]?.plan.length ?? 0}` : ''}`
+    : ''
+  const [continueAsk, setContinueAsk] = useState(false)
   const progress = run.live ? `${run.live.index + 1}/${active.length}` : ''
 
   return (
@@ -432,15 +474,26 @@ export function FullRunPage() {
                     running={running}
                     // Weighted by each step's estimate, not counted in steps:
                     // a 30 s BLE step then a 25 min LTE sweep read "~30 s
-                    // left" once the first was done.
-                    completed={active.slice(0, run.live?.index ?? 0).reduce((a, x) => a + x.estimateMs, 0)}
+                    // left" once the first was done. And the step in hand by
+                    // its points done, or a long step held the countdown
+                    // still until it ended.
+                    completed={doneMs}
                     total={totalMs}
                     plannedTotalMs={totalMs}
+                    // The backend's start, so a reloaded page keeps counting
+                    // from it rather than from the reload.
+                    startedAt={run.startedAt}
+                    showEnd
                     sx={{ display: 'inline' }}
                   />
                 </>
               )
-              : !ranAny ? 'Not run yet' : `${done} of ${active.length} ran · ${fails} failed`}
+              : !ranAny ? 'Not run yet'
+                // A stopped run says where it stopped, and the step offers to
+                // go on from there (a click asks first: it keys the DUT).
+                : continued ? `${done} of ${active.length} ran · ${continueWhy == null ? 'Continue at' : 'stopped at'} ${continueAt}${continueWhy == null ? '…' : ''}`
+                  : `${done} of ${active.length} ran · ${fails} failed`}
+            onClick={!running && continued && continueWhy == null ? () => setContinueAsk(true) : undefined}
           />
         </CheckRail>
 
@@ -512,7 +565,7 @@ export function FullRunPage() {
                         onClick={() => {
                           if (!undo) return
                           if (undo.steps) setSteps(undo.steps)
-                          else setResults(undo.results)
+                          if (undo.results) setResults(undo.results)
                           setUndo(null)
                         }}
                       >
@@ -555,15 +608,38 @@ export function FullRunPage() {
                     }}
                   />
                   <Divider orientation="vertical" flexItem sx={{ mx: 0.5, my: 0.75 }} />
-                  <AddToReport disabled={!ranAny || running} build={summaryDraft} more={stepDrafts} addBuild={false} />
-                  <MiniAction
-                    tone="destructive"
-                    startIcon={<DeleteSweepIcon />}
-                    disabled={!ranAny || running}
-                    onClick={() => { setUndo({ label: 'Undo clear', results }); setResults({}) }}
-                  >
-                    Clear
-                  </MiniAction>
+                  <AddToReport disabled={!ranAny || running} build={summaryDraft} more={stepDrafts} addBuild={false} compare={false} />
+                  <Tooltip title="Clear the results; the steps stay">
+                    <span>
+                      <MiniAction
+                        tone="destructive"
+                        startIcon={<DeleteSweepIcon />}
+                        disabled={!ranAny || running}
+                        onClick={() => { setUndo({ label: 'Undo clear', results }); setResults({}) }}
+                      >
+                        Clear
+                      </MiniAction>
+                    </span>
+                  </Tooltip>
+                  {/* The whole list at once: before it, emptying a sequence
+                      meant removing its steps one by one. Their results go
+                      with them, and Undo brings both back. */}
+                  <Tooltip title="Remove every step and its results">
+                    <span>
+                      <MiniAction
+                        tone="destructive"
+                        startIcon={<DeleteIcon />}
+                        disabled={running || steps.length === 0}
+                        onClick={() => {
+                          setUndo({ label: 'Undo remove all', steps, results })
+                          setSteps([])
+                          setResults({})
+                        }}
+                      >
+                        Remove all
+                      </MiniAction>
+                    </span>
+                  </Tooltip>
                 </Stack>
               }
             >
@@ -650,6 +726,30 @@ export function FullRunPage() {
         inUse={new Set(usedSetups)}
         onSave={setOwnLoss}
       />
+
+      <ModalShell
+        open={continueAsk && !!continued && !running}
+        onClose={() => setContinueAsk(false)}
+        maxWidth="xs"
+        title="Continue the sequence?"
+        subtitle={`At ${continueAt}`}
+        footer={{
+          secondary: <Button variant="outlined" color="inherit" onClick={() => setContinueAsk(false)}>Cancel</Button>,
+          primary: (
+            <Button
+              variant="contained" disableElevation startIcon={<PlayArrowIcon />}
+              onClick={() => { setContinueAsk(false); if (continued) void run.resume(continued.from) }}
+            >
+              Continue
+            </Button>
+          ),
+        }}
+      >
+        <Typography sx={{ ...TEXT.label, color: 'text.secondary' }}>
+          The steps the last run finished keep their results and are not run again. The step it stopped in
+          goes on from its next point, then the rest run as usual, with the power source each step has now.
+        </Typography>
+      </ModalShell>
 
       {run.modem.dialog}
       {run.preflightDialog}

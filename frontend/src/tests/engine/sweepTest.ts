@@ -21,12 +21,13 @@ import type { Protocol } from '../types'
  * How the bench is cabled for a test.
  *
  * LoRa and LTE come out of the DUT's main RF output; BLE out of a different
- * one, so the cable to the sensor moves; Load Pull puts the trombone tuner in
- * the path. A Full Run pauses for the operator to re-cable wherever the next
- * step's setup differs from the bench's. Names and instructions the operator
- * sees are in `fullRun/setups.ts`.
+ * one, so the cable to the sensor moves. A Full Run pauses for the operator
+ * to re-cable wherever the next step's setup differs from the bench's. Names
+ * and instructions the operator sees are in `fullRun/setups.ts`. Load Pull,
+ * which puts the trombone tuner in the path, is not a sequence step and has
+ * no setup here.
  */
-export type SetupId = 'main' | 'ble' | 'load-pull'
+export type SetupId = 'main' | 'ble'
 
 /** The fields every sweep's result row has. */
 export interface JudgedRow {

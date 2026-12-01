@@ -1,4 +1,7 @@
+import { useContext, useEffect } from 'react'
 import { Box, MenuItem, Stack, Typography } from '@mui/material'
+import { noteBenchPower } from '../lib/benchPower'
+import { PageIdContext } from '../context/tabBadges'
 import { FieldGrid, SegmentedChoice, TEXT } from '../ui'
 import { LabeledField } from './LabeledField'
 import { DETECTOR_NAMES } from '../api/spectrum'
@@ -35,6 +38,12 @@ export function PowerSourceFields({ value, onChange, disabled, compact }: {
   compact?: boolean
 }) {
   const spectrum = value.source === 'spectrum'
+  // Tell the Test setup drawing which instrument this page is cabled to.
+  // Not from a sequence step (compact): its steps can each differ.
+  const pageId = useContext(PageIdContext)
+  useEffect(() => {
+    if (pageId && !compact) noteBenchPower(pageId, value.source)
+  }, [pageId, compact, value.source])
   const fieldsOff = disabled || !spectrum
   const set = (patch: Partial<PowerSourceState>) => onChange({ ...value, ...patch })
   const khz = (key: 'spanKhz' | 'rbwKhz' | 'vbwKhz', label: string) => (

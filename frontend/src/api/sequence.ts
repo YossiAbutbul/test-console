@@ -51,6 +51,11 @@ export interface SequenceStepIn extends WiredStep {
   test: SequenceTestId
   setup: SetupId
   label: string
+  /** Continue: the point this step starts at, past those `done_rows` holds.
+   *  The point count: the step is done, its rows only carried over. */
+  start_at?: number
+  done_rows?: unknown[]
+  done_ms?: number
 }
 
 /** A path loss table as the backend takes it (PathLoss in models.py). */

@@ -13,7 +13,7 @@
  * Test Sequence) wait behind "Edit per test". It first showed every field
  * up front, which made a one-click confirmation read as a form to fill in.
  */
-import { useState, type ReactNode } from 'react'
+import { useContext, useState, type ReactNode } from 'react'
 import { Box, Button, ButtonBase, Collapse, Link, Stack, Typography, useMediaQuery } from '@mui/material'
 import { alpha } from '@mui/material/styles'
 import SpeedIcon from '@mui/icons-material/SpeedRounded'
@@ -23,6 +23,8 @@ import ChevronRightIcon from '@mui/icons-material/ChevronRightRounded'
 import { DETECTOR_NAMES } from '../api/spectrum'
 import { ModalShell, TEXT } from '../ui'
 import { powerSourceValid, type PowerSource, type PowerSourceState } from '../lib/powerSource'
+import { noteBenchPower } from '../lib/benchPower'
+import { PageIdContext } from '../context/tabBadges'
 import { PowerSourceFields } from './PowerSourceFields'
 
 export interface PowerSourceItem {
@@ -113,6 +115,12 @@ function Body({ items, onStart, onCancel }: {
   onCancel: () => void
 }) {
   const [values, setValues] = useState(() => items.map((i) => i.value))
+  // The Run answer is how the bench is cabled now: tell the Test setup
+  // drawing, when every test measures with the same one.
+  const pageId = useContext(PageIdContext)
+  const noteStart = (v: PowerSourceState[]) => {
+    if (pageId && v.length && v.every((x) => x.source === v[0].source)) noteBenchPower(pageId, v[0].source)
+  }
   const [perTest, setPerTest] = useState(false)
   // Instant for an operator who asked for less motion, as every MUI
   // transition is (theme.ts); a timeout given here would override that.
@@ -141,7 +149,7 @@ function Body({ items, onStart, onCancel }: {
       footer={{
         secondary: <Button variant="outlined" color="inherit" onClick={onCancel}>Cancel</Button>,
         primary: (
-          <Button variant="contained" disableElevation disabled={!ok} onClick={() => onStart(values)}>
+          <Button variant="contained" disableElevation disabled={!ok} onClick={() => { noteStart(values); onStart(values) }}>
             Start Run
           </Button>
         ),

@@ -18,7 +18,6 @@ import UploadFileIcon from '@mui/icons-material/UploadFileRounded'
 import ScatterPlotIcon from '@mui/icons-material/ScatterPlotRounded'
 import PlayArrowIcon from '@mui/icons-material/PlayArrowRounded'
 // A block-and-wire diagram, which is what the setup picture is.
-import SchemaIcon from '@mui/icons-material/SchemaRounded'
 import { useMutation } from '@tanstack/react-query'
 import { alpha } from '@mui/material/styles'
 import { PageHeader } from '../../components/PageHeader'
@@ -81,7 +80,6 @@ import { mA } from '../../lib/chatRows'
 import { parseLoadPullCsv } from './importCsv'
 import { loadPullReportEntry } from './reportEntry'
 import { AddToReport } from '../../components/reports/AddToReport'
-import { SetupDiagramModal } from './SetupDiagramModal'
 // Shared with the Trombone page so both agree on what a mm is.
 import { JOG_SPEEDS, PULSES_PER_MM } from '../../lib/trombone'
 import { selectOnFocus } from '../../lib/selectOnFocus'
@@ -426,7 +424,6 @@ export function LoadPullPage({ protocol, group, active }: TestPageProps) {
   // Rows a continued run started with; 0 for a fresh one. For the ETA.
   const [resumeBase, setResumeBase] = useState(0)
   const [smithOpen, setSmithOpen] = useState(false)
-  const [setupOpen, setSetupOpen] = useState(false)
   /** The frequency last put on the VNA from this page, for the range dialog's
    *  rows. Not read back from the analyzer: someone may have changed it since. */
   const [vnaShownMhz, setVnaShownMhz] = useState<number | null>(null)
@@ -1118,18 +1115,6 @@ export function LoadPullPage({ protocol, group, active }: TestPageProps) {
                 >
                   {pathAck ? 'Change' : 'Confirm path'}
                 </Button>
-                {/* Next to the confirmation rather than in the header: this is
-                    the picture of the thing being confirmed, and it is most
-                    wanted by someone who is not sure whether to tick it. */}
-                <Button
-                  size="small"
-                  variant="text"
-                  startIcon={<SchemaIcon sx={{ fontSize: 16 }} />}
-                  onClick={() => setSetupOpen(true)}
-                  sx={{ height: CONTROL_H.md }}
-                >
-                  View setup
-                </Button>
               </Stack>
             </Stack>
           </Section>
@@ -1626,7 +1611,6 @@ export function LoadPullPage({ protocol, group, active }: TestPageProps) {
           jogSpeed, onJogSpeed: setJogSpeed,
         }}
       />
-      <SetupDiagramModal open={setupOpen} onClose={() => setSetupOpen(false)} keepToolbar={running} />
 
       {attPrompt.dialog}
       {preflight.dialog}

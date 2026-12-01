@@ -17,6 +17,9 @@ interface Clock {
   now: number
 }
 
+/** The estimate, and the time of day it puts the end at (epoch ms). */
+export type RunEta = Eta & { endsAt: number | null }
+
 export interface RunEtaOptions {
   running: boolean
   completed: number
@@ -40,7 +43,7 @@ export interface RunEtaOptions {
  */
 export function useRunEta({
   running, completed, total, plannedTotalMs = null, startedAt = null,
-}: RunEtaOptions): Eta | null {
+}: RunEtaOptions): RunEta | null {
   const [clock, setClock] = useState<Clock | null>(null)
   // Latest step count, for the interval to compare against. Written in an
   // effect so the interval closure does not have to be torn down per step.
@@ -74,18 +77,29 @@ export function useRunEta({
   }, [running, startedAt])
 
   if (!running || !clock) return null
-  return computeEta({
+  const eta = computeEta({
     completed,
     total,
     elapsedMs: clock.now - clock.startedAt,
     sinceStepMs: clock.now - clock.stepAt,
     plannedTotalMs,
   })
+  // From the clock's last tick, not the time now: read here, in render, the
+  // clock would be impure (see above).
+  return { ...eta, endsAt: eta.remainingMs == null ? null : clock.now + eta.remainingMs }
+}
+
+/** "14:05": the time of day a run should end, for a run long enough that
+ *  the operator leaves the bench and wants to know when to come back. */
+export function formatClock(ms: number): string {
+  return new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
 }
 
 /** "1m 05s elapsed · ~3m 20s left" -- the shared wording for a run's timing. */
-export function formatRunTiming(eta: Eta): string {
+export function formatRunTiming(eta: RunEta, withEnd = false): string {
   const elapsed = `${formatDuration(eta.elapsedMs)} elapsed`
   if (eta.remainingMs == null) return elapsed
-  return `${elapsed} · ~${formatDuration(eta.remainingMs)} left`
+  const left = `${elapsed} · ~${formatDuration(eta.remainingMs)} left`
+  // Not when nearly done: "ends ~14:05" a few seconds before it does is noise.
+  return withEnd && eta.endsAt != null && eta.remainingMs >= 60_000 ? `${left} · ends ~${formatClock(eta.endsAt)}` : left
 }

@@ -34,10 +34,17 @@ const STOP = { text: 'Stop', maxY: 60 }
 const ESTOP = { aria: 'E-Stop: emergency stop' }
 const CONNECT = { text: 'Connect', minX: 300, maxX: 1120 }
 
+// A sequence with steps, as one is used: an empty one lays the page out
+// differently (the library across the top), which is not the page operators
+// see. Adding a step only changes the page's own list.
+const SEQ_STEPS = ['LoRa CW', 'LoRa Frequency Accuracy', 'LTE CW', 'LTE Voltage Sweep'].map((t) => ({ aria: `Add ${t}` }))
+
 const SHOTS = [
   { name: 'overview', page: 'power', marks: [
-    { rect: [6, 46, 228, 752] }, { rect: [612, 6, 450, 40] }, { rect: [1133, 4, 296, 720] },
-    { rect: [8, 808, 224, 64] }, { aria: 'Settings' }] },
+    { rect: [6, 46, 228, 752] }, { rect: [612, 6, 325, 40] }, { rect: [1133, 4, 296, 720] },
+    { rect: [8, 808, 224, 64] }, { aria: 'Settings' }, { text: 'Test setup', maxY: 60, badge: 'right' }] },
+  // The cover's picture: the same screen with nothing drawn on it.
+  { name: 'overview-clean', page: 'power', marks: [] },
   { name: 'instruments', page: 'power', clicks: [{ aria: 'Manage all instruments' }], marks: [
     { text: 'Connect', inDialog: true }, { starts: 'Connect all' }] },
   { name: 'dc-supply', page: 'power', marks: [{ aria: 'DC supply voltage', up: '.MuiInputBase-root' }, { aria: 'Connect the DC analyzer' }] },
@@ -58,7 +65,7 @@ const SHOTS = [
   { name: 'voltage-sweep', page: 'supply-cw', dut: true, marks: [{ heading: 'Sweep' }, { heading: 'Supply' }, MAIN_KEY] },
   { name: 'mode-sweep', page: 'power-sweep', dut: true, marks: [{ heading: 'Sweep ranges' }, { heading: 'Common settings' }, MAIN_KEY, { text: 'Graph' }, { text: 'Export' }] },
   { name: 'load-pull-setup', page: 'load-pull', dut: true, marks: [
-    { aria: 'Instruments: Blocking', card: true }, { heading: 'Connections' }, { text: 'Confirm path' }, { text: 'View setup' }, { heading: 'Test point', i: 1 }, ESTOP] },
+    { aria: 'Instruments: Blocking', card: true }, { heading: 'Connections' }, { text: 'Confirm path' }, { heading: 'Test point', i: 1 }, ESTOP] },
   { name: 'load-pull-trombone', page: 'load-pull', dut: true, scrollTo: 'Move trombone', marks: [
     { heading: 'Move trombone' }, { heading: 'Controls' }, { text: 'Set…' }, MAIN_KEY, ESTOP] },
   { name: 'lora-debug', page: 'cw-debug', dut: true, marks: [{ heading: 'Transmit' }, MAIN_KEY, STOP] },
@@ -75,10 +82,20 @@ const SHOTS = [
   { name: 'ble-cw-auto', page: 'ble-cw', dut: true, tab: 'Automation', marks: [{ heading: 'Sweep' }, MAIN_KEY] },
   { name: 'ble-voltage-sweep', page: 'ble-supply-cw', dut: true, marks: [{ heading: 'Sweep' }, { heading: 'Supply' }, MAIN_KEY] },
 
-  { name: 'test-sequence', page: 'full-run', dut: true, marks: [
-    { heading: 'Tests' }, { aria: 'Add LoRa CW' }, { text: 'Open steps' }, { text: 'Save steps' }, MAIN_KEY] },
-  { name: 'sequence-setups', page: 'full-run', dut: true, clicks: [{ text: 'Setups' }], marks: [] },
+  // Wider, as on the operators' screens: at 1440 the page stacks the library
+  // above the sequence, a layout they never see. Same 16:10 shape.
+  { name: 'test-sequence', page: 'full-run', dut: true, w: 1920, h: 1200, clicks: SEQ_STEPS, marks: [
+    { heading: 'Tests' }, { aria: 'Add LoRa CW' }, { text: 'Open steps' }, { text: 'Save steps' }, MAIN_KEY, { text: 'Remove all' }] },
+  { name: 'sequence-setups', page: 'full-run', dut: true, w: 1920, h: 1200, clicks: [...SEQ_STEPS, { text: 'Setups' }], marks: [] },
   { name: 'reports', page: 'reports', marks: [{ aria: 'Switch report' }, { text: 'Remove results' }, { anyText: ['Export Excel'] }] },
+
+  // The Test setup drawing, one per distinct bench: the dialog alone, no
+  // marks. Pages with the same cabling share an image.
+  { name: 'setup-main', page: 'power', setup: true },
+  { name: 'setup-main-spectrum', page: 'lora-obw', setup: true },
+  { name: 'setup-ble', page: 'ble-cw', setup: true },
+  { name: 'setup-load-pull', page: 'load-pull', setup: true },
+  { name: 'setup-sequence', page: 'full-run', setup: true },
 
   { name: 'trombone', page: 'trombone', marks: [CONNECT, { heading: 'Move to' }, { heading: 'Step' }, STOP] },
   { name: 'switch', page: 'switch', marks: [CONNECT, { text: 'Go VNA' }, { text: 'Go PCB' }, { heading: 'Manual angle' }] },
@@ -113,7 +130,9 @@ function locate(t) {
     const hide = [...document.querySelectorAll('[aria-label="Hide Connection panel"],[aria-label="Show Connection panel"]')].find(vis)
     const lim = hide ? hide.getBoundingClientRect().x : 1100
     const bs = [...document.querySelectorAll('button')].filter((b) => vis(b) && b.getBoundingClientRect().y >= 0 && b.getBoundingClientRect().y < 60
-      && b.getBoundingClientRect().x < lim && b.getBoundingClientRect().x > 300)
+      && b.getBoundingClientRect().x < lim && b.getBoundingClientRect().x > 300
+      // Test setup sits right of the main key; it is not the one to press.
+      && !b.innerText.includes('Test setup'))
     bs.sort((a, b) => b.getBoundingClientRect().x - a.getBoundingClientRect().x)
     return bs[0] ? box(bs[0]) : null
   }
@@ -174,7 +193,7 @@ async function click(page, t) {
   const browser = await chromium.launch({ channel: 'chrome' })
   for (const s of SHOTS) {
     if (only.length && !only.includes(s.name)) continue
-    const ctx = await browser.newContext({ viewport: { width: W, height: H }, deviceScaleFactor: 1.5, colorScheme: 'light' })
+    const ctx = await browser.newContext({ viewport: { width: s.w ?? W, height: s.h ?? H }, deviceScaleFactor: s.w ? 1.125 : 1.5, colorScheme: 'light' })
     await ctx.addInitScript((id) => {
       localStorage.setItem('app-theme-pref', JSON.stringify('light'))
       localStorage.setItem('active-page-v1', JSON.stringify(id))
@@ -204,6 +223,15 @@ async function click(page, t) {
         await page.waitForTimeout(500)
       }
       for (const c of s.clicks || []) await click(page, c)
+      // Off everything, so the tooltip of the last key pressed is not in the shot.
+      if (s.clicks) { await page.mouse.move(2, (s.h ?? H) - 2); await page.waitForTimeout(400) }
+      if (s.setup) {
+        await click(page, { text: 'Test setup', maxY: 60 })
+        await page.locator('.MuiDialog-paper').screenshot({ path: path.join(OUT, `${s.name}.png`) })
+        console.log('ok  ', s.name)
+        await ctx.close()
+        continue
+      }
       const rects = []
       for (const m of s.marks) {
         const r = await page.evaluate(locate, m)

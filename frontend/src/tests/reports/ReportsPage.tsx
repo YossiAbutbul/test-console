@@ -30,6 +30,7 @@ import CheckIcon from '@mui/icons-material/CheckRounded'
 import DeleteIcon from '@mui/icons-material/DeleteRounded'
 import RemoveRunIcon from '@mui/icons-material/PlaylistRemoveRounded'
 import GridIcon from '@mui/icons-material/GridOnRounded'
+import CompareIcon from '@mui/icons-material/StackedLineChartRounded'
 import { ExcelIcon } from '../../ui/ExcelIcon'
 import { Workbook } from '@fortune-sheet/react'
 import '@fortune-sheet/react/dist/index.css'
@@ -45,8 +46,10 @@ import { ACTION_W, KeySpinner, MiniAction, ModalShell, PageBody, PRESS_SX, TEXT,
 import type { TestPageProps } from '../types'
 import { SHEET_FONT_PT, toWorkbook } from './sheetView'
 import { EXCEL_SX } from './sheetChrome'
+import { CompareDialog } from './CompareDialog'
+import { comparableTests } from './compareRuns'
 
-type Dialog = null | 'new' | 'rename' | 'delete' | 'runs' | { removeRun: ReportEntry }
+type Dialog = null | 'new' | 'rename' | 'delete' | 'runs' | 'compare' | { removeRun: ReportEntry }
 
 export function ReportsPage({ protocol, group }: TestPageProps) {
   const qc = useQueryClient()
@@ -67,6 +70,7 @@ export function ReportsPage({ protocol, group }: TestPageProps) {
   const prod = report.data && report.data.id === selectedId ? report.data : undefined
   const entries = prod?.entries ?? []
   const units = new Set(entries.map((e) => e.dut.mac).filter(Boolean)).size
+  const comparable = useMemo(() => comparableTests(prod?.entries ?? []).length > 0, [prod])
   const rs = sheets.data
 
   const [dialog, setDialog] = useState<Dialog>(null)
@@ -165,6 +169,14 @@ export function ReportsPage({ protocol, group }: TestPageProps) {
                 </Box>
                 <ChevronIcon sx={{ fontSize: 20, color: 'text.secondary' }} />
               </ButtonBase>
+              <Tooltip title={comparable ? 'Runs of one test from several units, point by point' : 'Needs two runs of the same test'}>
+                <span>
+                  <MiniAction startIcon={<CompareIcon />} disabled={!prod || !comparable}
+                    onClick={() => setDialog('compare')}>
+                    Compare runs
+                  </MiniAction>
+                </span>
+              </Tooltip>
               <MiniAction startIcon={<RemoveRunIcon />} disabled={!prod || entries.length === 0}
                 onClick={() => setDialog('runs')}>
                 Remove results
@@ -220,6 +232,9 @@ export function ReportsPage({ protocol, group }: TestPageProps) {
         open={dialog === 'rename'} title="Rename report" label="Product name" initial={prod?.name ?? ''}
         submit="Save" pending={renameProduct.isPending}
         onClose={() => setDialog(null)} onSubmit={(n) => renameProduct.mutate(n)}
+      />
+      <CompareDialog
+        open={dialog === 'compare'} entries={entries} reportName={prod?.name ?? ''} onClose={() => setDialog(null)}
       />
       <RunsDialog
         open={dialog === 'runs'} entries={entries} sheets={rs} onClose={() => setDialog(null)}

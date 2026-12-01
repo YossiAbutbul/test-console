@@ -8,6 +8,7 @@ as one JSON file per product under data_root()/reports.
 
 from __future__ import annotations
 
+import asyncio
 import re
 from datetime import datetime
 
@@ -19,6 +20,7 @@ from ..reports.models import (
     ReportStyle, Template, TemplateIn,
 )
 from ..reports import store as store_mod
+from ..reports.compare import CompareWorkbookIn, ImportedRun, build_compare_xlsx, parse_results_xlsx
 from ..reports.sheets import ReportSheets, build_sheets, build_xlsx
 from ..reports.store import BadImage, NotFound, image_path, save_image, store
 
@@ -172,6 +174,42 @@ def _slug(name: str) -> str:
     "Sonata-2-IL-rev-B"."""
     s = re.sub(r"[^A-Za-z0-9._-]+", "-", name).strip("-.")
     return s[:60] or "product"
+
+
+@router.post("/compare.xlsx")
+async def compare_xlsx(body: CompareWorkbookIn) -> Response:
+    """The Compare page's tables and charts as a workbook
+    (backend/reports/compare.py)."""
+    data = build_compare_xlsx(body)
+    ts = datetime.now().strftime("%Y-%m-%dT%H-%M-%S")
+    filename = f"{_slug(body.title)}_compare_{ts}.xlsx"
+    return Response(
+        content=data,
+        media_type=XLSX_MEDIA_TYPE,
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
+#: A results workbook larger than this is not one the Compare page means.
+MAX_IMPORT_BYTES = 30 * 1024 * 1024
+
+
+@router.post("/compare/import", response_model=list[ImportedRun])
+async def compare_import(request: Request, name: str = "") -> list[ImportedRun]:
+    """Read a results workbook's runs for the Compare page: a product report's
+    export run by run, any other results sheet as one run. Raw body, as Load
+    Pull's import: no multipart dependency for one file."""
+    data = await request.body()
+    if not data:
+        raise HTTPException(status_code=400, detail="No file received")
+    if len(data) > MAX_IMPORT_BYTES:
+        raise HTTPException(status_code=413, detail="File too large")
+    try:
+        return await asyncio.to_thread(parse_results_xlsx, data, name)
+    except ValueError as e:
+        raise HTTPException(status_code=422, detail=str(e)) from e
+    except Exception as e:
+        raise HTTPException(status_code=422, detail=f"Could not read the workbook: {e}") from e
 
 
 @router.get("/{pid}/sheets", response_model=ReportSheets)

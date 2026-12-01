@@ -20,6 +20,7 @@
 import { useEffect, useState } from 'react'
 import { Box, Button, MenuItem, Stack, Typography } from '@mui/material'
 import PostAddIcon from '@mui/icons-material/PostAddRounded'
+import CompareIcon from '@mui/icons-material/StackedLineChartRounded'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { reportsApi, type ReportEntryDraft } from '../../api/reports'
 import { LabeledField } from '../LabeledField'
@@ -30,6 +31,7 @@ import { usePageBadge } from '../../context/tabBadges'
 import { useLog } from '../../context/LogContext'
 import { usePersistedState } from '../../store/persistent'
 import { STORAGE_KEYS } from '../../store/keys'
+import { comparison } from '../../store/comparisonStore'
 import { KeySpinner, MiniAction, ModalShell, TEXT } from '../../ui'
 import { fingerprint, nextRunDut, normMac, type RunDut } from './runDut'
 
@@ -50,7 +52,10 @@ function tally(d: ReportEntryDraft) {
   return { points: d.rows.length, pass, fail }
 }
 
-export function AddToReport({ build, more, addBuild = true, disabled, onAdded }: {
+export function AddToReport({ build, more, addBuild = true, disabled, onAdded, compare = true }: {
+  /** Also offer "Add to comparison" (the Compare Units page's list). Off
+   *  where the action row has no room for a second key. */
+  compare?: boolean
   /** Called once the entries are in the report: the results are now saved. */
   onAdded?: () => void
   /** The run as it stands. Copied when the dialog opens; also read on each
@@ -94,11 +99,43 @@ export function AddToReport({ build, more, addBuild = true, disabled, onAdded }:
   }, [test, fp, liveMac, liveName, setDuts])
 
   const remembered = duts[test]?.fp === fp ? duts[test] : undefined
+  const nick = useNicknames()
+  const { success } = useNotify()
+  const badge = usePageBadge()
+  // Straight in, no dialog: the comparison is a working list, not a record,
+  // and the unit is the one the run was measured on, as for a report.
+  const addToComparison = () => {
+    const d = build()
+    const entries = addBuild ? [d, ...(more?.() ?? [])] : more?.() ?? []
+    if (entries.length === 0) return
+    const mac = normMac(remembered?.mac ?? liveMac) || null
+    const name = remembered?.name ?? liveName
+    const page = d.title.split(' · ')[0]
+    comparison.add(entries.map((e) => {
+      const t = tally(e)
+      return {
+        ...e, settings: e.settings ?? [], note: '', operator: '',
+        dut: { mac, name, nickname: mac ? nick.get(mac) ?? null : null },
+        added_at: new Date().toISOString().slice(0, 19),
+        summary: { points: t.points, passed: t.pass, failed: t.fail },
+        source: `${page} page`,
+      }
+    }))
+    const n = comparison.runs().length
+    success(`Added to comparison · ${n} run${n === 1 ? '' : 's'} in it`)
+    // Something new on Compare Units (its module id is 'compare').
+    badge('info', 'compare')
+  }
   return (
     <>
       <MiniAction startIcon={<PostAddIcon />} disabled={disabled} onClick={() => { setDraft(build()); setExtra(more?.() ?? []) }}>
         Add to report
       </MiniAction>
+      {compare && (
+        <MiniAction startIcon={<CompareIcon />} disabled={disabled} onClick={addToComparison}>
+          Add to comparison
+        </MiniAction>
+      )}
       {draft && (
         <AddDialog draft={draft} more={extra} addDraft={addBuild} onClose={() => setDraft(null)} onAdded={onAdded}
           measuredOn={remembered && remembered.fp === fingerprint(draft) ? remembered : null} />

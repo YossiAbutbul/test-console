@@ -39,7 +39,7 @@ _SHUTDOWN_GRACE_S = 15.0
 #: Notes kept for the page; it reads only the ones it has not seen.
 _NOTES_KEPT = 200
 
-_SETUP_NAMES = {"main": "Main", "ble": "BLE", "load-pull": "Load Pull"}
+_SETUP_NAMES = {"main": "Main", "ble": "BLE"}
 
 
 class Clock(Protocol):
@@ -258,6 +258,11 @@ class SequenceRunner:
                 if ctx.cancel.is_set():
                     ctx.ended = "stopped"
                     break
+                # Measured in full by the run this one continues: its rows
+                # are carried over, and the bench is not moved for it.
+                if step.start_at >= len(step.points) > 0:
+                    self._carry(ctx, step, i)
+                    continue
                 if step.setup != ctx.bench:
                     ok = await self._recable(ctx, step)
                     if ctx.cancel.is_set():
@@ -300,6 +305,19 @@ class SequenceRunner:
             ctx.state = final
             log.info("Test Sequence ended: %s", final.value)
 
+    def _carry(self, ctx: _Ctx, step: StepIn, index: int) -> None:
+        """A step the continued run had finished: its rows and outcome as they
+        were, without touching the rig."""
+        out = ctx.outcomes[index]
+        rows: list[Row] = [dict(r) for r in step.done_rows]
+        ctx.rows[step.uid] = rows
+        out.passed = sum(1 for r in rows if r.get("verdict") == "pass")
+        out.failed = sum(1 for r in rows if r.get("verdict") == "fail")
+        out.errors = sum(1 for r in rows if r.get("error"))
+        out.measured = len(rows)
+        out.ms = step.done_ms
+        out.verdict = _verdict(out.passed, out.failed, out.errors)
+
     async def _run_step(self, ctx: _Ctx, step: StepIn, index: int) -> None:
         out = ctx.outcomes[index]
         out.verdict = "running"
@@ -315,15 +333,22 @@ class SequenceRunner:
             ble=ctx.ble,
         )
         ex = EXECUTORS[step.test](sctx)
+        ex.start_at = min(step.start_at, len(step.points))
         ctx.executor = ex
         ctx.used.add(PROTOCOL_OF[step.test])
         points = ex.points
-        rows: list[Row] = []
+        # Continue: the rows the stopped run measured come first, and the
+        # points they cover are not measured again.
+        start = min(step.start_at, len(points))
+        rows: list[Row] = [dict(r) for r in step.done_rows]
         ctx.rows[step.uid] = rows
-        ctx.current = Current(uid=step.uid, index=index, done=0, total=len(points))
+        ctx.current = Current(uid=step.uid, index=index, done=start, total=len(points))
         timeout = ex.step_timeout_s()
-        t0 = clock.mono_ms()
-        self._note(ctx, f"{prefix}: started, {len(points)} points")
+        t0 = clock.mono_ms() - step.done_ms
+        if start:
+            self._note(ctx, f"{prefix}: continuing at point {start + 1} of {len(points)}")
+        else:
+            self._note(ctx, f"{prefix}: started, {len(points)} points")
         if ctx.seq.setups is not None:
             self._note(ctx, f"{prefix} · path loss: {_loss_text(step.setup, loss)}")
 
@@ -336,6 +361,8 @@ class SequenceRunner:
         try:
             await ex.before()
             for i, p in enumerate(points):
+                if i < start:
+                    continue
                 if ctx.cancel.is_set():
                     break
                 ctx.current = Current(uid=step.uid, index=index, done=i, total=len(points))

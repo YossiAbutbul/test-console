@@ -90,6 +90,10 @@ class Executor:
 
     def __init__(self, ctx: StepCtx) -> None:
         self.ctx = ctx
+        #: The first point this run measures: past 0 when it continues a
+        #: stopped run, and whatever the points before it left set on the
+        #: DUT is not to be assumed.
+        self.start_at = 0
 
     @property
     def points(self) -> list[Any]:
@@ -633,13 +637,14 @@ class BleCw(Executor):
         # rather than failing every point after it in milliseconds.
         if self._lost:
             raise RuntimeError(self._lost)
-        prev = self._plan[i - 1].power if i > 0 else None
+        prev = self._plan[i - 1].power if i > self.start_at else None
         if prev == p.power:
             return
         self.ctx.note(f"tone power {p.power}: resetting the DUT")
         # The first power is set even if the DUT may be on it: a run starts
         # from a power it set itself, as the LTE run power-cycles its modem.
-        if i == 0:
+        # So does a continued one, at the first point it measures.
+        if i == self.start_at:
             await self.ctx.ble.set_power(p.power)
         else:
             await self.ctx.ble.ensure_power(p.power)

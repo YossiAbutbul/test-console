@@ -7,6 +7,7 @@ import {
 import CloseIcon from '@mui/icons-material/CloseRounded'
 import ScienceIcon from '@mui/icons-material/ScienceRounded'
 import MenuOpenIcon from '@mui/icons-material/MenuOpenRounded'
+import SetupIcon from '@mui/icons-material/CableRounded'
 import { BenchPane } from './components/BenchInspector'
 import { DutLinkProvider } from './context/DutLinkContext'
 import { LogPanel } from './components/LogPanel'
@@ -26,6 +27,9 @@ import { getAppPalette } from './theme'
 import { testRegistry } from './tests/registry'
 import { Sidebar, TOP_BAR_H } from './components/Sidebar'
 import { QuickSwitcher } from './components/QuickSwitcher'
+import { SetupModal } from './components/setupDiagram/SetupModal'
+import { pageSetup } from './components/setupDiagram/benchSetups'
+import { useLiveOutputs } from './context/liveOutput'
 import { isQuickSwitcherKey } from './lib/pageSearch'
 import { TabBadgesProvider } from './context/TabBadgesContext'
 import { PageIdContext } from './context/tabBadges'
@@ -47,6 +51,12 @@ const LOG_DEFAULT_W = 320
 const LOG_OVERLAY_MAX_FRAC = 0.62
 
 /** Shown in place of a rig page on a build that has no instrument support. */
+/** "LoRa CW", as the page's own title reads (PageHeader): rig pages carry
+ *  no protocol. */
+function setupLabel(m: { label: string; protocol: string; group?: string }): string {
+  return m.group === 'Components' || m.group === 'Runs & Reports' ? m.label : `${m.protocol} ${m.label}`
+}
+
 function NoInstrumentsNotice({ label, reason }: { label: string; reason: string }) {
   return (
     <Stack
@@ -365,6 +375,10 @@ export default function App() {
   const [navHint, setNavHint] = useState(false)
   /** Go to page (QuickSwitcher): Ctrl+Shift+K on every page, or the sidebar's key. */
   const [findOpen, setFindOpen] = useState(false)
+  /** Test setup: the bench cabling for the page on screen. */
+  const [setupOpen, setSetupOpen] = useState(false)
+  // Below the toolbar while any run is on, so E-STOP and Stop stay in reach.
+  const runOn = useLiveOutputs().some((o) => o.kind === 'run')
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (!isQuickSwitcherKey(e)) return
@@ -446,10 +460,11 @@ export default function App() {
   // A stored "chat" tab from a session that had the assistant on falls back to
   // the bench rather than leaving the inspector showing nothing.
   const tab: DockTab = dockTab === 'chat' && !chatOn ? 'bench' : dockTab
-  const { status: dutStatus } = useConnection()
   const activeMod = testRegistry.find((m) => m.id === activeId)
   const gatedHere = !!activeMod?.requiresConnection
-    && !(dutStatus?.connected && dutStatus?.transport_ready)
+  // Always open, DUT or not, run or not: the cabling is wanted most while
+  // setting up and while a run is on.
+  const hasSetup = !!activeMod && pageSetup(activeMod.id) != null
 
   // Resizing the inspector. It felt slow for three reasons, each fixed here:
   // the column's open/close width transition stayed on, so the page eased
@@ -533,6 +548,15 @@ export default function App() {
         }}
         onFind={() => setFindOpen(true)}
       />
+      {activeMod && (
+        <SetupModal
+          open={setupOpen}
+          onClose={() => setSetupOpen(false)}
+          pageId={activeMod.id}
+          pageLabel={setupLabel(activeMod)}
+          keepToolbar={runOn}
+        />
+      )}
       <QuickSwitcher
         open={findOpen}
         onClose={() => setFindOpen(false)}
@@ -663,6 +687,29 @@ export default function App() {
             <GlobalEStop showKey={activeId !== 'load-pull' && activeId !== 'lte-load-pull'} />
           </Box>
           <Box ref={setActionsEl} sx={{ flexShrink: 0, display: 'flex', alignItems: 'center' }} />
+          {/* On every page, so it never comes and goes as pages change and
+              moves the keys beside it; disabled where a page has no cabling
+              of its own (Reports). */}
+          <Tooltip title={hasSetup ? 'Test setup' : 'No bench setup for this page'} placement="bottom-end">
+            <span>
+              {/* Worded, not a bare icon: the diagram glyph alone was too faint
+                  and too abstract to find. */}
+              <Button
+                disabled={!hasSetup}
+                onClick={() => setSetupOpen(true)}
+                startIcon={<SetupIcon sx={{ fontSize: '18px !important' }} />}
+                sx={{
+                  ml: 0.5, mr: 0.5, height: 32, px: 1.5, borderRadius: '9px',
+                  textTransform: 'none', fontSize: 13, fontWeight: 600, whiteSpace: 'nowrap',
+                  color: s.accent, bgcolor: s.accentSoft,
+                  '&:hover': { bgcolor: s.accentSoftHover },
+                  '&.Mui-disabled': { color: s.textDim, bgcolor: 'transparent', opacity: 0.6 },
+                }}
+              >
+                Test setup
+              </Button>
+            </span>
+          </Tooltip>
           <Tooltip title={paneOpen ? 'Hide Connection panel' : 'Show Connection panel'} placement="bottom-end">
             <IconButton
               data-inspector-toggle=""

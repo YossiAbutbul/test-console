@@ -58,6 +58,8 @@ export const STORAGE_KEYS = {
   obwPage: 'lora-obw-page-snapshot-v1',
   // The Full Run's plan, bench setups and last run (store/fullRunStore.ts).
   fullRun: 'full-run-v1',
+  // The runs on the Compare Units page (store/comparisonStore.ts).
+  comparison: 'comparison-v1',
 } as const
 
 export type StorageKey = (typeof STORAGE_KEYS)[keyof typeof STORAGE_KEYS]

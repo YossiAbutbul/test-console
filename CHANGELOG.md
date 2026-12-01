@@ -20,11 +20,65 @@ turns that heading into the version and date.
 - Switching pages: the new page settles in with a 200 ms fade and a 4 px rise,
   no overshoot. The old one goes at once, input is never held, and with
   reduced motion it is a shorter fade only.
+- Test setup for every page: a "Test setup" button in the toolbar opens a
+  drawing of how the bench is cabled for that page (Main, BLE, Load Pull, or
+  the signal generator's bench check), with a numbered cabling checklist
+  beside it; pointing at a step lights its cable. Only the instrument the
+  page measures power with ("Measure power from") is drawn; idle parts that
+  stay cabled are faded. Main and BLE are DUT -> attenuator (~20 dB) ->
+  power sensor or spectrum analyzer. On Load Pull, power is read on the
+  coupler's CPL IN and CPL OUT is terminated in 50 ohm. Test Sequence can
+  switch between its setups. Follows dark mode, and replaces Load Pull's old
+  setup picture and its View setup button. The checklist is short
+  from -> to steps in one grouped list. The button is available on every
+  page, DUT connected or not. The window fits the screen and never scrolls:
+  the drawing scales down on a short window.
+
+- Test Sequence: Remove all empties the step list in one press (their
+  results go too); Undo brings it back. Clear still removes results only.
+- Test Sequence: Continue picks a stopped run up where it stopped. The steps
+  it finished are kept as they were (nothing keyed for them, no re-cable),
+  the step it stopped in goes on from its next point, and the rest run as
+  usual. Offered while the steps' settings are those the results were taken
+  with; the power source is not asked again.
+- Test Sequence: while running, the time left follows the points done within
+  the step in hand (not only whole steps), counts from the backend's start
+  after a reload, and says when the run should end ("ends ~14:05").
+- Product Reports: Compare runs lines up several units' runs of one test,
+  point by point, on one graph and in one table: each run against the
+  average, the median, or one unit as the reference, with its difference
+  beside each value, the spread per point and each unit's worst difference.
+  Values or Difference on the graph, runs switched on and off, a choice of
+  the column compared and of the settings shown, PNG and CSV export.
+- Compare Units page (Runs & Reports): its own list of runs to compare,
+  apart from any report. Runs come in from "Add to comparison" on each test
+  page (beside Add to report), from a product report (Add from report, run
+  by run), or from a file of earlier results (a report's Excel export, read
+  back run by run; a test page's CSV; any results sheet), matched to its
+  test by its columns. The runs list sits on the left, grouped by test,
+  each run dotted in its graph colour, and stays still while the rest of
+  the page scrolls. An overview gives every test type's average, min,
+  max and spread per unit and over all units, with each unit's worst
+  difference from the average; below it, one test at a time, the graph and
+  point table as in Compare runs. Export Excel writes the overview and a
+  sheet per compared test with its points and a native Excel chart; the
+  graph also exports as PNG and the point table as CSV.
 
 ### Changed
 
+- Test Sequence: the bench setups are Main and BLE. Load Pull is no longer a
+  setup a sequence offers (path loss, re-cable, its Test setup drawing): it
+  is not a sequence step and runs on its own page.
+- User Guide: every test has a page of its own (LoRa CW added as 4.1), each
+  followed by a page with its test setup drawing; screenshots show the Test
+  setup button. Each chapter opens on a page of its own, the red step
+  numbers sit centred on their line, and the cover picture has no marks.
+  The cover shows the app logo, the author (Yossi Abutbul) and a link to the
+  GitHub repository.
 - User Guide: section 3.3 shows the new "Measure power from" window (the two
   choices, Edit analyzer settings, Start Run), and the cover text is shorter.
+- Test Sequence's default re-cable text for Main and BLE says attenuator and
+  power sensor or spectrum analyzer, not coupler, matching the bench.
 
 ## [1.8.1] - 2026-11-30
 

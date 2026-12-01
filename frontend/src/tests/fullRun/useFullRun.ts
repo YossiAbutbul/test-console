@@ -26,7 +26,7 @@ import { useRunReporter } from '../engine/useRunReporter'
 import { useInstrumentPreflight } from '../engine/useInstrumentPreflight'
 import { powerSourceOfResolved, wireStep, writePowerSource, type SetupId } from '../engine/sweepTest'
 import { suiteTest } from './catalog'
-import { DEFAULT_SETUPS, unwirePathLoss, wirePathLoss } from './setups'
+import { DEFAULT_SETUPS, knownSetup, unwirePathLoss, wirePathLoss } from './setups'
 import { stepVerdict, type StepOutcome } from './suiteVerdict'
 
 export const FULL_RUN_ID = 'full-run'
@@ -48,6 +48,10 @@ export interface RecablePrompt {
   answer: (ok: boolean) => void
 }
 
+/** Continue: what the stopped run left of a step, by uid. A step not in
+ *  it runs from its first point. */
+export type ContinueFrom = Record<string, { startAt: number; rows: unknown[]; ms: number }>
+
 /** Where the step in flight is. */
 export interface LiveStep {
   uid: string
@@ -67,8 +71,9 @@ interface Options {
   onBench: (s: SetupId) => void
   /** A step's result, as it lands -- and its rows while it is running. */
   onResult: (uid: string, r: StepResult) => void
-  /** Called as a run starts (or is picked back up), to clear the last run's results. */
-  onStart: () => void
+  /** Called as a run starts (or is picked back up), to clear the last run's
+   *  results; `continued` when it continues them, which it keeps. */
+  onStart: (continued?: boolean) => void
   /** A step's settings were written here (its power source, chosen as Run
    *  was pressed): for the page to save and show them. */
   onSettingsEdited?: () => void
@@ -209,7 +214,8 @@ export function useFullRun({ steps, bench, setupLoss, onBench, onResult, onStart
       w.noteSeq = n.seq
       reporter.note(n.message, n.level)
     }
-    if (status.bench && status.bench !== L.bench) L.onBench(status.bench)
+    const benchNow = knownSetup(status.bench)
+    if (benchNow && benchNow !== L.bench) L.onBench(benchNow)
 
     for (const o of status.steps) {
       if (o.verdict === 'not-run') continue
@@ -258,7 +264,7 @@ export function useFullRun({ steps, bench, setupLoss, onBench, onResult, onStart
   // eslint-disable-next-line react-hooks/set-state-in-effect -- follows the backend's state, not a render input
   useEffect(() => { if (!running) setStopAsked(false) }, [running])
 
-  const startNow = useCallback(async () => {
+  const startNow = useCallback(async (from?: ContinueFrom) => {
     const L = latest.current
     const out: SequenceStepIn[] = []
     // Steps switched off stay in the plan but are not run, and do not count
@@ -282,13 +288,19 @@ export function useFullRun({ steps, bench, setupLoss, onBench, onResult, onStart
         reporter.note(`step ${n} (${t.label}): the ${DEFAULT_SETUPS[t.setup].name} setup has no path loss`, 'error')
         return
       }
-      out.push({ uid: s.uid, ...wireStep(t, r, s.name?.trim() || t.label) })
+      const kept = from?.[s.uid]
+      out.push({
+        uid: s.uid, ...wireStep(t, r, s.name?.trim() || t.label),
+        ...(kept ? { start_at: kept.startAt, done_rows: kept.rows, done_ms: kept.ms } : {}),
+      })
     }
     if (out.length === 0) return
     // From the steps as they are now, not as of the last render: the power
-    // source asked a moment ago may have changed what reads power.
+    // source asked a moment ago may have changed what reads power. Only the
+    // steps with points left: a step carried over reads nothing.
     const instruments = new Set<InstrumentId>()
-    for (const s of L.steps.filter((x) => x.enabled !== false)) {
+    const left = new Set(out.filter((o) => (o.start_at ?? 0) < o.points.length).map((o) => o.uid))
+    for (const s of L.steps.filter((x) => x.enabled !== false && left.has(x.uid))) {
       const t = suiteTest(s.testId)
       if (t) for (const id of t.instruments(t.resolve(s.settings))) instruments.add(id)
     }
@@ -321,8 +333,13 @@ export function useFullRun({ steps, bench, setupLoss, onBench, onResult, onStart
     }
     watchRun(st.started_at, 0)
     rememberRunStart(FULL_RUN_ID, st.started_at)
-    L.onStart()
+    L.onStart(!!from)
     reporter.started(out.length)
+    if (from) {
+      const i = out.findIndex((o) => (o.start_at ?? 0) < o.points.length)
+      const o = out[i]
+      if (o) reporter.note(`continuing at step ${i + 1}${o.start_at ? `, point ${o.start_at + 1} of ${o.points.length}` : ''}`)
+    }
     prevState.current = null
     setStatus(st)
   }, [reporter, notify])
@@ -371,6 +388,22 @@ export function useFullRun({ steps, bench, setupLoss, onBench, onResult, onStart
     } finally { startingRef.current = false; setStarting(false) }
   }, [startNow, askPowerSources])
 
+  /**
+   * Continue the run that stopped: the steps it finished carried over, the
+   * one it stopped in from its next point, the rest from the start. The
+   * power source is not asked again: a step half measured with one source
+   * must not finish with the other, and the steps after it keep the source
+   * the run was started with.
+   */
+  const resume = useCallback(async (from: ContinueFrom) => {
+    if (startingRef.current) return
+    startingRef.current = true
+    setStarting(true)
+    try {
+      await startNow(from)
+    } finally { startingRef.current = false; setStarting(false) }
+  }, [startNow])
+
   const stop = useCallback(() => {
     setStopAsked(true)
     sequenceApi.cancel()
@@ -401,11 +434,14 @@ export function useFullRun({ steps, bench, setupLoss, onBench, onResult, onStart
 
   return {
     running,
+    /** When the run in hand started, epoch ms. */
+    startedAt: running && status?.started_at != null ? status.started_at * 1000 : null,
     starting,
     stopping: running && stopAsked,
     live,
     prompt,
     start,
+    resume,
     stop,
     link,
     modem,

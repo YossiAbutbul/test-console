@@ -504,7 +504,7 @@ describe('Full Run page', () => {
     // step's by its setup.
     expect(seq.bodies[0].setups?.ble).toEqual({ default_db: 3, points: [{ freq_mhz: 2440, db: 4.25 }] })
     expect(seq.bodies[0].setups?.main).toEqual(seq.bodies[0].path_loss)
-    expect(seq.bodies[0].setups?.['load-pull']).toBeUndefined()
+    expect(Object.keys(seq.bodies[0].setups ?? {}).sort()).toEqual(['ble', 'main'])
     // The prompt says which table the next steps are corrected by.
     expect(within(prompt).getByText(/Path loss: the BLE setup's own table · 1 point, 3 dB default/)).toBeTruthy()
     expect(within(prompt).getByText(/2440 MHz 4.25 dB/)).toBeTruthy()

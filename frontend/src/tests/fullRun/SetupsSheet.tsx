@@ -1,9 +1,8 @@
 /**
  * The bench setups a sequence moves between, and each one's path loss.
  *
- * Each cabling has its own loss -- BLE comes off another output of the DUT,
- * Load Pull puts the RF switch and the tuner in the path -- so one table for
- * the whole sequence corrected the BLE and Load Pull steps by the Main
+ * Each cabling has its own loss -- BLE comes off another output of the DUT
+ * -- so one table for the whole sequence corrected the BLE steps by the Main
  * cable's loss, and their readings looked measured and were not.
  *
  * Main may use the app's table (the Connection tab's, which is the Main

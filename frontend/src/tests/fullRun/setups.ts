@@ -11,20 +11,21 @@ import type { WiredPathLoss } from '../../api/sequence'
 import type { SetupId } from '../engine/sweepTest'
 import type { SetupPathLoss, SetupText } from '../../store/fullRunStore'
 
-export const SETUP_IDS: SetupId[] = ['main', 'ble', 'load-pull']
+export const SETUP_IDS: SetupId[] = ['main', 'ble']
+
+/** A setup read back from storage, or null: an older build also had a Load
+ *  Pull setup, and a bench or table saved under it means nothing now. */
+export const knownSetup = (id: unknown): SetupId | null =>
+  SETUP_IDS.includes(id as SetupId) ? (id as SetupId) : null
 
 export const DEFAULT_SETUPS: Record<SetupId, SetupText> = {
   main: {
     name: 'Main',
-    instructions: 'Connect the DUT\'s main RF output (LoRa / LTE) to the coupler and power sensor.',
+    instructions: 'Connect the DUT\'s main RF output (LoRa / LTE) through the attenuator to the power sensor or spectrum analyzer.',
   },
   ble: {
     name: 'BLE',
-    instructions: 'Move the cable to the DUT\'s BLE output, so the BLE radio feeds the coupler and power sensor.',
-  },
-  'load-pull': {
-    name: 'Load Pull',
-    instructions: 'Put the trombone tuner in the path: DUT → RF switch → tuner → coupler → power sensor.',
+    instructions: 'Move the cable to the DUT\'s BLE output, so the BLE radio feeds the attenuator and power sensor or spectrum analyzer.',
   },
 }
 

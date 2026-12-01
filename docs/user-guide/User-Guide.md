@@ -1,5 +1,7 @@
 # Test Console User Guide
 
+Created by Yossi Abutbul · [github.com/YossiAbutbul/test-console](https://github.com/YossiAbutbul/test-console)
+
 Press the buttons in the order of the red numbers.
 
 > **The rig is live.** Keys that transmit, move or power act at once.
@@ -25,6 +27,7 @@ in the browser by itself. Keep the black window open: closing it closes the app.
    The **Log** tab is beside it.
 4. ④ **DC Supply.** Powers the DUT.
 5. ⑤ **Settings.** DUT scan time, DC supply limit, theme.
+6. ⑥ **Test setup.** How to cable the bench for this page.
 
 ---
 
@@ -154,7 +157,21 @@ a point could not be measured.
 
 ## 4. LoRa tests
 
-### 4.1 Modulated
+### 4.1 CW
+
+*LoRa › CW*
+
+![LoRa CW](img/lora-cw-manual.png)
+
+A carrier at one power: power and current against the target.
+
+1. **Manual** tab: one setting, **Send**, read, **Stop** (see 3.1).
+2. **Automation** tab: a list with PASS/FAIL (see 3.2).
+3. **Run** asks **Measure power from** (see 3.3).
+
+![Test setup: Main](img/setup-main.png)
+
+### 4.2 Modulated
 
 *LoRa › Modulated*
 
@@ -170,7 +187,9 @@ LoRa or FSK modulation. Power and current are always measured.
 For FSK use the **Automation** tab: its datarate column takes the bit rate.
 It works like CW Automation (3.2).
 
-### 4.2 Occupied BW
+![Test setup: Main](img/setup-main.png)
+
+### 4.3 Occupied BW
 
 *LoRa › Occupied BW*
 
@@ -185,7 +204,9 @@ Occupied bandwidth, measured on the **spectrum analyzer** only.
 4. ④ **Trace** draws each point as it is measured. Click a result row to see
    its trace with the occupied band shaded.
 
-### 4.3 Frequency Accuracy
+![Test setup: Main, spectrum analyzer](img/setup-main-spectrum.png)
+
+### 4.4 Frequency Accuracy
 
 *LoRa › Frequency Accuracy*
 
@@ -201,7 +222,9 @@ Carrier frequency error, measured on the **spectrum analyzer**.
 
 The **Automation** tab runs a list of frequencies the same way.
 
-### 4.4 Voltage Sweep
+![Test setup: Main, spectrum analyzer](img/setup-main-spectrum.png)
+
+### 4.5 Voltage Sweep
 
 *LoRa › Voltage Sweep*
 
@@ -217,7 +240,9 @@ The CW sweep at the nominal supply and at nominal ± a swing
 
 The supply goes back to nominal at the end, however the run ends.
 
-### 4.5 Mode Sweep
+![Test setup: Main](img/setup-main.png)
+
+### 4.6 Mode Sweep
 
 *LoRa › Mode Sweep*
 
@@ -232,7 +257,9 @@ Tries every Power, PA duty cycle and HP max, and finds the setting with the
 4. ④ **Graph** shows *Best settings*, one line per power.
 5. ⑤ **Export**. Results are lost when the app restarts.
 
-### 4.6 Load Pull: setup
+![Test setup: Main](img/setup-main.png)
+
+### 4.7 Load Pull: setup
 
 *LoRa › Load Pull Test*
 
@@ -242,13 +269,15 @@ Tries every Power, PA duty cycle and HP max, and finds the setting with the
 
 1. ① The checks show what is still open. Click one to jump to it.
 2. ② **Connections**: connect everything shown in amber.
-3. ③ **Confirm path** after checking the cabling. ④ **View setup** shows the
-   drawing. Needed every session.
-4. ⑤ **Test point**: frequency, DUT power, PA mode, settle. Attenuator
+3. ③ **Confirm path** after checking the cabling (**Test setup** in the top
+   bar shows it). Needed every session.
+4. ④ **Test point**: frequency, DUT power, PA mode, settle. Attenuator
    *Sweep* asks you to set each value by hand.
-5. ⑥ **E-Stop** always works.
+5. ⑤ **E-Stop** always works.
 
-### 4.7 Load Pull: trombone and run
+![Test setup: Load Pull](img/setup-load-pull.png)
+
+### 4.8 Load Pull: trombone and run
 
 *LoRa › Load Pull Test, lower half*
 
@@ -266,7 +295,7 @@ Tries every Power, PA duty cycle and HP max, and finds the setting with the
 A run clears the results: export old ones first. **Smith chart** shows each
 point coloured by efficiency.
 
-### 4.8 Debug
+### 4.9 Debug
 
 *LoRa › Debug*
 
@@ -278,6 +307,8 @@ No automation, nothing saved.
 1. ① Fill in **Transmit**. **PA mode starts at Off** on this page.
 2. ② Press **Send** and read the card.
 3. ③ Press **Stop**.
+
+![Test setup: Main](img/setup-main.png)
 
 ---
 
@@ -298,6 +329,8 @@ No automation, nothing saved.
 5. ⑤ Press **Send**, read the card, then **Stop**. The modem stays on.
 
 > **Turn the modem off when you finish**, and before moving to another LTE page.
+
+![Test setup: Main](img/setup-main.png)
 
 ### 5.2 CW: automation
 
@@ -325,18 +358,22 @@ A value in two ticked bands is marked red until one band is kept.
 Changing the bandwidth adjusts the RB allocation to fit. The Automation tab
 works like LTE CW Automation.
 
+![Test setup: Main](img/setup-main.png)
+
 ### 5.4 Frequency Accuracy
 
 *LTE › Frequency Accuracy*
 
 ![LTE Frequency Accuracy](img/lte-freq-accuracy.png)
 
-The same as LoRa Frequency Accuracy (4.3), on the spectrum analyzer.
+The same as LoRa Frequency Accuracy (4.4), on the spectrum analyzer.
 
 1. ① Set the channel and **Power** (up to 23 dBm).
 2. ② Check the **Measure** stages and tolerance (± ppm).
 3. ③ Press **Measure**.
 4. ④ Turn the **Modem** off when you finish.
+
+![Test setup: Main, spectrum analyzer](img/setup-main-spectrum.png)
 
 ### 5.5 Voltage Sweep
 
@@ -350,18 +387,22 @@ The LTE CW sweep at nominal supply ± a swing.
 2. ② Set **Nominal**, **Swing** and **Supply settle**.
 3. ③ Press **Run**, then **Start Run**.
 
+![Test setup: Main](img/setup-main.png)
+
 ### 5.6 Load Pull Test
 
 *LTE › Load Pull Test*
 
 ![LTE Load Pull](img/lte-load-pull.png)
 
-The same steps as LoRa Load Pull (4.6 and 4.7), with an LTE channel.
+The same steps as LoRa Load Pull (4.7 and 4.8), with an LTE channel.
 
 1. ① **Test point**: channel, DUT power, settle, attenuator.
 2. ② **MHz / EARFCN** chooses how you enter the channel. **Edit bands** picks
    the bands.
 3. ③ Press **Run** once every check at the top is done.
+
+![Test setup: Load Pull](img/setup-load-pull.png)
 
 ---
 
@@ -379,6 +420,8 @@ The page title shows the BLE link state, for example *Ready*.
 2. ② Set **Channel**, **Power** (param 6 to 31), **Duration**, **Offset**.
 3. ③ Press **Send**. Read **TX power** and **Current**.
 4. ④ Press **Stop**.
+
+![Test setup: BLE](img/setup-ble.png)
 
 ### 6.2 CW: automation
 
@@ -404,6 +447,8 @@ The BLE CW sweep at nominal supply ± a swing.
 2. ② Set **Nominal**, **Swing** and **Supply settle**.
 3. ③ Press **Run**, then **Start Run**.
 
+![Test setup: BLE](img/setup-ble.png)
+
 ---
 
 ## 7. Test Sequence and reports
@@ -423,6 +468,8 @@ Several tests in one run.
 4. ③ **Open steps** / ④ **Save steps** load and save a sequence (settings
    only).
 5. ⑤ Press **Run** and set the power source for each step.
+6. ⑥ **Remove all** empties the list. **Clear** removes only the results.
+   **Undo** brings either back.
 
 ### 7.2 Bench setups and running
 
@@ -439,6 +486,8 @@ Each bench setup (**Main**, **BLE**, **Load Pull**) has its own path loss.
 When the next step needs other cabling, the run pauses and says what to
 change. Press **Cabled, continue run** when done. One **Stop** ends the whole
 sequence and leaves the rig idle.
+
+![Test setup: Sequence](img/setup-sequence.png)
 
 ### 7.3 Product Reports
 

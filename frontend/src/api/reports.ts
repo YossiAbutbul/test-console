@@ -1,4 +1,5 @@
 import { http, httpBlob } from './client'
+import type { CompareWorkbookSheet } from '../tests/reports/compareRuns'
 
 /** backend/reports/models.py */
 export type ReportCell = string | number | boolean | null
@@ -135,6 +136,18 @@ const json = (body: unknown, method = 'POST'): RequestInit => ({
   method, body: JSON.stringify(body), headers: { 'Content-Type': 'application/json' },
 })
 
+/** A run read from a results file (ImportedRun in backend/reports/compare.py). */
+export interface ImportedRun {
+  test: string
+  title: string
+  columns: string[]
+  rows: ReportCell[][]
+  mac: string | null
+  unit: string | null
+  added: string | null
+  settings: Array<[string, string]>
+}
+
 /** backend/api/reports.py */
 export const reportsApi = {
   list: () => http<ReportListItem[]>('/reports'),
@@ -150,6 +163,16 @@ export const reportsApi = {
   reorder: (id: string, ids: string[]) => http<ReportProduct>(`/reports/${id}/entries/order`, json({ ids }, 'PUT')),
   sheets: (id: string) => http<ReportSheets>(`/reports/${id}/sheets`),
   exportXlsx: (id: string) => httpBlob(`/reports/${id}/export.xlsx`),
+  /** The Compare page's tables and graphs as a workbook
+   *  (backend/reports/compare.py): built here, laid out there. */
+  compareXlsx: (body: { title: string; sheets: CompareWorkbookSheet[] }) =>
+    httpBlob('/reports/compare.xlsx', json(body)),
+  /** A results workbook's runs, for the Compare page: a product report's
+   *  export run by run, any other results sheet as one run. Raw body. */
+  compareImport: (file: File) =>
+    http<ImportedRun[]>(`/reports/compare/import?name=${encodeURIComponent(file.name)}`, {
+      method: 'POST', body: file, headers: { 'Content-Type': 'application/octet-stream' },
+    }),
   setBlocks: (id: string, blocks: ReportBlock[]) =>
     http<ReportProduct>(`/reports/${id}/blocks`, json({ blocks }, 'PUT')),
   applyTemplate: (id: string, templateId: string) =>

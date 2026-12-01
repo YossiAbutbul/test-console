@@ -20,7 +20,7 @@ TestId = Literal[
     "power", "modulated", "lte-cw", "lte-modulated", "ble-cw", "freq-accuracy", "lte-freq-accuracy",
     "lora-obw", "power-sweep", "supply-cw", "lte-supply-cw", "ble-supply-cw",
 ]
-SetupId = Literal["main", "ble", "load-pull"]
+SetupId = Literal["main", "ble"]
 
 
 class LoraCwPoint(BaseModel):
@@ -228,6 +228,15 @@ class StepIn(BaseModel):
     mode_sweep: Optional[ModeSweepSettings] = None
     #: Voltage Sweep only: how the supply is stepped.
     supply: Optional[SupplySettings] = None
+    #: Continue: the point this step starts at, the ones before it already
+    #: measured by the run that stopped (their rows in `done_rows`). Equal to
+    #: the point count, the step is done and only its rows are carried over.
+    start_at: int = Field(default=0, ge=0)
+    #: Continue: the rows the stopped run measured for this step, so the
+    #: step's table and tally are the whole step and not the part run now.
+    done_rows: list[dict[str, Any]] = Field(default_factory=list)
+    #: Continue: the time the stopped run spent on the step, ms.
+    done_ms: int = Field(default=0, ge=0)
 
 
 class PathLossPoint(BaseModel):
@@ -250,8 +259,8 @@ class SequenceIn(BaseModel):
     #: page's own one-step run sends (frontend useAutomationRun).
     path_loss: PathLoss = Field(default_factory=PathLoss)
     #: Each bench setup's own path loss. The cabling differs per setup -- BLE
-    #: comes off another output, Load Pull adds the switch and tuner -- so a
-    #: BLE step judged against the Main table read the wrong cable. Given, a
+    #: comes off another output -- so a BLE step judged against the Main
+    #: table read the wrong cable. Given, a
     #: step uses its setup's table and a step whose setup has none is refused
     #: (api/sequence.py); the Test Sequence page sends it.
     setups: Optional[dict[SetupId, PathLoss]] = None
@@ -327,3 +336,4 @@ class SequenceStatus(BaseModel):
 class RecableAnswer(BaseModel):
     seq: int
     ok: bool
+

@@ -45,8 +45,8 @@ export interface SetupText {
 /**
  * A bench setup's own path loss: the default for a frequency not listed,
  * and the calibrated points. Each cabling has its own -- BLE comes off
- * another output, Load Pull adds the switch and tuner -- so one table for
- * every setup corrected two of them by the wrong cable.
+ * another output -- so one table for every setup corrected BLE by the wrong
+ * cable.
  */
 export type SetupPathLoss = PathLossTable
 

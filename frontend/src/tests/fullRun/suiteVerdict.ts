@@ -53,3 +53,44 @@ export function recablePoints(steps: SuiteStep[], bench: SetupId | null): number
   })
   return out
 }
+
+/** A step as Continue reads it: its points, the last run's result for it,
+ *  and whether that result is of the step as it stands now. */
+export interface ContinueStep {
+  uid: string
+  planned: number
+  result?: { outcome: StepOutcome; rows: unknown[] } | null
+  /** The result was measured with the settings the step has now. */
+  same: boolean
+}
+
+/**
+ * Where a stopped run would continue: the steps that run, in order, each
+ * whole result carried over, up to the first step not finished -- which
+ * continues after its last row, or from its first point with none. Null
+ * when there is nothing to continue: nothing kept, or nothing left.
+ *
+ * A step finished but in error at the step level (its message: a modem that
+ * would not start) is not finished: its rows stop short of its points.
+ */
+export function continuePlan(steps: ContinueStep[]): {
+  from: Record<string, { startAt: number; rows: unknown[]; ms: number }>
+  /** The step it continues at, among those given, and its point. */
+  index: number
+  point: number
+} | null {
+  const from: Record<string, { startAt: number; rows: unknown[]; ms: number }> = {}
+  for (let i = 0; i < steps.length; i++) {
+    const s = steps[i]
+    const r = s.same ? s.result : null
+    const n = r?.rows.length ?? 0
+    if (r && n >= s.planned && s.planned > 0) {
+      from[s.uid] = { startAt: s.planned, rows: r.rows, ms: r.outcome.ms }
+      continue
+    }
+    if (r && n > 0) from[s.uid] = { startAt: n, rows: r.rows, ms: r.outcome.ms }
+    // Nothing kept at all is a fresh run: Run, not Continue.
+    return Object.keys(from).length ? { from, index: i, point: n } : null
+  }
+  return null
+}
