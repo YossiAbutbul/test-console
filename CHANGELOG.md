@@ -19,6 +19,9 @@ turns that heading into the version and date.
   `TestConsole-DUT-only-<version>.zip`, and the release notes end with a
   Downloads section saying which file is for which PC. The plain
   `TestConsole-<version>.zip` was taken for the full app.
+- User Guide: new pages on installing on a new PC (which file for which PC),
+  the hardware steps after installing, and updating from Settings; starting
+  the app now leads with the Start menu shortcut.
 
 ## [1.10.0] - 2026-12-07
 

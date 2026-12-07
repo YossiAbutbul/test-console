@@ -13,12 +13,14 @@ Press the buttons in the order of the red numbers.
 
 ### 1.1 Start the app
 
-*Test Console.bat*
+*Start menu › Test Console*
 
 ![The main screen](img/overview.png)
 
-Double-click **Test Console.bat** in the Test Console folder. The app opens
-in the browser by itself. Keep the black window open: closing it closes the app.
+Open **Test Console** from the Start menu or the desktop. Without the
+installer (1.2), double-click **Test Console.bat** in the Test Console folder.
+The app opens in the browser by itself. Keep the black window open: closing it
+closes the app.
 
 1. ① **Menu.** Pick a test. LoRa, LTE, BLE, Runs & Reports, Components.
 2. ② **Page keys.** E-Stop, Stop and the main key (Send, Run or Measure).
@@ -26,8 +28,68 @@ in the browser by itself. Keep the black window open: closing it closes the app.
 3. ③ **Connection panel.** The DUT, the path loss and the instruments.
    The **Log** tab is beside it.
 4. ④ **DC Supply.** Powers the DUT.
-5. ⑤ **Settings.** DUT scan time, DC supply limit, theme.
+5. ⑤ **Settings.** DUT scan time, DC supply limit, updates, theme.
 6. ⑥ **Test setup.** How to cable the bench for this page.
+
+### 1.2 Install on a new PC
+
+*TestConsole-Setup-‹version›.exe*
+
+| File | For |
+|---|---|
+| **TestConsole-Setup-‹version›.exe** | A new rig PC. The app plus the FTDI (RF switch) and Arcus (trombone) drivers, and a check for Keysight IO Libraries. Not on the release page, because it carries the vendor drivers: ask whoever builds the releases. |
+| **TestConsole-Update-‹version›.exe** | A rig PC that already has the drivers. On the release page. |
+| **TestConsole-DUT-only-‹version›.zip** | A PC with no rig. Talks to the DUT over Bluetooth only; the instrument pages are greyed out. Unzip and run TestConsole.exe. |
+
+1. Run **TestConsole-Setup** and allow it to make changes.
+2. Leave the driver boxes ticked. *Keysight IO Libraries* is listed only when
+   it is missing.
+3. Read the **Next steps** page, then **Finish**.
+4. Restart the PC if it asks.
+
+> If Keysight IO Libraries is missing and not included, the last page offers
+> to open the Keysight download page. Install it before the first run:
+> without it the spectrum, network and DC analysers cannot connect.
+
+### 1.3 After installing: the hardware
+
+*Once per PC*
+
+| Instrument | What to do |
+|---|---|
+| **N6705B DC analyser** | Plug its USB cable in first, then power-cycle the analyser. It is found only when it starts; plugging it in while on shows nothing. |
+| **Trombone motor** | Unplug and replug its USB cable once. Device Manager shows **Arcus-USB** with no warning sign. |
+| **FSC3 spectrum analyser** | Connect its LAN port straight to this PC. |
+| **RF switch** | Shows as a COM port under *Ports* in Device Manager. |
+| **DUT** | Needs Bluetooth on this PC. No driver. |
+
+Then start the app (1.1) and press **Connect all** in *Manage* (2.1). A row
+that fails says why.
+
+> **Code 28** on the trombone in Device Manager means the Arcus driver is
+> missing: run the Setup again with its box ticked.
+
+### 1.4 Update the app
+
+*Settings › App › Updates*
+
+| It says | Meaning |
+|---|---|
+| **Version 1.10.0** | The version running. Press **Check**. |
+| **1.10.0 is the latest** | Nothing to do. |
+| **1.11.0 is available** | Press **Update**, then **Install**. |
+| **1.11.0 available.** … with **View** | This copy was not installed with the installer (an unzipped copy, or run from the source). **View** opens the release page. |
+| **Downloading…**, then **Installing…** | Wait. The app closes and opens again by itself. |
+| A message in amber, with **Retry** | No internet, GitHub did not answer, or a run is going. Fix it and press **Retry**. |
+
+1. **Stop** any run. Update will not start while one is going.
+2. Open **Settings** (the gear, ⑤ in 1.1) and press **Check** beside *Updates*.
+3. Press **Update**, then **Install**.
+4. Windows may ask to allow changes: allow it.
+5. The app closes, installs and opens again in the browser.
+
+> Your path loss, saved steps, setups and reports stay. They are kept apart
+> from the app, so an update does not touch them.
 
 ---
 
