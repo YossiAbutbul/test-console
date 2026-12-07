@@ -10,6 +10,21 @@ turns that heading into the version and date.
 
 ## [Unreleased]
 
+### Added
+
+- Rig installer: `scripts\build-installer.ps1` builds a single
+  `TestConsole-Setup-<version>.exe` (Inno Setup) that installs the full app
+  with no Python, Node or Git needed, adds the FTDI and Arcus drivers, runs
+  or points to the Keysight IO Libraries installer, and ends on the hardware
+  steps to do by hand. `scripts\stage-drivers.ps1` collects the drivers from
+  a working rig PC; `build-app.ps1 -Rig` builds the full bundle on its own.
+- Settings > App > Updates: checks GitHub for a newer release and, on a
+  copy installed with the installer, downloads it, verifies its checksum,
+  closes the app, installs it and reopens it. From source or an unzipped
+  copy it says so and links to the release instead. Releases carry the
+  driver-less `TestConsole-Update-<version>.exe` for this
+  (`release.ps1 -Push -Installer`).
+
 ### Fixed
 
 - User Guide: the PDF cover and page footers read v1.9.0; the copy released

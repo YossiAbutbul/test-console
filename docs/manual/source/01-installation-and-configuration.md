@@ -11,7 +11,8 @@
 - [1.7 Environment variables](#17-environment-variables)
 - [1.8 Launchers, scripts and IDE configs](#18-launchers-scripts-and-ide-configs)
 - [1.9 The standalone (DUT-only) desktop build](#19-the-standalone-dut-only-desktop-build)
-- [1.10 Where settings and files live](#110-where-settings-and-files-live)
+- [1.10 The rig installer](#110-the-rig-installer)
+- [1.11 Where settings and files live](#111-where-settings-and-files-live)
 
 ---
 
@@ -322,7 +323,9 @@ startup and need a backend restart to take effect.
 | `Test Console (dev).bat` | The same with `-Dev` (Vite hot reload) |
 | `scripts/launch.ps1` | Options `-Dev`, `-NoBuild`, `-NoBrowser`, `-Port 8000`. Refuses to start if :8000 is held by something other than this backend, or :5173 is busy in dev mode. |
 | `scripts/setup-new-pc.ps1` | New-PC install (see [1.4](#14-installing)). Options `-Dest`, `-RepoUrl`. |
-| `scripts/build-app.ps1` | Desktop build. Options `-Zip`, `-NoFrontend`, `-NoVenv`. |
+| `scripts/build-app.ps1` | Desktop build. Options `-Zip`, `-NoFrontend`, `-NoVenv`, and `-Rig` for the full rig bundle. |
+| `scripts/stage-drivers.ps1` | Copies the FTDI and Arcus driver packages from this PC's driver store into `packaging\drivers\` for the installer. `-KeysightInstaller <exe>` adds the Keysight suite. |
+| `scripts/build-installer.ps1` | Builds the rig installer (section 1.10). Option `-NoApp`. |
 | `scripts/sml_probe.py` | Diagnoses the SML03 serial link: `python scripts\sml_probe.py COM6 COM7` tries every baud rate and handshake. **Do not point it at the Arduino's port**; opening that port resets the Arduino. |
 | `.vscode/launch.json` | **Backend** (use this one with hardware), *Backend (reload — no hardware)*, *Frontend (vite)*, and a compound configuration that starts both |
 | `.claude/launch.json` | *Frontend*: `npm run dev` on :5173 |
@@ -349,7 +352,72 @@ powershell -ExecutionPolicy Bypass -File scripts\build-app.ps1 -Zip
 To preview the greyed-out UI on the rig without building anything, set
 `INSTRUMENTS_ENABLED=0` and restart the backend.
 
-## 1.10 Where settings and files live
+## 1.10 The rig installer
+
+One `setup.exe` that turns a bare Windows 10/11 PC into a rig PC. The target
+needs no Python, Node, Git or venv: the app, its Python and every instrument
+package are frozen into it.
+
+Build it on a PC where the rig already works:
+
+```powershell
+.\scripts\stage-drivers.ps1
+```
+
+```powershell
+.\scripts\build-installer.ps1
+```
+
+- `stage-drivers.ps1` copies the FTDI and Arcus driver packages that are in
+  use on this PC out of the Windows driver store into `packaging\drivers\`.
+  It needs no admin rights. To embed the Keysight IO Libraries Suite as well,
+  add `-KeysightInstaller <path to the downloaded .exe>`; it is large, so it
+  is left out by default.
+- `build-installer.ps1` builds the rig bundle (`build-app.ps1 -Rig`, about
+  80 MB in `dist\TestConsole-Rig\`), then compiles
+  `packaging\installer\TestConsole.iss` with Inno Setup 6
+  (`winget install JRSoftware.InnoSetup`). Output:
+  `dist\installer\TestConsole-Setup-<version>.exe`, about 30 MB without
+  Keysight. It lists which drivers it found staged; anything not staged is
+  left out of the installer.
+- `packaging\drivers\` is git-ignored, and the installer is not attached to
+  GitHub Releases: it carries vendor driver files.
+
+On the target PC, run the installer (it asks for admin rights). It:
+
+1. installs the app to `C:\Program Files\Test Console\` with a Start-menu
+   and an optional desktop shortcut;
+2. runs the embedded Keysight installer, if there is one and the suite is
+   not already installed (interactively; its choices are yours);
+3. adds the FTDI and Arcus drivers with `pnputil` and binds them to any
+   matching device already plugged in;
+4. ends on a **Next steps** page: which drivers went in, whether Keysight IO
+   Libraries is still missing (with the download link), and the hardware
+   steps no installer can do. Power-cycle the N6705B after its USB is
+   connected, and replug the motor once.
+
+Uninstalling removes the app only. The drivers, the Keysight suite and your
+data in `%LOCALAPPDATA%\TestConsole` stay. The installer is not code-signed,
+so SmartScreen warns on first run (**More info → Run anyway**).
+
+### Updating from Settings
+
+An installed copy updates itself. **Settings → App → Updates → Check** asks
+GitHub for the latest release. If it is newer, press **Update**, then
+**Install**: the app downloads `TestConsole-Update-<version>.exe` from the
+release, checks it against the checksum GitHub published, closes itself and
+starts the installer (Windows asks for admin rights), which reopens the app
+when it is done. It refuses while a run is in progress.
+
+- The update installer is the app only. Drivers are not touched.
+- A release has it only if it was published with
+  `release.ps1 -Push -Installer` (or `publish-release.ps1 -Installer`).
+- From a source checkout the row says to `git pull`; from an unzipped
+  DUT-only copy it links to the release page instead.
+- Checking needs internet access to `api.github.com`; nothing is checked
+  until you press Check.
+
+## 1.11 Where settings and files live
 
 ### In the browser
 

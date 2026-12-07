@@ -32,6 +32,7 @@ export default defineConfig({
       '^/runs(/|$)': { target: backend, changeOrigin: true },
       '^/test(/|$)': { target: backend, changeOrigin: true },
       '^/health$': { target: backend, changeOrigin: true },
+      '^/app-update(/|$)': { target: backend, changeOrigin: true },
     },
   },
 })

@@ -24,7 +24,9 @@ import { useShellLayout } from '../ui/useShellLayout'
 import { testRegistry } from '../tests/registry'
 import { useInstrumentsUnavailableReason } from '../context/CapabilitiesContext'
 import { PROTOCOLS, useProtocolTree } from './protocolTree'
-import { LatchingKey, MONO, PRESS_SX } from '../ui'
+import { LatchingKey, MiniAction, MONO, PRESS_SX } from '../ui'
+import { appUpdateApi, type UpdateCheck } from '../api/appUpdate'
+import { ApiError } from '../api/client'
 // The version the release script writes into package.json (with VERSION and
 // backend/main.py), so the tag below never needs editing by hand. A named
 // import: only the string is bundled, not the rest of the manifest.
@@ -379,17 +381,21 @@ export function DcSupplySection() {
  * and flips a switch. Only a switch row lights on hover, since only there
  * does the click do something by itself.
  */
-function SettingRow({ title, detail, control, toggles = false }: {
+function SettingRow({ title, detail, control, toggles = false, inert = false }: {
   title: string
   detail: ReactNode
   control: ReactNode
   toggles?: boolean
+  /** Not a label: for a row whose control is a button. A label hands a click
+   *  on its words to the button inside it, so a stray click on "Updates"
+   *  would press Install. */
+  inert?: boolean
 }) {
   const { mode } = useThemeMode()
   const s = getAppPalette(mode).sidebar
   return (
     <Stack
-      component="label"
+      component={inert ? 'div' : 'label'}
       direction="row"
       alignItems="center"
       sx={{
@@ -535,6 +541,101 @@ function SelectOnFocusSetting() {
   )
 }
 
+type UpdateState =
+  | { kind: 'idle' }
+  | { kind: 'checking' }
+  | { kind: 'checked'; info: UpdateCheck }
+  | { kind: 'confirm'; info: UpdateCheck }
+  | { kind: 'installing'; info: UpdateCheck }
+  | { kind: 'started'; version: string }
+  | { kind: 'error'; message: string; info?: UpdateCheck }
+
+const errText = (e: unknown) => (e instanceof ApiError ? e.detail : e instanceof Error ? e.message : String(e))
+
+/**
+ * Check GitHub for a newer release and, on an installed copy, install it.
+ *
+ * Checked only when asked: opening Settings should not reach the internet.
+ * Installing takes two presses (Update, then Install) because it closes the
+ * app; the detail line between them says so. The button keeps one width and
+ * the detail one line whatever the state, so nothing in the panel moves.
+ */
+function UpdateSetting() {
+  const { mode } = useThemeMode()
+  const p = getAppPalette(mode)
+  const [st, setSt] = useState<UpdateState>({ kind: 'idle' })
+
+  const check = async () => {
+    setSt({ kind: 'checking' })
+    try {
+      setSt({ kind: 'checked', info: await appUpdateApi.check(true) })
+    } catch (e) {
+      setSt({ kind: 'error', message: errText(e) })
+    }
+  }
+  const install = async (info: UpdateCheck) => {
+    setSt({ kind: 'installing', info })
+    try {
+      const { version } = await appUpdateApi.install()
+      setSt({ kind: 'started', version })
+    } catch (e) {
+      setSt({ kind: 'error', message: errText(e), info })
+    }
+  }
+
+  let detail: ReactNode = `Version ${APP_VERSION}`
+  let label = 'Check'
+  let action: (() => void) | null = check
+  let tone: string | undefined
+  let tip = ''
+  switch (st.kind) {
+    case 'checking':
+      detail = 'Checking GitHub…'; action = null; break
+    case 'checked': {
+      const { info } = st
+      if (!info.newer) { detail = `${info.current} is the latest`; break }
+      if (info.can_install) {
+        detail = `${info.latest} is available`; label = 'Update'; tone = p.data.warn
+        action = () => setSt({ kind: 'confirm', info })
+      } else {
+        // Shown, not offered: from source or an unzipped copy the button
+        // would install a second copy somewhere else.
+        detail = `${info.latest} available. ${info.reason ?? ''}`; tip = info.reason ?? ''
+        label = 'View'; action = () => window.open(info.release_url, '_blank', 'noopener')
+      }
+      break
+    }
+    case 'confirm':
+      detail = `Closes the app and installs ${st.info.latest}`; label = 'Install'; tone = p.data.warn
+      action = () => void install(st.info); break
+    case 'installing':
+      detail = `Downloading ${st.info.latest}…`; label = 'Install'; action = null; break
+    case 'started':
+      detail = `Installing ${st.version}; the app reopens when done`; label = 'Install'; action = null; break
+    case 'error':
+      detail = st.message; tip = st.message; tone = p.data.warn; label = 'Retry'; break
+  }
+
+  return (
+    <SettingRow
+      inert
+      title="Updates"
+      detail={<Box component="span" title={tip || undefined} sx={{ color: tone }}>{detail}</Box>}
+      control={
+        <MiniAction
+          disabled={!action}
+          onClick={() => action?.()}
+          // One width for Check, Update, Install, View and Retry.
+          sx={{ width: 64 }}
+          startIcon={st.kind === 'checking' || st.kind === 'installing' ? <CircularProgress size={12} color="inherit" /> : undefined}
+        >
+          {st.kind === 'checking' || st.kind === 'installing' ? '' : label}
+        </MiniAction>
+      }
+    />
+  )
+}
+
 function SettingsButton() {
   const { mode } = useThemeMode()
   const s = getAppPalette(mode).sidebar
@@ -583,6 +684,9 @@ function SettingsButton() {
         </SettingsSection>
         <SettingsSection title="Editing">
           <SelectOnFocusSetting />
+        </SettingsSection>
+        <SettingsSection title="App">
+          <UpdateSetting />
         </SettingsSection>
         <SettingsSection title="Theme">
           {/* Real menu items, so the theme can be chosen from the keyboard and

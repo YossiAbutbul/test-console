@@ -17,7 +17,9 @@
     Then it commits "release: vX.Y.Z" and makes an annotated tag vX.Y.Z.
     Nothing leaves the machine unless -Push is given. With -Push it also
     creates the GitHub Release page from the changelog section
-    (scripts/publish-release.ps1); add -Bundle to attach the DUT-only zip.
+    (scripts/publish-release.ps1); add -Bundle to attach the DUT-only zip, and
+    -Installer to attach the update installer that installed copies update
+    themselves from.
 
     Run the checks first (see CLAUDE.md); this script does not.
 
@@ -42,7 +44,9 @@ param(
     # GitHub Release page.
     [switch]$Push,
     # With -Push: build the DUT-only zip and attach it to the release.
-    [switch]$Bundle
+    [switch]$Bundle,
+    # With -Push: build the app-only update installer and attach it.
+    [switch]$Installer
 )
 
 $ErrorActionPreference = 'Stop'
@@ -126,7 +130,7 @@ if ($Push) {
     if ($LASTEXITCODE) { Fail "push of $tag failed." }
     Write-Host "release: pushed main and $tag." -ForegroundColor Green
     # A tag is not a GitHub Release; the Releases panel lists only these.
-    & (Join-Path $PSScriptRoot 'publish-release.ps1') -Tag $tag -Bundle:$Bundle
+    & (Join-Path $PSScriptRoot 'publish-release.ps1') -Tag $tag -Bundle:$Bundle -Installer:$Installer
 } else {
     Write-Host "release: not pushed. When ready: git push origin HEAD:main; git push origin $tag; .\scripts\publish-release.ps1 -Tag $tag"
 }

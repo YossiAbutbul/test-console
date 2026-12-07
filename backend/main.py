@@ -35,6 +35,7 @@ from .servo import manager as servo_manager
 from .sweep import runner as sweep_runner
 from .loadpull.runner import runner as load_pull_runner
 from .sequence import runner as sequence_runner
+from .api.app_update import router as app_update_router
 from .api.runs import router as runs_router
 from .api.sequence import router as sequence_router
 
@@ -54,7 +55,7 @@ _API_PREFIXES = (
     "/capabilities", "/assets", "/docs", "/redoc", "/openapi.json",
     # The run and report routes too: left out, an unknown GET under them was
     # answered with index.html and a 200, so a mistyped poll looked healthy.
-    "/sequence", "/runs", "/reports",
+    "/sequence", "/runs", "/reports", "/app-update",
 )
 
 
@@ -173,6 +174,7 @@ app.include_router(servo_router)
 app.include_router(test_router)
 app.include_router(sequence_router)
 app.include_router(runs_router)
+app.include_router(app_update_router)
 
 
 @app.get("/health")

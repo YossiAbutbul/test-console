@@ -41,7 +41,10 @@ elease.ps1 -Bump patch|minor|major` (or `-Version x.y.z`). It
 - It pushes only with `-Push`. Push only when asked, as for any commit.
   With `-Push` it also creates the GitHub Release page from that version's
   changelog section (`scripts/publish-release.ps1`, needs `gh` signed in);
-  `-Bundle` attaches the DUT-only zip. A pushed tag alone is not a Release.
+  `-Bundle` attaches the DUT-only zip, and `-Installer` the app-only
+  `TestConsole-Update-<version>.exe` that installed copies update themselves
+  from (Settings > Updates); a release without it is one they can see but
+  not install. A pushed tag alone is not a Release.
 - `backend/tests/test_version.py` fails if the three version strings drift.
 
 ## Running the app

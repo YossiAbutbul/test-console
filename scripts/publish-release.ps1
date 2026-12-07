@@ -13,6 +13,12 @@
     -Bundle also builds the DUT-only desktop bundle (scripts/build-app.ps1
     -Zip) and attaches it as TestConsole-<version>.zip. That takes minutes.
 
+    -Installer also builds the app-only update installer
+    (scripts/build-installer.ps1 -AppOnly) and attaches it as
+    TestConsole-Update-<version>.exe. Installed copies look for exactly that
+    name to update themselves from Settings (backend/update.py), so a release
+    published without it is one they report but cannot install. Takes minutes.
+
     scripts/release.ps1 -Push calls this; run it alone for a tag that is
     already pushed.
 
@@ -30,7 +36,9 @@ param(
     [ValidatePattern('^v\d+\.\d+\.\d+$')]
     [string]$Tag,
     # Build the DUT-only zip and attach it.
-    [switch]$Bundle
+    [switch]$Bundle,
+    # Build the app-only update installer and attach it.
+    [switch]$Installer
 )
 
 $ErrorActionPreference = 'Stop'
@@ -81,6 +89,16 @@ if ($Bundle) {
     $named = Join-Path $Root "dist\TestConsole-$version.zip"
     Copy-Item $zip $named -Force
     $assets += $named
+}
+if ($Installer) {
+    # Built from the working tree, which names its version in VERSION. For an
+    # older tag that would attach an installer of a different version under
+    # this one's release, which installed copies would then loop on.
+    $treeVersion = (Get-Content (Join-Path $Root 'VERSION') -Raw).Trim()
+    if ($treeVersion -ne $version) { Fail "VERSION says $treeVersion, not $version; check out $Tag to build its installer." }
+    & (Join-Path $PSScriptRoot 'build-installer.ps1') -AppOnly
+    if ($LASTEXITCODE) { Fail 'the update installer build failed.' }
+    $assets += Join-Path $Root "dist\installer\TestConsole-Update-$version.exe"
 }
 
 try {
