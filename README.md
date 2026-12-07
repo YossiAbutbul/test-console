@@ -9,7 +9,7 @@ and conventions used across the codebase.
 **Operators:** start with the short
 [`docs/user-guide/User-Guide.md`](docs/user-guide/User-Guide.md) — daily setup
 and how to run every test, with marked screenshots — or the printable
-[`Test-Console-User-Guide.pdf`](docs/user-guide/Test-Console-User-Guide.pdf).
+[`Test-Console-User-Guide-v1.9.0.pdf`](docs/user-guide/Test-Console-User-Guide-v1.9.0.pdf).
 Pictures are retaken by `docs/user-guide/tools/capture.cjs`; the PDF is rebuilt
 by `docs/user-guide/tools/build-pdf.cjs`.
 
