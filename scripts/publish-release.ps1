@@ -11,7 +11,15 @@
     failing.
 
     -Bundle also builds the DUT-only desktop bundle (scripts/build-app.ps1
-    -Zip) and attaches it as TestConsole-<version>.zip. That takes minutes.
+    -Zip) and attaches it as TestConsole-DUT-only-<version>.zip. That takes
+    minutes. "DUT-only" is in the name because the file is chosen from the
+    release page by name alone, and the plain TestConsole-<version>.zip it
+    used to be called was taken for the full app and installed on a rig PC,
+    which then had no instrument pages.
+
+    The notes end with a Downloads section saying what each attached file is
+    for, built from what is actually attached after the upload, so a later
+    run without -Bundle or -Installer still describes the files already there.
 
     -Installer also builds the app-only update installer
     (scripts/build-installer.ps1 -AppOnly) and attaches it as
@@ -86,7 +94,7 @@ if ($Bundle) {
     & (Join-Path $PSScriptRoot 'build-app.ps1') -Zip
     $zip = Join-Path $Root 'dist\TestConsole.zip'
     if (-not (Test-Path $zip)) { Fail 'the bundle build did not produce dist\TestConsole.zip.' }
-    $named = Join-Path $Root "dist\TestConsole-$version.zip"
+    $named = Join-Path $Root "dist\TestConsole-DUT-only-$version.zip"
     Copy-Item $zip $named -Force
     $assets += $named
 }
@@ -115,6 +123,30 @@ try {
         & $gh release create $Tag @assets --title $version --notes-file $notesFile --verify-tag
         if ($LASTEXITCODE) { Fail "could not create the $Tag release." }
         Write-Host "publish-release: created the $Tag release." -ForegroundColor Green
+    }
+
+    # What each file is for, under the changelog notes. Asked of the release
+    # rather than taken from $assets, so it lists everything attached, from
+    # this run or an earlier one.
+    $names = & $gh release view $Tag --json assets --jq '.assets[].name'
+    $lines = foreach ($n in $names) {
+        switch -Regex ($n) {
+            '^TestConsole-Update-.*\.exe$' {
+                "- **$n**: installs the full app, instrument support included, on a PC " +
+                "that already has the drivers (FTDI, Arcus, Keysight IO Libraries). " +
+                "Installed copies also update themselves from it (Settings > Updates)."
+            }
+            '^TestConsole-DUT-only-.*\.zip$' {
+                "- **$n**: the DUT-only app for a PC with no rig. Unzip and run " +
+                "TestConsole.exe; talks to the DUT over Bluetooth, the instrument pages are disabled."
+            }
+        }
+    }
+    if ($lines) {
+        $body = $m.Groups[1].Value.Trim() + "`n`n### Downloads`n`n" + ($lines -join "`n") + "`n"
+        [IO.File]::WriteAllText($notesFile, $body, [Text.UTF8Encoding]::new($false))
+        & $gh release edit $Tag --notes-file $notesFile
+        if ($LASTEXITCODE) { Fail "could not add the downloads to the $Tag notes." }
     }
 } finally {
     Remove-Item $notesFile -ErrorAction SilentlyContinue

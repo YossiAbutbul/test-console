@@ -10,6 +10,16 @@ turns that heading into the version and date.
 
 ## [Unreleased]
 
+### Changed
+
+- User Guide PDF: the build names it with the version
+  (`Test-Console-User-Guide-v<version>.pdf`), removes the previous guide and
+  points the README link at the new one.
+- Release files: the DUT-only zip is attached as
+  `TestConsole-DUT-only-<version>.zip`, and the release notes end with a
+  Downloads section saying which file is for which PC. The plain
+  `TestConsole-<version>.zip` was taken for the full app.
+
 ## [1.10.0] - 2026-12-07
 
 ### Added

@@ -1,5 +1,6 @@
 /**
- * Builds docs/user-guide/Test-Console-User-Guide.pdf from User-Guide.md.
+ * Builds docs/user-guide/Test-Console-User-Guide-v<VERSION>.pdf from User-Guide.md,
+ * then removes the previous guide and points README.md at the new one.
  *
  * Landscape A4. Every section of the guide (a ### heading) is exactly one
  * page: the full app screenshot on the left, its steps on the right, notes
@@ -27,8 +28,13 @@ const { chromium } = require('playwright-core')
 
 const DIR = path.join(__dirname, '..')
 const REPO = path.join(DIR, '..', '..')
-const OUT = path.join(DIR, 'Test-Console-User-Guide.pdf')
 const VERSION = fs.readFileSync(path.join(REPO, 'VERSION'), 'utf8').trim()
+// Versioned, so a copy downloaded or attached somewhere says which release it
+// describes without being opened. GUIDE_RE matches every name this script has
+// ever written, the unversioned one included, for retire() below.
+const OUT_NAME = `Test-Console-User-Guide-v${VERSION}.pdf`
+const OUT = path.join(DIR, OUT_NAME)
+const GUIDE_RE = /^Test-Console-User-Guide(?:-v\d+\.\d+\.\d+)?\.pdf$/
 const DATE = new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })
 const REPO_URL = 'https://github.com/YossiAbutbul/test-console'
 const fileUrl = (rel) => pathToFileURL(path.join(DIR, rel)).href
@@ -273,5 +279,26 @@ ${chapters.map((c) => chapterPage(c) + c.sections.map((s) => sectionPage(c, s) +
   await browser.close()
   fs.unlinkSync(tmp)
   console.log(`wrote ${OUT} (${TOTAL} pages)`)
-  if (over.length) { console.log('DOES NOT FIT:\n  ' + over.join('\n  ')); process.exitCode = 1 }
+  if (over.length) { console.log('DOES NOT FIT:\n  ' + over.join('\n  ')); process.exitCode = 1; return }
+  retire()
 })()
+
+// The name carries the version, so each rebuild is a new file. Left alone,
+// the folder would collect one 9 MB guide per release and the README would
+// keep linking to whichever one it was last edited for. Only after a build
+// that fits: a failed one leaves the previous guide and its link as they were.
+function retire() {
+  for (const f of fs.readdirSync(DIR)) {
+    if (GUIDE_RE.test(f) && f !== OUT_NAME) {
+      fs.unlinkSync(path.join(DIR, f))
+      console.log(`removed ${f}`)
+    }
+  }
+  const readme = path.join(REPO, 'README.md')
+  const text = fs.readFileSync(readme, 'utf8')
+  const next = text.replace(new RegExp(GUIDE_RE.source.slice(1, -1), 'g'), OUT_NAME)
+  if (next !== text) {
+    fs.writeFileSync(readme, next)
+    console.log(`README.md now links ${OUT_NAME}`)
+  }
+}
