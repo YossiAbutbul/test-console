@@ -10,6 +10,15 @@ turns that heading into the version and date.
 
 ## [Unreleased]
 
+### Added
+
+- Release files: `release.ps1 -Push -RigBundle` (or `publish-release.ps1
+  -RigBundle`) builds the full rig app and attaches it as
+  `TestConsole-Rig-<version>.zip`, for a rig PC where the installer cannot
+  run without admin rights. The release notes' Downloads section describes it.
+- The release scripts find a portable GitHub CLI unzipped to
+  `%LOCALAPPDATA%\gh-cli`, which needs no admin rights to set up.
+
 ## [1.11.0] - 2026-12-08
 
 ### Changed

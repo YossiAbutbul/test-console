@@ -413,7 +413,13 @@ when it is done. It refuses while a run is in progress.
 - A release has it only if it was published with
   `release.ps1 -Push -Installer` (or `publish-release.ps1 -Installer`).
 - From a source checkout the row says to `git pull`; from an unzipped
-  DUT-only copy it links to the release page instead.
+  copy (DUT-only or `TestConsole-Rig-<version>.zip`) it links to the release
+  page instead.
+- A release can also carry the full rig app as a plain zip,
+  `TestConsole-Rig-<version>.zip`, for a rig PC where you cannot run an
+  installer (no admin rights). The drivers must already be on that PC. It is
+  attached only when published with `release.ps1 -Push -RigBundle` (or
+  `publish-release.ps1 -RigBundle`).
 - Checking needs internet access to `api.github.com`; nothing is checked
   until you press Check.
 

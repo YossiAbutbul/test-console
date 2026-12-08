@@ -19,7 +19,13 @@
 
     The notes end with a Downloads section saying what each attached file is
     for, built from what is actually attached after the upload, so a later
-    run without -Bundle or -Installer still describes the files already there.
+    run without -Bundle, -RigBundle or -Installer still describes the files already there.
+
+    -RigBundle also builds the full rig bundle (scripts/build-app.ps1 -Rig
+    -Zip) and attaches it as TestConsole-Rig-<version>.zip: the instrument
+    app as a plain zip, for a PC that has the drivers but where nobody can
+    run an installer (no admin rights). It cannot update itself; only an
+    installed copy can (backend/update.py). Takes minutes.
 
     -Installer also builds the app-only update installer
     (scripts/build-installer.ps1 -AppOnly) and attaches it as
@@ -37,6 +43,8 @@
     .\scripts\publish-release.ps1 -Tag v1.0.0
 .EXAMPLE
     .\scripts\publish-release.ps1 -Tag v1.1.0 -Bundle
+.EXAMPLE
+    .\scripts\publish-release.ps1 -Tag v1.12.0 -RigBundle
 #>
 [CmdletBinding()]
 param(
@@ -45,6 +53,8 @@ param(
     [string]$Tag,
     # Build the DUT-only zip and attach it.
     [switch]$Bundle,
+    # Build the full rig zip and attach it.
+    [switch]$RigBundle,
     # Build the app-only update installer and attach it.
     [switch]$Installer
 )
@@ -69,9 +79,15 @@ function Test-Native([scriptblock]$cmd) {
 
 # winget puts gh on PATH only for shells opened after the install.
 $gh = (Get-Command gh -ErrorAction SilentlyContinue).Source
+# Without admin rights winget's MSI cannot install at all; the portable zip
+# unpacked under %LOCALAPPDATA%\gh-cli is the fallback, and it is not on PATH.
 if (-not $gh) {
-    $fallback = Join-Path $env:ProgramFiles 'GitHub CLI\gh.exe'
-    if (Test-Path $fallback) { $gh = $fallback } else { Fail 'GitHub CLI not found; winget install GitHub.cli, then gh auth login.' }
+    $fallbacks = @(
+        (Join-Path $env:ProgramFiles 'GitHub CLI\gh.exe'),
+        (Join-Path $env:LOCALAPPDATA 'gh-cli\bin\gh.exe')
+    )
+    $gh = $fallbacks | Where-Object { Test-Path $_ } | Select-Object -First 1
+    if (-not $gh) { Fail 'GitHub CLI not found; winget install GitHub.cli (or unzip the portable build to %LOCALAPPDATA%\gh-cli), then gh auth login.' }
 }
 if (-not (Test-Native { & $gh auth status })) { Fail 'GitHub CLI is not signed in; run gh auth login.' }
 
@@ -95,6 +111,21 @@ if ($Bundle) {
     $zip = Join-Path $Root 'dist\TestConsole.zip'
     if (-not (Test-Path $zip)) { Fail 'the bundle build did not produce dist\TestConsole.zip.' }
     $named = Join-Path $Root "dist\TestConsole-DUT-only-$version.zip"
+    Copy-Item $zip $named -Force
+    $assets += $named
+}
+if ($RigBundle) {
+    # Frozen from the working tree, like the installer below: refuse to attach
+    # another version's app under this tag.
+    $treeVersion = (Get-Content (Join-Path $Root 'VERSION') -Raw).Trim()
+    if ($treeVersion -ne $version) { Fail "VERSION says $treeVersion, not $version; check out $Tag to build its rig zip." }
+    & (Join-Path $PSScriptRoot 'build-app.ps1') -Rig -Zip
+    # The exit code as well as the file: a failed build leaves the previous
+    # run's dist\TestConsole-Rig.zip in place, which would ship stale.
+    if ($LASTEXITCODE) { Fail 'the rig bundle build failed.' }
+    $zip = Join-Path $Root 'dist\TestConsole-Rig.zip'
+    if (-not (Test-Path $zip)) { Fail 'the rig bundle build did not produce dist\TestConsole-Rig.zip.' }
+    $named = Join-Path $Root "dist\TestConsole-Rig-$version.zip"
     Copy-Item $zip $named -Force
     $assets += $named
 }
@@ -139,6 +170,11 @@ try {
             '^TestConsole-DUT-only-.*\.zip$' {
                 "- **$n**: the DUT-only app for a PC with no rig. Unzip and run " +
                 "TestConsole.exe; talks to the DUT over Bluetooth, the instrument pages are disabled."
+            }
+            '^TestConsole-Rig-.*\.zip$' {
+                "- **$n**: the full rig app, instrument support included, with no installer. " +
+                "Unzip and run TestConsole.exe on a PC that already has the drivers (FTDI, Arcus, " +
+                "Keysight IO Libraries). It does not update itself; use the Update exe for that."
             }
         }
     }
