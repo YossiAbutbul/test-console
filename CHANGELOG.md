@@ -19,6 +19,15 @@ turns that heading into the version and date.
 - The release scripts find a portable GitHub CLI unzipped to
   `%LOCALAPPDATA%\gh-cli`, which needs no admin rights to set up.
 
+### Fixed
+
+- The launcher (`Test Console.bat`) sat on a blank window for about 45 s
+  before printing anything, so it looked hung. Its check for a stale UI
+  searched all of `frontend\node_modules` for files named like
+  `package.json`; it now takes about 0.1 s. It says it is starting straight
+  away, shows a spinner with the elapsed time while the UI builds, and no
+  longer rebuilds the UI just because a test run rewrote its snapshots.
+
 ## [1.11.0] - 2026-12-08
 
 ### Changed

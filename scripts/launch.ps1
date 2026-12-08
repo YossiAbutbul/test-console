@@ -43,6 +43,53 @@ $Dist     = Join-Path $Frontend 'dist'
 function Fail($msg) { Write-Host "`n  $msg`n" -ForegroundColor Red; exit 1 }
 function Step($msg) { Write-Host "  $msg" -ForegroundColor Cyan }
 
+# Said before anything else. A double-clicked window that stays blank for even
+# a few seconds reads as hung, and people close it and click again.
+$Host.UI.RawUI.WindowTitle = 'Test Console - starting...'
+Write-Host ''
+Write-Host '  Test Console - starting...' -ForegroundColor Green
+Write-Host ''
+
+# Runs a native command with its output captured to a log, showing a spinner
+# and the elapsed time meanwhile. For steps that are quiet for long stretches
+# (tsc prints nothing until it is done), so the window visibly keeps moving.
+# The log is printed only when the command fails. Returns the exit code.
+function Invoke-WithSpinner([string]$label, [string]$exe, [string[]]$argv, [string]$cwd) {
+    $log = Join-Path ([IO.Path]::GetTempPath()) ("testconsole-{0}.log" -f [guid]::NewGuid())
+    $err = "$log.err"
+    $p = Start-Process -FilePath $exe -ArgumentList $argv -WorkingDirectory $cwd `
+                       -RedirectStandardOutput $log -RedirectStandardError $err `
+                       -NoNewWindow -PassThru
+    # Touching .Handle makes .NET keep the process handle open; without it
+    # ExitCode reads back empty once Start-Process's object has let go of it.
+    $null = $p.Handle
+    $frames = '|', '/', '-', '\'
+    $sw = [Diagnostics.Stopwatch]::StartNew()
+    $i = 0
+    # No spinner when the output is not a console (piped, logged): the `r
+    # redraws would land in the log as hundreds of lines.
+    $tty = -not [Console]::IsOutputRedirected
+    while (-not $p.HasExited) {
+        if ($tty) {
+            Write-Host -NoNewline ("`r  {0} {1}  {2:mm\:ss}  " -f $frames[$i % 4], $label, $sw.Elapsed) -ForegroundColor Cyan
+        }
+        $i++
+        Start-Sleep -Milliseconds 150
+    }
+    $p.WaitForExit()
+    $code = $p.ExitCode
+    $mark = if ($code -eq 0) { 'done' } else { 'FAILED' }
+    $colour = if ($code -eq 0) { 'Cyan' } else { 'Red' }
+    $line = "  {0} {1} ({2:mm\:ss})" -f $label, $mark, $sw.Elapsed
+    if ($tty) { Write-Host -NoNewline "`r" }
+    Write-Host ($line.PadRight(60)) -ForegroundColor $colour
+    if ($code -ne 0) {
+        Get-Content $log, $err -ErrorAction SilentlyContinue | Write-Host
+    }
+    Remove-Item $log, $err -ErrorAction SilentlyContinue
+    return $code
+}
+
 # The venv interpreter is spelled out rather than inherited: a bare `python`
 # picks up whichever is first on PATH, and the system install has neither the
 # instrument wrappers nor uvicorn.
@@ -70,24 +117,34 @@ function Test-BuildStale {
     if (-not (Test-Path $index)) { return $true }
     $built = (Get-Item $index).LastWriteTimeUtc
     # package.json and vite.config change what gets built as surely as src does.
-    $watch = @('src', 'index.html', 'package.json', 'vite.config.ts') |
+    #
+    # Only src is walked. `Get-ChildItem <file> -Recurse` does not look at that
+    # one file: Windows PowerShell 5.1 searches the file's whole folder tree for
+    # that name, node_modules included -- 683 package.json files, ~10 s per
+    # name, and the launcher sat on a blank window for 45 s before saying
+    # anything.
+    #
+    # Tests and their snapshots are left out: they are not in the bundle, and
+    # every vitest run rewrites the snapshot files, which made the next launch
+    # rebuild the UI for nothing.
+    $files = @('index.html', 'package.json', 'vite.config.ts') |
              ForEach-Object { Join-Path $Frontend $_ } |
-             Where-Object   { Test-Path $_ }
-    foreach ($path in $watch) {
-        $newest = Get-ChildItem $path -Recurse -File -ErrorAction SilentlyContinue |
-                  Sort-Object LastWriteTimeUtc -Descending |
-                  Select-Object -First 1
-        if ($newest -and $newest.LastWriteTimeUtc -gt $built) { return $true }
+             Where-Object   { Test-Path $_ -PathType Leaf } |
+             ForEach-Object { Get-Item $_ }
+    $src = Get-ChildItem (Join-Path $Frontend 'src') -Recurse -File -ErrorAction SilentlyContinue |
+           Where-Object { $_.Name -notmatch '\.test\.tsx?$' -and $_.FullName -notmatch '\\__snapshots__\\' }
+    foreach ($f in @($files) + @($src)) {
+        if ($f.LastWriteTimeUtc -gt $built) { return $true }
     }
     return $false
 }
 
 if (-not $Dev -and -not $NoBuild) {
+    Step 'Checking whether the UI needs rebuilding...'
     if (Test-BuildStale) {
-        Step 'Building the UI (only happens when frontend/ changed)...'
-        Push-Location $Frontend
-        try { & $npm run build } finally { Pop-Location }
-        if ($LASTEXITCODE -ne 0) { Fail 'Frontend build failed -- see the errors above.' }
+        Step 'The UI changed since the last build; rebuilding it (about a minute).'
+        $code = Invoke-WithSpinner 'Building the UI' $npm @('run', 'build') $Frontend
+        if ($code -ne 0) { Fail 'Frontend build failed -- see the errors above.' }
     } else {
         Step 'UI build is current.'
     }
@@ -204,6 +261,9 @@ try {
     Write-Host '   To stop it properly, press Ctrl+C in this window.' -ForegroundColor Yellow
     Write-Host '   Minimising it is fine.' -ForegroundColor Yellow
     Write-Host $bar -ForegroundColor Yellow
+    Write-Host ''
+    Step 'Starting the backend: loading the VISA and .NET instrument runtimes...'
+    if (-not $NoBrowser) { Step 'The browser opens by itself once it is ready.' }
     Write-Host ''
 
     Set-Location $Root
