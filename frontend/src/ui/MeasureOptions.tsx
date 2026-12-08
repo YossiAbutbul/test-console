@@ -4,7 +4,7 @@ import { measuresAnything, type MeasureSelection } from './measure'
 /**
  * The pair of checkboxes that chooses what a Send reads back.
  *
- * Lives in the kit rather than on one page because the LoRa and LTE CW pages
+ * Lives in the kit rather than on one page because the CW and modulated pages
  * both offer it and it must read identically on each. The types and the
  * preflight helper it drives are in `measure.ts`.
  *

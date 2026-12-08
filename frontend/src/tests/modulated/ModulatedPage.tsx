@@ -1,9 +1,9 @@
 import { PowerSourceFields } from '../../components/PowerSourceFields'
 import {
-  powerInstrument, powerSourceOf, powerSourceValid, type PowerSourceState,
+  powerSourceOf, powerSourceValid, type PowerSourceState,
 } from '../../lib/powerSource'
 import { useEffect, useState } from 'react'
-import { Box, MenuItem, Tab } from '@mui/material'
+import { Box, MenuItem, Stack, Tab } from '@mui/material'
 import { useMutation } from '@tanstack/react-query'
 import { PageHeader } from '../../components/PageHeader'
 import { LabeledField } from '../../components/LabeledField'
@@ -11,10 +11,10 @@ import { MeasurementCard } from '../../components/MeasurementCard'
 import { device } from '../../api/device'
 import { useLog } from '../../context/LogContext'
 import { useDutToast } from '../../context/dutToast'
-import type { InstrumentId } from '../../context/InstrumentsContext'
 import { useInstrumentPreflight } from '../engine/useInstrumentPreflight'
 import {
-  FieldGrid, LastFrameSection, PageBody, RunControls, Section, SendStopControls,
+  FieldGrid, LastFrameSection, MeasureOptions, PageBody, RunControls, Section,
+  SendStopControls, measuresAnything, requiredInstruments, type MeasureSelection,
   DenseTabs,
 } from '../../ui'
 import { AutomationPanel, type AutomationControls } from './AutomationPanel'
@@ -27,9 +27,10 @@ import type { TestPageProps } from '../types'
 import { useChatSource } from '../../context/ChatContext'
 import { mA, statusOf } from '../../lib/chatRows'
 
-/** This page measures what it transmits, so the readings need these up. */
-/** Beside the one that reads power, which the page's power source names. */
-const REQUIRED_INSTRUMENTS: InstrumentId[] = ['dc-analyzer']
+/** What the manual tab reads back by default: everything, as it always did.
+ *  The operator can drop either, or both — see `MeasureOptions`, shared with
+ *  the CW pages so the two read the same. */
+const DEFAULT_MEASURE: MeasureSelection = { power: true, current: true }
 
 const MODEM = { FSK: 0, LoRa: 1 } as const
 type ModemName = keyof typeof MODEM
@@ -53,14 +54,17 @@ export function ModulatedPage({ protocol, group, active }: TestPageProps) {
   const [power, setPower] = useState(14)
   const [last, setLast] = useState<CommandResponse | null>(null)
   const [measureTrigger, setMeasureTrigger] = useState(0)
+  const [measure, setMeasure] = useState<MeasureSelection>(
+    () => modulatedPageSnapshot.manualMeasure ?? DEFAULT_MEASURE,
+  )
+  useEffect(() => { modulatedPageSnapshot.manualMeasure = measure; persistModulatedPage() }, [measure])
   const [powerSrc, setPowerSrc] = useState<PowerSourceState>(
     () => powerSourceOf(modulatedPageSnapshot.manualPowerSource),
   )
   useEffect(() => { modulatedPageSnapshot.manualPowerSource = powerSrc; persistModulatedPage() }, [powerSrc])
-  const sourceOk = powerSourceValid(powerSrc)
-  const preflight = useInstrumentPreflight(
-    [powerInstrument(powerSrc), ...REQUIRED_INSTRUMENTS], { verb: 'send' },
-  )
+  const sourceOk = !measure.power || powerSourceValid(powerSrc)
+  const willMeasure = measuresAnything(measure)
+  const preflight = useInstrumentPreflight(requiredInstruments(measure, powerSrc.source), { verb: 'send' })
   // The automation tab owns its run; it publishes just enough for the header
   // to render the buttons in the same slot the manual tab uses.
   const [autoCtl, setAutoCtl] = useState<AutomationControls | null>(null)
@@ -98,8 +102,9 @@ export function ModulatedPage({ protocol, group, active }: TestPageProps) {
         log('DUT', `${protocol} Modulated: not available for this radio yet`, 'warn')
         return null
       }
-      // Connect before keying the PA — see PowerPage.send.
-      if (!(await preflight.run())) {
+      // Connect before keying the PA — see PowerPage.send. Skipped outright
+      // when nothing is being measured, as there.
+      if (willMeasure && !(await preflight.run())) {
         log('DUT', 'Send cancelled: instruments not connected. Connect them, or choose Send anyway.', 'warn')
         return null
       }
@@ -116,7 +121,7 @@ export function ModulatedPage({ protocol, group, active }: TestPageProps) {
       setLast(r)
       log('DUT', `Modulated sent: ok=${r.ok} status=${r.status}`)
       dutToast.answered(`${protocol} modulated sent · ${freqMhz} MHz · ${power} dBm · ${modem}`, r)
-      if (r.ok) setMeasureTrigger((n) => n + 1)
+      if (r.ok && willMeasure) setMeasureTrigger((n) => n + 1)
     },
     onError: (e: Error) => {
       log('DUT', `Modulated failed: ${e.message}`, 'error')
@@ -250,17 +255,25 @@ export function ModulatedPage({ protocol, group, active }: TestPageProps) {
             </FieldGrid>
           </Section>
 
-          {/* What reads TX power for the strip below, as on the CW pages. */}
+          {/* What to read back after the send, and what reads TX power —
+              as on the CW pages. */}
           <Section title="Measure" panel>
-            <PowerSourceFields value={powerSrc} onChange={setPowerSrc} disabled={busy} />
+            <Stack spacing={1.75}>
+              <MeasureOptions value={measure} onChange={setMeasure} disabled={busy} />
+              <PowerSourceFields value={powerSrc} onChange={setPowerSrc} disabled={busy || !measure.power} />
+            </Stack>
           </Section>
 
-          <MeasurementCard
-            freqHz={Math.round(freqMhz * 1_000_000)}
-            triggerId={measureTrigger}
-            targetDbm={power}
-            powerSource={powerSrc}
-          />
+          {/* Hidden when nothing is measured — see PowerPage. */}
+          {willMeasure && (
+            <MeasurementCard
+              freqHz={Math.round(freqMhz * 1_000_000)}
+              triggerId={measureTrigger}
+              targetDbm={power}
+              wants={measure}
+              powerSource={powerSrc}
+            />
+          )}
 
           <LastFrameSection result={last} />
         </PageBody>

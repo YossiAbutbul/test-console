@@ -1,6 +1,6 @@
 import { PowerSourceFields } from '../../components/PowerSourceFields'
 import {
-  powerInstrument, powerSourceOf, powerSourceValid, type PowerSourceState,
+  powerSourceOf, powerSourceValid, type PowerSourceState,
 } from '../../lib/powerSource'
 import { useEffect, useState } from 'react'
 import { Box, MenuItem, Stack, Tab } from '@mui/material'
@@ -13,15 +13,14 @@ import { device } from '../../api/device'
 import { useLog } from '../../context/LogContext'
 import { useDutToast } from '../../context/dutToast'
 import { uplinkFromEarfcn, uplinkFromMhz, type UplinkMatch, channelIssues, shortChannelIssue } from '../../lib/earfcn'
-import type { InstrumentId } from '../../context/InstrumentsContext'
 import { useInstrumentPreflight } from '../engine/useInstrumentPreflight'
 import type { CommandResponse, LteModulatedRequest } from '../../types/models'
 import type { TestPageProps } from '../types'
 import { useChatSource } from '../../context/ChatContext'
 import { mA, statusOf } from '../../lib/chatRows'
 import {
-  FieldGrid, GRID_GAP, LastFrameSection, LatchingKey, PageBody, RunControls, Section,
-  SendStopControls,
+  FieldGrid, GRID_GAP, LastFrameSection, LatchingKey, MeasureOptions, PageBody, RunControls,
+  Section, SendStopControls, measuresAnything, requiredInstruments, type MeasureSelection,
   DenseTabs,
 } from '../../ui'
 import { BandsModal } from '../lte/BandsModal'
@@ -60,9 +59,11 @@ import {
  * had already sent, and the modem refuses that.
  */
 
-/** Both tabs measure what they transmit, so both need these up. */
-/** Beside the one that reads power, which the page's power source names. */
-const REQUIRED_INSTRUMENTS: InstrumentId[] = ['dc-analyzer']
+/** What the manual tab reads back by default: everything, as it always did.
+ *  The operator can drop either, or both — see `MeasureOptions`, shared with
+ *  the CW pages so the two read the same. The Automation tab still measures
+ *  both (sweepTest.ts). */
+const DEFAULT_MEASURE: MeasureSelection = { power: true, current: true }
 
 /** The modem's ceiling; mirrors MAX_TX_POWER_DBM on the backend. */
 const MAX_POWER_DBM = 23
@@ -132,14 +133,17 @@ export function LteModulatedPage({ protocol, group, active }: TestPageProps) {
   const [last, setLast] = useState<CommandResponse | null>(null)
   const [measureTrigger, setMeasureTrigger] = useState(0)
   const [focusKey, setFocusKey] = useState<string | null>(null)
+  const [measure, setMeasure] = useState<MeasureSelection>(
+    () => lteModulatedPageSnapshot.manualMeasure ?? DEFAULT_MEASURE,
+  )
+  useEffect(() => { lteModulatedPageSnapshot.manualMeasure = measure; persistLteModulatedPage() }, [measure])
   const [powerSrc, setPowerSrc] = useState<PowerSourceState>(
     () => powerSourceOf(lteModulatedPageSnapshot.manualPowerSource),
   )
   useEffect(() => { lteModulatedPageSnapshot.manualPowerSource = powerSrc; persistLteModulatedPage() }, [powerSrc])
-  const sourceOk = powerSourceValid(powerSrc)
-  const preflight = useInstrumentPreflight(
-    [powerInstrument(powerSrc), ...REQUIRED_INSTRUMENTS], { verb: 'send' },
-  )
+  const sourceOk = !measure.power || powerSourceValid(powerSrc)
+  const willMeasure = measuresAnything(measure)
+  const preflight = useInstrumentPreflight(requiredInstruments(measure, powerSrc.source), { verb: 'send' })
 
   const [tab, setTab] = useState<LteModulatedPageTab>(
     () => lteModulatedPageSnapshot.tab ?? 'manual',
@@ -291,8 +295,9 @@ export function LteModulatedPage({ protocol, group, active }: TestPageProps) {
 
   const send = useMutation({
     mutationFn: async () => {
-      // Connect before keying the PA — see PowerPage.send.
-      if (!(await preflight.run())) {
+      // Connect before keying the PA — see PowerPage.send. Skipped outright
+      // when nothing is being measured, as there.
+      if (willMeasure && !(await preflight.run())) {
         log('DUT', 'Send cancelled: instruments not connected. Connect them, or choose Send anyway.', 'warn')
         return null
       }
@@ -313,7 +318,7 @@ export function LteModulatedPage({ protocol, group, active }: TestPageProps) {
       // Remembered so the next Send knows to abort, and so Stop aborts what is
       // actually running even if the form has been edited since.
       modem.setRunning(modulatedTest(r.params))
-      setMeasureTrigger((n) => n + 1)
+      if (willMeasure) setMeasureTrigger((n) => n + 1)
     },
     // No power-down here. The modem may well be up with the command having
     // failed; it stays up so the operator can fix the parameters and retry
@@ -499,17 +504,25 @@ export function LteModulatedPage({ protocol, group, active }: TestPageProps) {
             </Stack>
           </Section>
 
-          {/* What reads TX power for the strip below, as on the CW pages. */}
+          {/* What to read back after the send, and what reads TX power —
+              as on the CW pages. */}
           <Section title="Measure" panel>
-            <PowerSourceFields value={powerSrc} onChange={setPowerSrc} disabled={busy} />
+            <Stack spacing={1.75}>
+              <MeasureOptions value={measure} onChange={setMeasure} disabled={busy} />
+              <PowerSourceFields value={powerSrc} onChange={setPowerSrc} disabled={busy || !measure.power} />
+            </Stack>
           </Section>
 
-          <MeasurementCard
-            freqHz={channel?.freqHz}
-            triggerId={measureTrigger}
-            targetDbm={powerValid ? asNum(power) : null}
-            powerSource={powerSrc}
-          />
+          {/* Hidden when nothing is measured — see PowerPage. */}
+          {willMeasure && (
+            <MeasurementCard
+              freqHz={channel?.freqHz}
+              triggerId={measureTrigger}
+              targetDbm={powerValid ? asNum(power) : null}
+              wants={measure}
+              powerSource={powerSrc}
+            />
+          )}
 
           <LastFrameSection result={last} />
         </PageBody>

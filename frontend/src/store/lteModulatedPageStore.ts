@@ -71,6 +71,11 @@ export interface LteModulatedPageSnapshot {
   tab?: LteModulatedPageTab
   /** What reads power on the manual tab, and the analyzer's settings. */
   manualPowerSource?: Partial<PowerSourceState>
+  /** Which of power and current a manual Send reads back. Persisted for the
+   *  same reason as the CW page's (see powerPageStore): it describes the
+   *  bench, not this minute's measurement. Absent on older snapshots, and the
+   *  page falls back to both on. */
+  manualMeasure?: { power: boolean; current: boolean }
   /**
    * The manual tab's fields, as typed.
    *

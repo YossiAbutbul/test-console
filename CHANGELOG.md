@@ -12,6 +12,10 @@ turns that heading into the version and date.
 
 ### Changed
 
+- LoRa and LTE Modulated pages: the Manual tab now has the same **Measure
+  power** and **Measure CC** checkboxes as the CW pages. Clear either to skip
+  that instrument, or both to just transmit with no preflight or readings.
+  The choice is remembered per page.
 - User Guide PDF: the build names it with the version
   (`Test-Console-User-Guide-v<version>.pdf`), removes the previous guide and
   points the README link at the new one.
