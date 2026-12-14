@@ -103,6 +103,12 @@ export const EXCEL_SX = {
     bgcolor: '#FFFFFF', color: GREEN, borderBottomColor: GREEN,
   },
   '& .fortune-sheettab-container .boundary': { bgcolor: CHROME_BG },
+  // The tabs get the row. The library splits it 3:2 with the zoom pager,
+  // which needs only its buttons, and then caps the strip at 54% of its
+  // share -- a third of the bar, so a report's fourth tab was cut to "Bl".
+  '& #luckysheet-sheet-content': { flex: '1 1 auto', minWidth: 0 },
+  '& #luckysheet-bottom-pager': { flex: '0 0 auto', width: 'auto', paddingLeft: '8px' },
+  '& .fortune-sheettab-container': { maxWidth: 'none', flex: '0 1 auto', minWidth: 0 },
   '& .fortune-zoom-ratio, & .luckysheet-sheet-selection-calInfo': { fontFamily: UI_FONT, fontSize: 12, color: MUTED },
   '& .fortune-stat-area': { bgcolor: CHROME_BG, borderRadius: '0 0 8px 8px' },
 } as const

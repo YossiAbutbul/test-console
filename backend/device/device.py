@@ -12,6 +12,7 @@ import time
 from typing import Optional
 
 from ..protocol import Transport, pack_frame
+from ..protocol.bounded import wait_abandoning
 from .common import (
     OPCODE_STOP_TEST, POST_STOP_RECOVERY_S, CommandResult, make_result,
 )
@@ -375,10 +376,14 @@ class Device:
     # a missing one is "not acknowledged", not an error, and the caller
     # reconnects to find out where the DUT is.
 
-    async def _write(self, tx: bytes, timeout: float) -> WriteOutcome:
+    async def _write(self, tx: bytes, timeout: float, leaves_link: bool = False) -> WriteOutcome:
+        """`leaves_link`: the DUT drops the link as it takes this frame, so an
+        unanswered write is abandoned at `timeout` rather than waited on
+        until Windows gives up on the link -- see protocol/bounded.py."""
         await self._await_ready()
         try:
-            reply = await self._t.send(tx, timeout=timeout)
+            send = self._t.send(tx, timeout=timeout)
+            reply = await (wait_abandoning(send, timeout) if leaves_link else send)
         except Exception as e:
             return WriteOutcome(
                 acknowledged=False, ok=False, status=-1,
@@ -441,7 +446,7 @@ class Device:
         point's measuring window.
         """
         tx = BleToneParams(channel=channel, duration_s=duration_s, offset=offset).encode()
-        return await self._write(tx, timeout)
+        return await self._write(tx, timeout, leaves_link=True)
 
     async def ble_tx_test_start(
         self, channel: int, duration_s: int, data_length: int = 1,
@@ -453,4 +458,4 @@ class Device:
             channel=channel, duration_s=duration_s, data_length=data_length,
             payload_pattern=payload_pattern, phy_type=phy_type,
         ).encode()
-        return await self._write(tx, timeout)
+        return await self._write(tx, timeout, leaves_link=True)

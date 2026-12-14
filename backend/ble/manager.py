@@ -13,6 +13,7 @@ from .models import (
     ScannedDevice,
 )
 from ..protocol import Transport
+from ..protocol.bounded import wait_abandoning
 from ..device import Device
 
 log = logging.getLogger(__name__)
@@ -44,7 +45,10 @@ RELINK_RETRY_S = 1.0
 # How long releasing a link the DUT is leaving may take. Windows can sit on a
 # disconnect to a peer that has already gone for the full supervision
 # timeout; the session is abandoned either way, so this only bounds the wait.
-RELEASE_TIMEOUT_S = 5.0
+# Short, and abandoned rather than awaited (protocol/bounded.py): a release
+# straight after a BLE tone comes out of the tone's measuring window, and a
+# 5 s one that `wait_for` stretched to the supervision timeout left none.
+RELEASE_TIMEOUT_S = 1.0
 
 
 class BLEManager:
@@ -294,7 +298,9 @@ class BLEManager:
         the link back, and keeps the address to do it with.
         """
         try:
-            await asyncio.wait_for(self.disconnect(), RELEASE_TIMEOUT_S)
+            # The disconnect carries on in the background if it overruns,
+            # holding the lock, so a relink still queues behind it.
+            await wait_abandoning(self.disconnect(), RELEASE_TIMEOUT_S)
         except Exception as e:
             log.warning("BLE release did not complete cleanly: %s: %s", type(e).__name__, e)
             # The session is abandoned either way; do not leave it reporting
@@ -352,17 +358,20 @@ class BLEManager:
             return self._status()
 
     async def _disconnect_unlocked(self) -> None:
-        if self._client is None:
+        # Held locally: a release that gives up on this clears the fields
+        # while it is still running (see `release`).
+        client, transport = self._client, self._transport
+        if client is None:
             return
         self._stop_heartbeat()
         try:
-            if self._transport is not None:
+            if transport is not None:
                 try:
-                    await self._transport.stop()
+                    await transport.stop()
                 except Exception as e:
                     log.warning("Transport stop error: %s", e)
-            if self._client.is_connected:
-                await self._client.disconnect()
+            if client.is_connected:
+                await client.disconnect()
         finally:
             self._client = None
             self._connected_device = None

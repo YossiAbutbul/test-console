@@ -10,6 +10,19 @@ turns that heading into the version and date.
 
 ## [Unreleased]
 
+### Fixed
+
+- BLE CW and Modulated readings, on the page and in a sequence, no longer
+  land after the tone. Starting a tone drops the BLE link, and the send and
+  the release after it waited on Windows to give up on the dead link (~17 s
+  in all) rather than for their 3 s and 5 s limits, so a 10 s tone was over
+  before the reading started: refused as "reading finished 8.4 s after the
+  tone ended", or read as the advertising DUT (about -2 dBm, 1 mA). Both now
+  give up at their limit, and the release is 1 s. The backend logs how long
+  each took.
+- Product Reports: the sheet tabs use the whole bar, so a report's last tab
+  is no longer cut off ("Bl...") beside the zoom.
+
 ## [1.12.0] - 2026-12-14
 
 ### Added

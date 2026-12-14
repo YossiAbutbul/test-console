@@ -12,6 +12,7 @@ the caller, which is measuring in the meantime.
 from __future__ import annotations
 
 import logging
+import time
 from typing import Optional
 
 from fastapi import APIRouter
@@ -170,14 +171,20 @@ async def ble_tx_power(req: BleTxPowerRequest) -> BleTxPowerResponse:
 async def ble_tone(req: BleToneRequest) -> BleToneResponse:
     refuse_if_rig_busy()
     dev = get_device()
+    t0 = time.monotonic()
     with handle_driver_errors("device ble tone"):
         result = await dev.ble_tone_start(
             channel=req.channel, duration_s=req.duration_s, offset=req.offset,
             timeout=req.timeout,
         )
+    t_sent = time.monotonic()
     # Always: the tone may be on air whether or not its reply got out, and a
     # session left open across it is the stale one the next connect trips on.
     await manager.release()
+    # Timed because all of it comes out of the tone's measuring window: the
+    # page only starts its reading once this route answers.
+    log.info("BLE tone on ch %d for %d s: send %.1f s, release %.1f s",
+             req.channel, req.duration_s, t_sent - t0, time.monotonic() - t_sent)
     if not result.acknowledged:
         log.info("BLE tone on ch %d: no reply before the link went (expected)", req.channel)
     return BleToneResponse(
