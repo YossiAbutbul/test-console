@@ -12,6 +12,15 @@ turns that heading into the version and date.
 
 ### Added
 
+- CW pages (LoRa, LTE, BLE), Manual tab: an optional "Set supply voltage"
+  in Measure. Ticked, Send sets the DC analyzer to 3.24, 3.6 or 3.96 V, or a
+  typed value up to 5 V, before the radio is keyed; the output is left as it
+  is. Unticked, the analyzer is left alone, as before.
+- The sidebar's DC Supply reads the analyzer back: on connect, after its
+  own On/Off or voltage change, and after a CW page or the DC Analyzer page
+  sets the supply. It shows the analyzer's real setpoint and output state,
+  and flags a change the analyzer did not take. A CW Send likewise checks
+  the setpoint it reads back before keying the radio.
 - BLE > Modulated page: sends modulated test packets (`12 21`,
   HWTP_BleTxTestParams_t: channel, data length, payload pattern, PHY,
   duration) at a tone power, then measures them, using the BLE CW page's

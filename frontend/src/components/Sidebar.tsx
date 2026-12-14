@@ -5,6 +5,7 @@ import {
 } from '@mui/material'
 import { instrumentsApi } from '../api/instruments'
 import { MAX_VOLTAGE_V } from '../api/dcAnalyzer'
+import { onDcSupplyChanged, roundVolts, sameVolts } from '../lib/dcSupplySync'
 import { STORAGE_KEYS } from '../store/keys'
 import { usePersistedState } from '../store/persistent'
 import { DUT_SUPPLY_DEFAULT_MAX_V, DUT_SUPPLY_MIN_LIMIT_V, useDcSupplyLimit } from '../store/dcSupplyLimit'
@@ -149,13 +150,59 @@ export function DcSupplySection() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
+  // Whether the operator is typing in the voltage field: a read-back then
+  // leaves the field's text alone rather than replacing it mid-edit.
+  const focusedRef = useRef(false)
+
+  /**
+   * Show what the analyzer has, not what this footer last sent: read on
+   * connect, after this footer's own change, and after any other caller sets
+   * the supply (a CW page's Send, the DC Analyzer page). With `expect`, a
+   * read-back that differs from what was just asked for is said out loud, so
+   * a change that did not go through does not pass for one that did.
+   */
+  const readBack = async (expect?: { enabled: boolean; volts: number }) => {
+    try {
+      const r = await instrumentsApi.getDcSupply()
+      setEnabled(r.enabled)
+      const v = r.voltage_v == null ? null : roundVolts(r.voltage_v)
+      if (v != null && !focusedRef.current) setVoltage(v)
+      if (expect && expect.enabled !== r.enabled) {
+        setErr(`Supply ${expect.enabled ? 'on' : 'off'} asked for, but the analyzer reads it ${r.enabled ? 'on' : 'off'}.`)
+      } else if (expect?.enabled && v != null && !sameVolts(v, expect.volts)) {
+        setErr(`${expect.volts} V asked for, but the analyzer reads ${v} V.`)
+      }
+    } catch (e: unknown) {
+      setErr(`Could not read the supply back: ${e instanceof Error ? e.message : String(e)}`)
+    }
+  }
+  // The latest readBack, for the subscriptions below, which are set up once.
+  const readBackRef = useRef(readBack)
+  useEffect(() => { readBackRef.current = readBack })
+
+  // On connect, by whichever route (here, the panel, a preflight): the
+  // analyzer may have been left on, or at another voltage, by an earlier
+  // session, and the footer would otherwise show its own stale idea of it.
+  useEffect(() => {
+    if (dcConnected) void readBackRef.current()
+  }, [dcConnected])
+  // Subscribed only while connected: there is nothing to read otherwise.
+  useEffect(() => {
+    if (!dcConnected) return
+    return onDcSupplyChanged(() => { void readBackRef.current() })
+  }, [dcConnected])
+
   const apply = async (en: boolean, v: number) => {
     if (!dcConnected) return
     setBusy(true); setErr(null)
     try {
       await instrumentsApi.setDcSupply(en, v)
+      // Programmed only when switching on (see _apply_supply), so only then
+      // is the voltage checked.
+      await readBack({ enabled: en, volts: v })
     } catch (e: any) {
       setErr(`Supply command failed: ${String(e?.message ?? e)}`)
+      void readBack()
     } finally {
       setBusy(false)
     }
@@ -226,6 +273,7 @@ export function DcSupplySection() {
   // keeps the value for the next On, as before.
   const onBlur = () => {
     setFocused(false)
+    focusedRef.current = false
     const n = draft.trim() === '' ? NaN : Number(draft)
     if (Number.isFinite(n) && n === voltageRef.current) { setDraft(String(n)); return }
     if (enabled) {
@@ -337,7 +385,7 @@ export function DcSupplySection() {
               setDraft(String(voltageRef.current))
             }
           }}
-          onFocus={(e) => { setFocused(true); selectOnFocus(e) }}
+          onFocus={(e) => { setFocused(true); focusedRef.current = true; selectOnFocus(e) }}
           inputProps={{ step: 0.1, min: 0, max: maxV, 'aria-label': 'DC supply voltage' }}
           InputProps={{
             // One slot, the unit's width: the unit, or while a change waits

@@ -64,6 +64,8 @@ export interface BleCwPageSnapshot {
   /** Page-wide, so both tabs agree on what a number in a channel field means. */
   unit?: BleChannelUnit
   manualPowerSource?: Partial<PowerSourceState>
+  /** The manual tab's "Set supply voltage": whether, and to what. */
+  manualSupply?: Partial<SupplyVoltageState>
   manualMeasure?: { power: boolean; current: boolean }
   manual?: {
     channel?: string
@@ -89,6 +91,7 @@ export interface BleCwPageSnapshot {
 }
 
 import type { PowerSourceState } from '../lib/powerSource'
+import type { SupplyVoltageState } from '../lib/supplyVoltage'
 import { makePageStore } from './makePageStore'
 import { STORAGE_KEYS } from './keys'
 

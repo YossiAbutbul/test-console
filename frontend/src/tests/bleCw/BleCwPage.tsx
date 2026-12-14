@@ -1,4 +1,9 @@
 import { PowerSourceFields } from '../../components/PowerSourceFields'
+import { SupplyVoltageField } from '../../components/SupplyVoltageField'
+import {
+  applySupplyVoltage, supplyVoltageOf, supplyVoltageValid, withSupplyInstrument,
+  type SupplyVoltageState,
+} from '../../lib/supplyVoltage'
 import {
   powerSourceOf, powerSourceValid, type PowerSourceState,
 } from '../../lib/powerSource'
@@ -126,9 +131,15 @@ export function BleCwPage({ protocol, group, active }: TestPageProps) {
     () => powerSourceOf(bleCwPageSnapshot.manualPowerSource),
   )
   useEffect(() => { bleCwPageSnapshot.manualPowerSource = powerSrc; persistBleCwPage() }, [powerSrc])
-  const sourceOk = !measure.power || powerSourceValid(powerSrc)
+  const [supply, setSupply] = useState<SupplyVoltageState>(
+    () => supplyVoltageOf(bleCwPageSnapshot.manualSupply),
+  )
+  useEffect(() => { bleCwPageSnapshot.manualSupply = supply; persistBleCwPage() }, [supply])
+  const sourceOk = (!measure.power || powerSourceValid(powerSrc)) && supplyVoltageValid(supply)
   const willMeasure = measuresAnything(measure)
-  const preflight = useInstrumentPreflight(requiredInstruments(measure, powerSrc.source), { verb: 'send' })
+  const preflight = useInstrumentPreflight(
+    withSupplyInstrument(requiredInstruments(measure, powerSrc.source), supply), { verb: 'send' },
+  )
 
   const [tab, setTab] = useState<BleCwPageTab>(() => bleCwPageSnapshot.tab ?? 'manual')
   useEffect(() => { bleCwPageSnapshot.tab = tab; persistBleCwPage() }, [tab])
@@ -173,10 +184,12 @@ export function BleCwPage({ protocol, group, active }: TestPageProps) {
   const send = useMutation({
     mutationFn: async () => {
       // Connect the instruments before keying the radio -- see PowerPage.send.
-      if (willMeasure && !(await preflight.run())) {
+      if ((willMeasure || supply.enabled) && !(await preflight.run())) {
         log('DUT', 'Send cancelled: instruments not connected. Connect them, or choose Send anyway.', 'warn')
         return
       }
+      // Before the radio is keyed, so the tone starts at the voltage asked for.
+      await applySupplyVoltage(supply, (msg) => log('DUT', msg))
       const ch = resolvedChannel!
       // Only when the DUT is not on it already: a reset is a reboot and a
       // reconnect, and a Send at the same power should not pay for one.
@@ -340,6 +353,7 @@ export function BleCwPage({ protocol, group, active }: TestPageProps) {
             <Stack spacing={1.75}>
               <MeasureOptions value={measure} onChange={setMeasure} disabled={busy} />
               <PowerSourceFields value={powerSrc} onChange={setPowerSrc} disabled={busy || !measure.power} />
+              <SupplyVoltageField value={supply} onChange={setSupply} disabled={busy} />
             </Stack>
           </Section>
 

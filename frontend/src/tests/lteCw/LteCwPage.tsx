@@ -1,4 +1,9 @@
 import { PowerSourceFields } from '../../components/PowerSourceFields'
+import { SupplyVoltageField } from '../../components/SupplyVoltageField'
+import {
+  applySupplyVoltage, supplyVoltageOf, supplyVoltageValid, withSupplyInstrument,
+  type SupplyVoltageState,
+} from '../../lib/supplyVoltage'
 import {
   powerSourceOf, powerSourceValid, type PowerSourceState,
 } from '../../lib/powerSource'
@@ -138,9 +143,15 @@ export function LteCwPage({ protocol, group, active }: TestPageProps) {
     () => powerSourceOf(lteCwPageSnapshot.manualPowerSource),
   )
   useEffect(() => { lteCwPageSnapshot.manualPowerSource = powerSrc; persistLteCwPage() }, [powerSrc])
-  const sourceOk = !measure.power || powerSourceValid(powerSrc)
+  const [supply, setSupply] = useState<SupplyVoltageState>(
+    () => supplyVoltageOf(lteCwPageSnapshot.manualSupply),
+  )
+  useEffect(() => { lteCwPageSnapshot.manualSupply = supply; persistLteCwPage() }, [supply])
+  const sourceOk = (!measure.power || powerSourceValid(powerSrc)) && supplyVoltageValid(supply)
   const willMeasure = measuresAnything(measure)
-  const preflight = useInstrumentPreflight(requiredInstruments(measure, powerSrc.source), { verb: 'send' })
+  const preflight = useInstrumentPreflight(
+    withSupplyInstrument(requiredInstruments(measure, powerSrc.source), supply), { verb: 'send' },
+  )
 
   const [tab, setTab] = useState<LteCwPageTab>(() => lteCwPageSnapshot.tab ?? 'manual')
   useEffect(() => { lteCwPageSnapshot.tab = tab; persistLteCwPage() }, [tab])
@@ -274,10 +285,12 @@ export function LteCwPage({ protocol, group, active }: TestPageProps) {
       // Connect before keying the PA — see PowerPage.send. Skipped outright
       // when nothing is being measured: preflight with an empty list still
       // puts a dialog in front of a transmit that needs no instruments.
-      if (willMeasure && !(await preflight.run())) {
+      if ((willMeasure || supply.enabled) && !(await preflight.run())) {
         log('DUT', 'Send cancelled: instruments not connected. Connect them, or choose Send anyway.', 'warn')
         return null
       }
+      // Before the radio is keyed, so the tone starts at the voltage asked for.
+      await applySupplyVoltage(supply, (msg) => log('DUT', msg))
       // Powers the modem up if it is down, and aborts whatever is already
       // running on it — the modem takes one test at a time and silently drops
       // a START that arrives while another is live.
@@ -454,6 +467,7 @@ export function LteCwPage({ protocol, group, active }: TestPageProps) {
             <Stack spacing={1.75}>
               <MeasureOptions value={measure} onChange={setMeasure} disabled={busy} />
               <PowerSourceFields value={powerSrc} onChange={setPowerSrc} disabled={busy || !measure.power} />
+              <SupplyVoltageField value={supply} onChange={setSupply} disabled={busy} />
             </Stack>
           </Section>
 

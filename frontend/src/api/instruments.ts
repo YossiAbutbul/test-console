@@ -1,5 +1,6 @@
 import type { SpectrumSweepSettings } from '../types/models'
 import { http } from './client'
+import { notifyDcSupplyChanged } from '../lib/dcSupplySync'
 
 export type InstrumentKind =
   | 'power-sensor'
@@ -125,5 +126,5 @@ export const instrumentsApi = {
     http<SupplyResponse>('/instruments/dc-analyzer/supply', {
       method: 'POST',
       body: JSON.stringify({ enabled, voltage_v, channel: channel ?? null }),
-    }),
+    }).finally(notifyDcSupplyChanged),
 }

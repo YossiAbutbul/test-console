@@ -1,4 +1,5 @@
 import { http } from './client'
+import { notifyDcSupplyChanged } from '../lib/dcSupplySync'
 
 /**
  * Keysight N6705B DC power analyzer, one channel at a time — the channel the
@@ -53,5 +54,7 @@ export const dcAnalyzerApi = {
     http<DcAnalyzerState>('/instruments/dc-analyzer/settings', {
       method: 'POST',
       body: JSON.stringify(settings),
-    }),
+      // Failed or not, the instrument may have taken part of it: the sidebar
+      // reads it back either way (lib/dcSupplySync).
+    }).finally(notifyDcSupplyChanged),
 }

@@ -57,6 +57,8 @@ export interface LteCwPageSnapshot {
   tab?: LteCwPageTab
   /** What reads power on the manual tab, and the analyzer's settings. */
   manualPowerSource?: Partial<PowerSourceState>
+  /** The manual tab's "Set supply voltage": whether, and to what. */
+  manualSupply?: Partial<SupplyVoltageState>
   /**
    * Which instruments the manual tab reads back after a Send.
    *
@@ -91,6 +93,7 @@ export interface LteCwPageSnapshot {
 }
 
 import type { PowerSourceState } from '../lib/powerSource'
+import type { SupplyVoltageState } from '../lib/supplyVoltage'
 import { makePageStore } from './makePageStore'
 import { STORAGE_KEYS } from './keys'
 
