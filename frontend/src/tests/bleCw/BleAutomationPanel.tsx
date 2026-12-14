@@ -22,7 +22,7 @@ import {
 } from '../engine/AutomationKit'
 import { BODY_ROW_SX, CELL_SX, EDITOR_GAP, useAddRowFocus } from '../engine/automationLayout'
 import { wireStep, type SweepSettingsStore } from '../engine/sweepTest'
-import { DURATION_MAX_S, channelMhz } from '../ble/radio'
+import { DATA_LENGTH_MAX, DATA_LENGTH_MIN, DURATION_MAX_S, channelMhz } from '../ble/radio'
 import { BleGraphModal } from './LazyBleGraphModal'
 import type { BleLink } from '../ble/useBleLink'
 import { useSnapshotState } from '../../store/useSnapshotState'
@@ -34,9 +34,14 @@ import {
   type BleChannelUnit,
 } from '../../store/bleCwPageStore'
 import { selectOnFocus } from '../../lib/selectOnFocus'
+import { DEFAULT_ROW, bleCwTest, toneOf } from './sweepTest'
 import {
-  DEFAULT_ROW, bleCwTest, toneOf, type BleCwRaw, type BleCwSettings,
-} from './sweepTest'
+  bleModulatedPageSnapshot, persistBleModulatedPage, type BleModulatedPageSnapshot,
+} from '../../store/bleModulatedPageStore'
+import {
+  DEFAULT_PACKETS, bleModulatedTest, packetIssues,
+  type BleModulatedRaw, type BleModulatedSettings, type BlePackets,
+} from '../bleModulated/sweepTest'
 
 export type { AutomationControls } from '../engine/useAutomationRun'
 
@@ -82,18 +87,37 @@ const renderResultRow = (r: ResultRow, i: number) => (
   </TableRow>
 )
 
-function downloadCsv(rows: ResultRow[], mac: string | null): void {
-  void saveCsv([...CSV_HEADER], toCsvBody(rows), exportName('ble-cw-automation', mac, 'csv'), {
-    test: 'BLE CW automation', dut_mac: mac,
-  })
-}
+type AutoSnap = NonNullable<BleModulatedPageSnapshot['automation']>
 
-function snap(): NonNullable<typeof bleCwPageSnapshot.automation> {
-  if (!bleCwPageSnapshot.automation) bleCwPageSnapshot.automation = {}
-  return bleCwPageSnapshot.automation
-}
+/**
+ * The two BLE sweeps this panel runs. Modulated is CW with packets in place
+ * of the tone (bleModulated/sweepTest.ts), so one panel serves both and
+ * differs only in the names, its page's snapshot and the packet fields.
+ */
+const VARIANTS = {
+  cw: {
+    // The CW test's settings are the modulated ones less the packets, which
+    // it never reads; typed as the wider one so one panel can hold either.
+    test: bleCwTest as unknown as typeof bleModulatedTest,
+    id: 'ble-cw', name: 'BLE CW', slug: 'ble-cw-automation', duration: 'Tone',
+    snap: (): AutoSnap => {
+      if (!bleCwPageSnapshot.automation) bleCwPageSnapshot.automation = {}
+      return bleCwPageSnapshot.automation
+    },
+    persist: persistBleCwPage,
+  },
+  modulated: {
+    test: bleModulatedTest,
+    id: 'ble-modulated', name: 'BLE Modulated', slug: 'ble-modulated-automation', duration: 'Duration',
+    snap: (): AutoSnap => {
+      if (!bleModulatedPageSnapshot.automation) bleModulatedPageSnapshot.automation = {}
+      return bleModulatedPageSnapshot.automation
+    },
+    persist: persistBleModulatedPage,
+  },
+} as const
 
-const PAGE_STORE: SweepSettingsStore<BleCwRaw> = { snap, persist: persistBleCwPage }
+export type BleSweepVariant = keyof typeof VARIANTS
 
 interface Props {
   /** The DUT's BLE radio, owned by the page -- both tabs drive one radio. */
@@ -105,7 +129,9 @@ interface Props {
   blocked?: boolean
   onControlsChange?: (c: AutomationControls) => void
   /** Settings to edit in place of the page's own (a Full Run step). */
-  store?: SweepSettingsStore<BleCwRaw>
+  store?: SweepSettingsStore<BleModulatedRaw>
+  /** CW tones (default) or modulated packets. */
+  variant?: BleSweepVariant
   /** Only the settings: no results, nothing to run from here. */
   editor?: boolean
   /** As an editor, which half to show: the sweep or what measures it. */
@@ -113,11 +139,17 @@ interface Props {
 }
 
 export function BleAutomationPanel({
-  link, unit, onUnitChange, blocked, onControlsChange, store = PAGE_STORE, editor = false, editorView = 'sweep',
+  link, unit, onUnitChange, blocked, onControlsChange, store: storeProp, editor = false, editorView = 'sweep',
+  variant = 'cw',
 }: Props) {
+  const v = VARIANTS[variant]
+  const isMod = variant === 'modulated'
+  const test = v.test
+  const snap = v.snap
+  const store: SweepSettingsStore<BleModulatedRaw> = storeProp ?? v
   const { status: bleStatus } = useConnection()
   // The stored settings, resolved once for the starting values below.
-  const [initial] = useState(() => bleCwTest.resolve({ ...store.snap(), unit }))
+  const [initial] = useState(() => test.resolve({ ...store.snap(), unit }))
   const [powerSrc, setPowerSrc] = useSnapshotState<PowerSourceState>(
     () => initial.powerSrc,
     (v) => { store.snap().powerSource = v; store.persist() },
@@ -134,8 +166,15 @@ export function BleAutomationPanel({
     () => initial.toneSeconds,
     (v) => { store.snap().toneFixedSeconds = v; store.persist() },
   )
-  const settings: BleCwSettings = { rows, settleMs, powerSrc, toneSeconds, unit }
-  const preflight = useInstrumentPreflight(bleCwTest.instruments(settings))
+  const [packets, setPackets] = useSnapshotState<BlePackets>(
+    () => initial.packets ?? DEFAULT_PACKETS,
+    // Only modulated stores them: the hook writes on mount, and a CW page or
+    // step would otherwise carry packet fields it never sends.
+    (p) => { if (isMod) { Object.assign(store.snap(), p); store.persist() } },
+  )
+  const settings: BleModulatedSettings = { rows, settleMs, powerSrc, toneSeconds, unit, packets }
+  const packetBad = packetIssues(packets)
+  const preflight = useInstrumentPreflight(test.instruments(settings))
   const [focusKey, setFocusKey] = useState<string | null>(null)
   const [graphOpen, setGraphOpen] = useState(false)
   const addFocus = useAddRowFocus(rows.length)
@@ -167,21 +206,21 @@ export function BleAutomationPanel({
 
   const plan = useMemo(() => buildPlan(rows, unit), [rows, unit])
   const resets = powerChanges(plan)
-  const plannedRunMs = bleCwTest.estimateMs(settings, plan)
+  const plannedRunMs = test.estimateMs(settings, plan)
 
   const run = useAutomationRun<PlanPoint, ResultRow>({
-    reporterName: 'BLE CW automation',
-    live: { id: 'run:ble-cw', detail: 'BLE CW', pageId: 'ble-cw' },
+    reporterName: `${v.name} automation`,
+    live: { id: `run:${v.id}`, detail: v.name, pageId: v.id },
     loadResults: () => (editor ? [] : snap().results ?? []),
-    saveResults: (v) => { if (!editor) { snap().results = v; persistBleCwPage() } },
+    saveResults: (rs) => { if (!editor) { snap().results = rs; v.persist() } },
     plan,
-    freqMhz: bleCwTest.freqMhz,
+    freqMhz: test.freqMhz,
     plannedMs: plannedRunMs,
-    ready: bleCwTest.problem(settings) == null && !blocked && !link.busy,
+    ready: test.problem(settings) == null && !blocked && !link.busy,
     preflight,
     // Asked again as Run is pressed (components/PowerSourceDialog).
     powerSource: { value: powerSrc, onChange: setPowerSrc },
-    wire: () => wireStep(bleCwTest, settings),
+    wire: () => wireStep(test, settings),
     passive: editor,
     // The backend sets the tone power for the run; the page reads it again.
     onEnd: () => link.forget(),
@@ -226,7 +265,7 @@ export function BleAutomationPanel({
           />
           {/* Run-wide: both are about timing, not about the channel. */}
           <SettleField value={settleMs} onChange={setSettleMs} disabled={running} />
-          <HeaderField label="Tone" unit="s">
+          <HeaderField label={v.duration} unit="s">
             <TextField
               size="small"
               type="number"
@@ -242,13 +281,43 @@ export function BleAutomationPanel({
                 endAdornment: (
                   <ValidationAdornment
                     show={shouldShowValidation(toneSeconds, toneValid, focusKey === 'tone')}
-                    message={`Blank for auto, or whole seconds ${toneMin} to ${DURATION_MAX_S}: the reading must land inside the tone`}
+                    message={`Blank for auto, or whole seconds ${toneMin} to ${DURATION_MAX_S}: the reading must land inside the transmission`}
                   />
                 ),
               }}
               sx={{ width: 76, '& .MuiInputBase-root': { height: CONTROL_H.sm } }}
             />
           </HeaderField>
+          {/* Modulated: what every point's packets carry. Run-wide, as the
+              duration is; the rows choose channel and power. */}
+          {isMod && ([
+            ['dataLength', 'Length', 'bytes', DATA_LENGTH_MIN, DATA_LENGTH_MAX],
+            ['payloadPattern', 'Pattern', 'raw', 0, 255],
+            ['phyType', 'PHY', 'raw', 0, 255],
+          ] as const).map(([key, label, unitText, lo, hi]) => (
+            <HeaderField key={key} label={label} unit={unitText}>
+              <TextField
+                size="small"
+                type="number"
+                value={packets[key]}
+                onChange={(e) => setPackets((p) => ({ ...p, [key]: e.target.value }))}
+                onFocus={(e) => { selectOnFocus(e); setFocusKey(key) }}
+                onBlur={() => setFocusKey((k) => (k === key ? null : k))}
+                disabled={running}
+                error={packetBad[key]}
+                inputProps={{ min: lo, max: hi, step: 1 }}
+                InputProps={{
+                  endAdornment: (
+                    <ValidationAdornment
+                      show={shouldShowValidation(packets[key], !packetBad[key], focusKey === key)}
+                      message={`Whole number, ${lo} to ${hi}`}
+                    />
+                  ),
+                }}
+                sx={{ width: 64, '& .MuiInputBase-root': { height: CONTROL_H.sm } }}
+              />
+            </HeaderField>
+          ))}
         </>}
         onAdd={addRow}
         cols={COLS}
@@ -340,8 +409,13 @@ export function BleAutomationPanel({
         running={running}
         totalPoints={run.totalPoints}
         onGraph={() => setGraphOpen(true)}
-        onExport={() => downloadCsv(results, bleStatus?.address ?? null)}
-        report={() => bleCwTest.report(settings, results)}
+        onExport={() => {
+          const mac = bleStatus?.address ?? null
+          void saveCsv([...CSV_HEADER], toCsvBody(results), exportName(v.slug, mac, 'csv'), {
+            test: `${v.name} automation`, dut_mac: mac,
+          })
+        }}
+        report={() => test.report(settings, results)}
         onImport={(f) => void run.importFile(f)}
         onClear={() => run.replaceResults([])}
         minWidth={RESULT_MIN_W}

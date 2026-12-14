@@ -40,7 +40,7 @@ const ROOT_ORDER = ['Runs & Reports', 'Components']
  */
 const PAGE_ORDER = [
   'power', 'lte-cw', 'ble-cw',
-  'modulated', 'lte-modulated',
+  'modulated', 'lte-modulated', 'ble-modulated',
   'lora-obw',
   'freq-accuracy', 'lte-freq-accuracy',
   'supply-cw', 'lte-supply-cw', 'ble-supply-cw',

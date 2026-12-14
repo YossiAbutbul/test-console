@@ -11,7 +11,7 @@ import type { RunState, SpectrumSweepSettings } from '../types/models'
 import { http } from './client'
 
 export type SequenceTestId =
-  | 'power' | 'modulated' | 'lte-cw' | 'lte-modulated' | 'ble-cw' | 'freq-accuracy' | 'lte-freq-accuracy'
+  | 'power' | 'modulated' | 'lte-cw' | 'lte-modulated' | 'ble-cw' | 'ble-modulated' | 'freq-accuracy' | 'lte-freq-accuracy'
   | 'lora-obw' | 'power-sweep' | 'supply-cw' | 'lte-supply-cw' | 'ble-supply-cw'
 
 /** What reads power, as PowerSource on the backend. */
@@ -29,6 +29,9 @@ export interface WiredStep {
   power: SequencePower
   /** BLE only: a fixed tone length in seconds, or null for auto. */
   tone_s?: number | null
+  /** BLE Modulated only: the test packets' payload and PHY, raw firmware
+   *  values (BlePackets in backend/sequence/models.py). */
+  ble_packets?: { data_length: number; payload_pattern: number; phy_type: number }
   /** Frequency accuracy only: the zoom stages, widest first, and each
    *  stage's tolerance in ppm (null: not judged). */
   freq?: {

@@ -6,7 +6,7 @@ import { useLog } from '../../context/LogContext'
 import { useLiveOutputActions } from '../../context/liveOutput'
 import { sleep } from '../../lib/async'
 import type {
-  BleToneRequest, BleToneResponse, BleTxPowerResponse, BleWrite,
+  BleToneRequest, BleToneResponse, BleTxPowerResponse, BleTxTestRequest, BleWrite,
 } from '../../types/models'
 import { RELINK_TIMEOUT_S, TONE_END_GRACE_MS, channelMhz } from './radio'
 
@@ -20,6 +20,7 @@ import { RELINK_TIMEOUT_S, TONE_END_GRACE_MS, channelMhz } from './radio'
  *                  ->  relink -> TX_POWER_GET             (confirms it took)
  *     ensurePower  ->  TX_POWER_GET, then setPower only if it differs
  *     tone(req)    ->  TEST_TONE_START                  (DUT on air, off link)
+ *     packets(req) ->  TX_TEST_START                    (the same, modulated)
  *     finishTone   ->  wait out the duration -> relink
  *
  * A tone cannot be cut short. There is no link to send a stop over, and the
@@ -38,7 +39,7 @@ export type BleLinkPhase =
   | { kind: 'idle' }
   | { kind: 'setting-power'; param: number }
   | { kind: 'rebooting'; param: number }
-  | { kind: 'on-air'; channel: number; untilMs: number }
+  | { kind: 'on-air'; channel: number; untilMs: number; what?: 'tone' | 'packets' }
   | { kind: 'relinking' }
   | { kind: 'lost'; message: string }
 
@@ -67,6 +68,9 @@ export interface BleLink {
   /** Start a tone. The link is down from here until `finishTone`. Throws when
    *  the DUT answered with a refusal; an unanswered start is expected. */
   tone: (req: BleToneRequest, signal?: AbortSignal) => Promise<BleToneResponse>
+  /** Start modulated test packets. On air and off the link exactly as a
+   *  tone, so `finishTone` and `onAirUntil` cover them too. */
+  packets: (req: BleTxTestRequest, signal?: AbortSignal) => Promise<BleToneResponse>
   /**
    * Wait for the tone on air to end, then relink. A no-op with none on air.
    *
@@ -213,30 +217,36 @@ export function useBleLink({ onFrame, pageId }: Options = {}): BleLink {
     return true
   }, [readPower, setPower])
 
-  const tone = useCallback((req: BleToneRequest, signal?: AbortSignal) => track(async () => {
+  /** Send a command that puts the DUT on air and off the link, and track it
+   *  until `finishTone`. Shared by the tone and modulated packets. */
+  const goOnAir = useCallback((
+    what: 'tone' | 'packets', channel: number,
+    send: () => Promise<BleToneResponse>, signal?: AbortSignal,
+  ) => track(async () => {
+    const name = what === 'tone' ? 'tone' : 'modulated'
     // Our side's estimate of when the tone ends. Taken before the request
     // rather than after the reply: the tone is on air as soon as the frame
     // lands, and an estimate that runs late can only relink a moment early,
     // where one that runs short would try to connect to a DUT still on air.
     const sentAt = Date.now()
-    const r = await device.bleTone(req, { signal })
+    const r = await send()
     onFrame?.(r)
-    log('DUT', `BLE tone ch ${req.channel} (${channelMhz(req.channel)} MHz) ${req.duration_s} s: ${describe(r)}`)
+    log('DUT', `BLE ${name} ch ${channel} (${channelMhz(channel)} MHz) ${r.duration_s} s: ${describe(r)}`)
     refetchConnection()
     if (r.acknowledged && !r.ok) {
       // Refused outright, so nothing is on air -- but the backend released
       // the link regardless, and the DUT has to be fetched back.
       await relink(signal)
-      throw new Error(`tone refused (status ${r.status})`)
+      throw new Error(`${name} refused (status ${r.status})`)
     }
     const untilMs = sentAt + r.duration_s * 1000
     untilRef.current = untilMs
-    setPhase({ kind: 'on-air', channel: req.channel, untilMs })
+    setPhase({ kind: 'on-air', channel, untilMs, what })
     if (pillKey) {
       publish(pillKey, {
         kind: 'ble',
         label: 'BLE TX',
-        detail: `ch ${req.channel} · ${channelMhz(req.channel)} MHz`,
+        detail: `${what === 'packets' ? 'modulated · ' : ''}ch ${channel} · ${channelMhz(channel)} MHz`,
         pageId: pageId!,
         untilMs,
         note: 'Presumed, not read back: the DUT is off the link while it transmits. '
@@ -245,6 +255,11 @@ export function useBleLink({ onFrame, pageId }: Options = {}): BleLink {
     }
     return r
   }), [log, onFrame, pageId, pillKey, publish, refetchConnection, relink, track])
+
+  const tone = useCallback((req: BleToneRequest, signal?: AbortSignal) =>
+    goOnAir('tone', req.channel, () => device.bleTone(req, { signal }), signal), [goOnAir])
+  const packets = useCallback((req: BleTxTestRequest, signal?: AbortSignal) =>
+    goOnAir('packets', req.channel, () => device.bleTxTest(req, { signal }), signal), [goOnAir])
 
   const finishTone = useCallback((signal?: AbortSignal) => track(async () => {
     const until = untilRef.current
@@ -263,7 +278,7 @@ export function useBleLink({ onFrame, pageId }: Options = {}): BleLink {
   const forget = useCallback(() => remember(null), [remember])
 
   return useMemo(() => ({
-    phase, power, readPower, setPower, ensurePower, tone, finishTone, onAirUntil,
+    phase, power, readPower, setPower, ensurePower, tone, packets, finishTone, onAirUntil,
     busy: inFlight > 0, forget,
-  }), [phase, power, readPower, setPower, ensurePower, tone, finishTone, onAirUntil, inFlight, forget])
+  }), [phase, power, readPower, setPower, ensurePower, tone, packets, finishTone, onAirUntil, inFlight, forget])
 }

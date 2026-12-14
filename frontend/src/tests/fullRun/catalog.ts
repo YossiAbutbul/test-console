@@ -1,5 +1,5 @@
 /**
- * The tests a sequence can chain: the five sweeps, frequency accuracy (LoRa,
+ * The tests a sequence can chain: the six sweeps, frequency accuracy (LoRa,
  * LTE), LoRa occupied bandwidth, Mode Sweep and the Voltage Sweeps (LoRa, LTE, BLE), each a step type of the
  * backend's sequence runner (backend/sequence/steps.py). In the order the
  * sidebar lists them under each protocol. Load Pull is not a step yet: its
@@ -9,6 +9,7 @@
 import type { AnySweepTest } from '../engine/sweepTest'
 import type { Protocol } from '../types'
 import { bleCwTest } from '../bleCw/sweepTest'
+import { bleModulatedTest } from '../bleModulated/sweepTest'
 import { lteCwTest } from '../lteCw/sweepTest'
 import { lteModulatedTest } from '../lteModulated/sweepTest'
 import { modulatedTest } from '../modulated/sweepTest'
@@ -22,7 +23,7 @@ import { bleSupplyTest, lteSupplyTest } from '../supplyCw/radioSupplyTests'
 export const SUITE_TESTS: AnySweepTest[] = [
   loraCwTest, modulatedTest, modeSweepTest, obwTest, loraFreqAccuracyTest, supplyCwTest,
   lteCwTest, lteModulatedTest, lteFreqAccuracyTest, lteSupplyTest,
-  bleCwTest, bleSupplyTest,
+  bleCwTest, bleModulatedTest, bleSupplyTest,
 ]
 
 export function suiteTest(id: string): AnySweepTest | undefined {

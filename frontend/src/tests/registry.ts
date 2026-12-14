@@ -2,6 +2,7 @@ import { cwDebugModule } from './cwDebug/module'
 import { lteCwModule } from './lteCw/module'
 import { lteModulatedModule } from './lteModulated/module'
 import { bleCwModule } from './bleCw/module'
+import { bleModulatedModule } from './bleModulated/module'
 import { powerModule } from './power/module'
 import { powerSweepModule } from './powerSweep/module'
 import { supplyCwModule } from './supplyCw/module'
@@ -35,6 +36,7 @@ export const testRegistry: TestModule[] = [
   lteFreqAccuracyModule,
   lteLoadPullModule,
   bleCwModule,
+  bleModulatedModule,
   powerSweepModule,
   supplyCwModule,
   lteSupplyCwModule,

@@ -666,7 +666,7 @@ class BleCw(Executor):
             )
             self._last_auto = tone_s
         try:
-            r = await ctx.ble.tone(p.channel, tone_s)
+            r = await self._start(p, tone_s)
             started = True
             # Unanswered is the expected shape: the link goes with the tone.
             row["status"] = r.status if r.acknowledged else None
@@ -710,6 +710,11 @@ class BleCw(Executor):
                         row["error"] = lost
         return row
 
+    async def _start(self, p: BlePoint, duration_s: int):
+        """Put the DUT on air for the point. A tone here; BleModulated sends
+        packets, and the rest of the point is the same."""
+        return await self.ctx.ble.tone(p.channel, duration_s)
+
     async def after(self) -> None:
         # A tone left on air -- a point abandoned by its timeout -- is waited
         # out, so the step ends with the DUT back on the link.
@@ -722,6 +727,21 @@ class BleCw(Executor):
             self.ctx.note(
                 f"Stopping. The tone on air cannot be cut short; reconnecting when it ends in {left} s", "warn",
             )
+
+
+class BleModulated(BleCw):
+    """BLE CW with modulated test packets in place of the tone. The DUT is
+    off the link for them just the same, so timing, relink and the auto
+    duration are all the tone's."""
+
+    async def _start(self, p: BlePoint, duration_s: int):
+        pk = self.ctx.step.ble_packets
+        if pk is None:
+            # Refused at the route (api/sequence.py); here for a direct caller.
+            raise RuntimeError("no packet settings for the BLE Modulated step")
+        return await self.ctx.ble.packets(
+            p.channel, duration_s, pk.data_length, pk.payload_pattern, pk.phy_type,
+        )
 
 
 # ---------------------------------------------------------------- Frequency accuracy
@@ -984,6 +1004,7 @@ EXECUTORS: dict[str, type[Executor]] = {
     "lte-cw": LteCw,
     "lte-modulated": LteModulated,
     "ble-cw": BleCw,
+    "ble-modulated": BleModulated,
     "freq-accuracy": LoraFreqAccuracy,
     "lte-freq-accuracy": LteFreqAccuracy,
     "lora-obw": LoraObw,
@@ -995,6 +1016,7 @@ EXECUTORS: dict[str, type[Executor]] = {
 
 PROTOCOL_OF: dict[str, str] = {
     "power": "LoRa", "modulated": "LoRa", "lte-cw": "LTE", "lte-modulated": "LTE", "ble-cw": "BLE",
+    "ble-modulated": "BLE",
     "freq-accuracy": "LoRa", "lte-freq-accuracy": "LTE", "lora-obw": "LoRa", "power-sweep": "LoRa",
     "supply-cw": "LoRa", "lte-supply-cw": "LTE", "ble-supply-cw": "BLE",
 }

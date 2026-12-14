@@ -1,6 +1,6 @@
 """HTTP routes for BLE radio test commands over the BLE transport.
 
-Both test commands take the DUT off the link they arrive on (see `device/ble.py`),
+Every test command takes the DUT off the link it arrives on (see `device/ble.py`),
 so each route ends by releasing our side of it and the caller follows up with
 `POST /ble/relink`. Reading the power back (`GET /device/ble/tx-power`) is
 a plain read and leaves the link alone. The relink is a route of its own rather than folded in:
@@ -19,7 +19,7 @@ from pydantic import BaseModel, Field
 
 from ...ble import manager
 from ...device import (
-    BLE_CHANNEL_MAX, BLE_DURATION_MAX_S, BLE_DURATION_MIN_S,
+    BLE_CHANNEL_MAX, BLE_DATA_LENGTH_MAX, BLE_DURATION_MAX_S, BLE_DURATION_MIN_S,
     BLE_TX_POWER_PARAM_MAX, BLE_TX_POWER_PARAM_MIN, ble_channel_freq_hz,
 )
 from ...device.info import WriteOutcome
@@ -100,6 +100,33 @@ class BleToneResponse(BleWrite):
     released: bool
 
 
+class BleTxTestRequest(BaseModel):
+    """Modulated test packets -- HWTP_BleTxTestParams_t. Duration bounded as
+    the tone's is, for the same reasons (see BleToneRequest)."""
+
+    channel: int = Field(
+        ..., ge=0, le=BLE_CHANNEL_MAX,
+        description="BLE RF channel, 2402 + 2*channel MHz",
+    )
+    duration_s: int = Field(
+        ..., ge=BLE_DURATION_MIN_S, le=BLE_DURATION_MAX_S,
+        description="Seconds of packets; the DUT is off the link for it",
+    )
+    data_length: int = Field(
+        default=1, ge=0, le=BLE_DATA_LENGTH_MAX,
+        description="Test payload length, bytes",
+    )
+    payload_pattern: int = Field(
+        default=1, ge=0, le=0xFF,
+        description="HWTP_BlePayloadPattern_e, raw firmware value",
+    )
+    phy_type: int = Field(
+        default=2, ge=0, le=0xFF,
+        description="HWTP_BlePhyType_e, raw firmware value",
+    )
+    timeout: float = Field(default=3.0, ge=0.1, le=30.0)
+
+
 class BleTxPowerReadResponse(BaseModel):
     """The tone power read back. `param` is null when it cannot be trusted --
     see `BleTxPowerRead` -- and `error` says why; `data_hex` is the raw value."""
@@ -153,6 +180,26 @@ async def ble_tone(req: BleToneRequest) -> BleToneResponse:
     await manager.release()
     if not result.acknowledged:
         log.info("BLE tone on ch %d: no reply before the link went (expected)", req.channel)
+    return BleToneResponse(
+        **vars(result), freq_hz=ble_channel_freq_hz(req.channel),
+        duration_s=req.duration_s, released=True,
+    )
+
+
+@router.post("/tx-test", response_model=BleToneResponse)
+async def ble_tx_test(req: BleTxTestRequest) -> BleToneResponse:
+    # The tone's route with another frame: the same drop, the same release,
+    # the same response, so the page's on-air handling is shared.
+    refuse_if_rig_busy()
+    dev = get_device()
+    with handle_driver_errors("device ble tx test"):
+        result = await dev.ble_tx_test_start(
+            channel=req.channel, duration_s=req.duration_s, data_length=req.data_length,
+            payload_pattern=req.payload_pattern, phy_type=req.phy_type, timeout=req.timeout,
+        )
+    await manager.release()
+    if not result.acknowledged:
+        log.info("BLE modulated on ch %d: no reply before the link went (expected)", req.channel)
     return BleToneResponse(
         **vars(result), freq_hz=ble_channel_freq_hz(req.channel),
         duration_s=req.duration_s, released=True,

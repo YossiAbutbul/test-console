@@ -58,7 +58,8 @@ export function BleLinkStatus({ phase, power }: { phase: BleLinkPhase; power: nu
           label: 'On air',
           detail: `ch ${phase.channel} · ${left ?? 0} s`,
           tone: 'busy',
-          tip: 'Transmitting a test tone. The DUT is off the link and cannot be stopped; it reconnects when the tone ends.',
+          tip: `Transmitting ${phase.what === 'packets' ? 'modulated test packets' : 'a test tone'}. `
+            + 'The DUT is off the link and cannot be stopped; it reconnects when it ends.',
         }
       case 'relinking':
         return { label: 'Reconnecting', tone: 'busy', spinning: true, tip: 'Scanning for the DUT to come back.' }

@@ -25,7 +25,7 @@ from .lora import (
     LoraCwParams, LoraModulatedParams, LoraPowerParams, Modem, PaMode,
 )
 from .ble import (
-    OPCODE_BLE_TX_POWER_GET, BleToneParams, BleTxPowerRead, decode_tx_power,
+    OPCODE_BLE_TX_POWER_GET, BleToneParams, BleTxPowerRead, BleTxTestParams, decode_tx_power,
     encode_tx_power_get, encode_tx_power_set,
 )
 from .lte import (
@@ -441,4 +441,16 @@ class Device:
         point's measuring window.
         """
         tx = BleToneParams(channel=channel, duration_s=duration_s, offset=offset).encode()
+        return await self._write(tx, timeout)
+
+    async def ble_tx_test_start(
+        self, channel: int, duration_s: int, data_length: int = 1,
+        payload_pattern: int = 1, phy_type: int = 2, timeout: float = 3.0,
+    ) -> WriteOutcome:
+        """Start modulated test packets. As the tone: the link goes with
+        them for `duration_s`, and the short timeout is for the same reason."""
+        tx = BleTxTestParams(
+            channel=channel, duration_s=duration_s, data_length=data_length,
+            payload_pattern=payload_pattern, phy_type=phy_type,
+        ).encode()
         return await self._write(tx, timeout)

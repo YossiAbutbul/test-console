@@ -222,6 +222,7 @@ def _keying_routes():
         ("lte modulated start", lambda: lte.lte_modulated(req)),
         ("ble tx power set", lambda: ble.ble_tx_power(req)),
         ("ble tone", lambda: ble.ble_tone(req)),
+        ("ble modulated", lambda: ble.ble_tx_test(req)),
     ]
 
 

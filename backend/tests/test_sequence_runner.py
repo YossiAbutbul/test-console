@@ -125,6 +125,12 @@ class FakeRig:
                                                 separators=(",", ":")))
         return BleWrite(acknowledged=False, ok=False)
 
+    async def ble_packets(self, channel, duration_s, data_length, payload_pattern, phy_type):
+        self.trace.append("packets " + json.dumps(
+            {"channel": channel, "duration_s": duration_s, "data_length": data_length,
+             "payload_pattern": payload_pattern, "phy_type": phy_type}, separators=(",", ":")))
+        return BleWrite(acknowledged=False, ok=False)
+
     async def ble_power_get(self):
         return self.ble_power
 
@@ -368,6 +374,28 @@ async def test_ble_cw_drives_the_radio_as_the_panel_did():
         'tone {"channel":19,"duration_s":2,"offset":0}', "measure freq_hz=2440000000", "relink",
     ]
     assert [(row["channel"], row["verdict"]) for row in r.rows("b")] == [(0, "pass"), (39, "fail"), (19, None)]
+
+
+@sync
+async def test_ble_modulated_runs_as_ble_cw_with_packets_for_the_tone():
+    """Same plan as the BLE CW test above: the same resets, relinks and auto
+    durations, with each tone replaced by the step's packets."""
+    rig = FakeRig(power_at={2_402_000_000: 5.0}, power=12.0)
+    step = {
+        **ble_cw("m", [(0, 31, 0, 10), (39, 31, 0, 10), (19, 20, None, None)]),
+        "test": "ble-modulated", "label": "BLE Modulated",
+        "ble_packets": {"data_length": 5, "payload_pattern": 1, "phy_type": 2},
+    }
+    r = await run({"steps": [step], "bench": "ble"}, rig)
+    pk = '"data_length":5,"payload_pattern":1,"phy_type":2'
+    assert rig.trace == [
+        "setPower 31", "relink",
+        f'packets {{"channel":0,"duration_s":5,{pk}}}', "measure freq_hz=2402000000", "relink",
+        f'packets {{"channel":39,"duration_s":2,{pk}}}', "measure freq_hz=2480000000", "relink",
+        "setPower 20", "relink",
+        f'packets {{"channel":19,"duration_s":2,{pk}}}', "measure freq_hz=2440000000", "relink",
+    ]
+    assert [(row["channel"], row["verdict"]) for row in r.rows("m")] == [(0, "pass"), (39, "fail"), (19, None)]
 
 
 # ------------------------------------------------------------------ the sequence

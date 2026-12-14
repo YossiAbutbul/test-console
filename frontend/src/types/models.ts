@@ -327,6 +327,22 @@ export interface BleToneRequest {
   timeout?: number
 }
 
+/** Modulated test packets (HWTP_BleTxTestParams_t). Mirrors
+ *  `BleTxTestRequest` in backend/api/device/ble.py; answered with a
+ *  `BleToneResponse`, since the DUT leaves the link the same way. */
+export interface BleTxTestRequest {
+  channel: number
+  /** 1-255 s, as the tone. */
+  duration_s: number
+  /** Payload bytes, 0-37. */
+  data_length?: number
+  /** HWTP_BlePayloadPattern_e, raw. */
+  payload_pattern?: number
+  /** HWTP_BlePhyType_e, raw. */
+  phy_type?: number
+  timeout?: number
+}
+
 export interface BleToneResponse extends BleWrite {
   freq_hz: number
   duration_s: number

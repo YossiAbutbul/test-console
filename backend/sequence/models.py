@@ -17,7 +17,7 @@ from pydantic import BaseModel, Field
 from ..sweep.models import RunState, SpectrumSettings
 
 TestId = Literal[
-    "power", "modulated", "lte-cw", "lte-modulated", "ble-cw", "freq-accuracy", "lte-freq-accuracy",
+    "power", "modulated", "lte-cw", "lte-modulated", "ble-cw", "ble-modulated", "freq-accuracy", "lte-freq-accuracy",
     "lora-obw", "power-sweep", "supply-cw", "lte-supply-cw", "ble-supply-cw",
 ]
 SetupId = Literal["main", "ble"]
@@ -66,6 +66,16 @@ class BlePoint(BaseModel):
     power: int = Field(ge=6, le=31)
     min_dbm: Optional[float] = None
     max_dbm: Optional[float] = None
+
+
+class BlePackets(BaseModel):
+    """BLE Modulated only: what every point's test packets carry. Run-wide,
+    as on the page; the channel and power are the point's. Bounds mirror
+    BleTxTestRequest (api/device/ble.py)."""
+
+    data_length: int = Field(default=1, ge=0, le=37)
+    payload_pattern: int = Field(default=1, ge=0, le=0xFF)
+    phy_type: int = Field(default=2, ge=0, le=0xFF)
 
 
 class FreqPoint(BaseModel):
@@ -219,7 +229,10 @@ class StepIn(BaseModel):
     settle_ms: int = Field(ge=0, le=600_000)
     power: PowerSource = Field(default_factory=PowerSource)
     #: BLE only: a fixed tone length in whole seconds, or None for auto.
+    #: BLE Modulated uses it for the packets' duration.
     tone_s: Optional[int] = Field(default=None, ge=1, le=255)
+    #: BLE Modulated only: the packets' payload and PHY.
+    ble_packets: Optional[BlePackets] = None
     #: Frequency accuracy only: the zoom stages and their tolerances.
     freq: Optional[FreqSettings] = None
     #: Occupied bandwidth only: the capture.

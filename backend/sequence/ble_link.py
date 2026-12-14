@@ -7,6 +7,7 @@ commands take it off the link:
                     -> relink -> TX_POWER_GET (confirms it took)
     ensure_power(p) TX_POWER_GET, then set_power only if it differs
     tone(ch, s)     TEST_TONE_START (DUT on air, off the link)
+    packets(ch, s)  TX_TEST_START, modulated -- the same as a tone from here
     finish_tone()   wait out the duration -> relink
 
 A tone cannot be cut short: there is no link to send a stop over, and the DUT
@@ -81,16 +82,25 @@ class BleLink:
         return True
 
     async def tone(self, channel: int, duration_s: int) -> BleWrite:
+        return await self._on_air("tone", duration_s, lambda: self._rig.ble_tone(channel, duration_s))
+
+    async def packets(
+        self, channel: int, duration_s: int, data_length: int, payload_pattern: int, phy_type: int,
+    ) -> BleWrite:
+        return await self._on_air("modulated", duration_s, lambda: self._rig.ble_packets(
+            channel, duration_s, data_length, payload_pattern, phy_type))
+
+    async def _on_air(self, name: str, duration_s: int, send: Callable[[], Awaitable[BleWrite]]) -> BleWrite:
         # The tone's end, estimated from before the request: it is on air as
         # soon as the frame lands, and an estimate that runs late can only
         # relink a moment early, where one that runs short would try to
         # connect to a DUT still on air.
         sent_at = self._now_ms()
-        r = await self._rig.ble_tone(channel, duration_s)
+        r = await send()
         if r.acknowledged and not r.ok:
             # Refused: nothing on air, but the link was let go regardless.
             await self._rig.ble_relink()
-            raise RuntimeError(f"tone refused (status {r.status})")
+            raise RuntimeError(f"{name} refused (status {r.status})")
         self.until_ms = sent_at + duration_s * 1000
         return r
 

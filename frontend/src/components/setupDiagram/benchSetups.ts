@@ -318,6 +318,7 @@ const PAGES: Record<string, PageSetup> = {
   'lte-load-pull': { setups: ['load-pull'], uses: 'all' },
   // BLE
   'ble-cw': { setups: ['ble'], uses: POWER },
+  'ble-modulated': { setups: ['ble'], uses: POWER },
   'ble-supply-cw': { setups: ['ble'], uses: POWER },
   // A sequence moves between the two; it opens on Main. Load Pull is not a
   // sequence step, so its setup is not one of a sequence's.

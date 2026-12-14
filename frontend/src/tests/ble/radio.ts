@@ -26,6 +26,10 @@ export const CHANNEL_MAX = 39
 export const DURATION_MIN_S = 1
 export const DURATION_MAX_S = 255
 
+/** Modulated test packet payload, bytes. Mirrors DATA_LENGTH_MAX. */
+export const DATA_LENGTH_MIN = 0
+export const DATA_LENGTH_MAX = 37
+
 /**
  * How long a relink scans for the DUT before giving up, in seconds. Covers a
  * reboot after save-and-reset with room to spare. Mirrors RELINK_TIMEOUT_S in
@@ -56,6 +60,12 @@ export const isPowerParam = (v: number): boolean =>
 
 export const isDuration = (v: number): boolean =>
   Number.isInteger(v) && v >= DURATION_MIN_S && v <= DURATION_MAX_S
+
+export const isDataLength = (v: number): boolean =>
+  Number.isInteger(v) && v >= DATA_LENGTH_MIN && v <= DATA_LENGTH_MAX
+
+/** A raw one-byte firmware enum (payload pattern, PHY). */
+export const isByte = (v: number): boolean => Number.isInteger(v) && v >= 0 && v <= 0xFF
 
 /** MHz to channel, when the frequency is exactly one. */
 export const channelFromMhz = (mhz: number): number | null => {

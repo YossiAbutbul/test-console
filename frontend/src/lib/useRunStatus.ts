@@ -46,12 +46,20 @@ export function useActiveRun(): string | null {
  * While the backend is away the last status is kept, so a run reads as still
  * going with its ETA counting; without this the operator could not tell
  * "running", "hung" and "lost" apart.
+ *
+ * Down means the last answer was a failure, by the two timestamps -- not
+ * `isError`. A query that has never succeeded (the app opened with the
+ * backend already away) is put back to `pending`, error cleared, at the start
+ * of every refetch, so `isError` went false on each poll and true again when
+ * it failed: the "not answering" notice cleared and re-posted every 4 s for
+ * as long as the backend was gone. The timestamps survive a refetch.
  */
 export function useBackendDown(): boolean {
-  return useQuery({
+  const q = useQuery({
     queryKey: SEQUENCE_STATUS_KEY,
     queryFn: sequenceApi.status,
     refetchInterval: (q) => (q.state.data?.state === 'running' ? POLL_RUNNING_MS : POLL_IDLE_MS),
     refetchIntervalInBackground: true,
-  }).isError
+  })
+  return q.errorUpdatedAt > q.dataUpdatedAt
 }

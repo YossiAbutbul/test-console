@@ -1,10 +1,11 @@
 """BLE radio test commands -- the DUT's own BLE radio, not the link to it.
 
 The awkward part is that the radio under test is also the one carrying our
-commands. Both commands here end with the DUT off the link:
+commands. Every test command here ends with the DUT off the link:
 
     TX_POWER_SET(param)  ->  SAVE_AND_RESET          the reset drops the link
     TEST_TONE_START(ch, duration, offset)            the tone drops the link
+    TX_TEST_START(ch, len, pattern, phy, duration)   so do modulated packets
     TX_POWER_GET                                     a plain read
 
 so a test is a sequence with a reconnect after each of them, and a tone cannot
@@ -27,6 +28,7 @@ from .common import check_u8
 OPCODE_BLE_TX_POWER_SET = b"\x31\x00"     # HWTP_SI_BLE_TX_POWER_SET
 OPCODE_BLE_TX_POWER_GET = b"\x30\x00"     # its read-back
 OPCODE_BLE_TONE_START = b"\x10\x21"       # HWTP_EX_BLE_TEST_TONE_START
+OPCODE_BLE_TX_TEST_START = b"\x12\x21"    # HWTP_BleTxTestParams_t -- modulated packets
 
 # The tone power is a firmware parameter, not dBm, and this is the range it
 # takes. Kept as the raw param end to end: the operator works in it too, and a
@@ -52,6 +54,9 @@ CHANNEL_SPACING_MHZ = 2
 # used. A frame with a duration over 255 s would settle it.
 DURATION_MIN_S = 1
 DURATION_MAX_S = 255
+
+# Test packet payload length, bytes, as HWTP_BleTxTestParams_t documents it.
+DATA_LENGTH_MAX = 37
 
 
 def channel_freq_hz(channel: int) -> int:
@@ -153,3 +158,62 @@ class BleToneParams:
             + self.duration_s.to_bytes(2, "little")
         )
         return pack_frame(OPCODE_BLE_TONE_START, payload)
+
+
+@dataclass
+class BleTxTestParams:
+    """HWTP_BleTxTestParams_t -- opcode 12 21, 6-byte payload: modulated test
+    packets, the BLE page's "Modulated" against the tone's CW.
+
+        off  size     field
+          0  u8       channel            (0..39, 2402 + 2*ch MHz)
+          1  u8       data_length        (0..37 bytes of payload)
+          2  u8       payload_pattern    (HWTP_BlePayloadPattern_e, raw)
+          3  u8       phy_type           (HWTP_BlePhyType_e, raw)
+          4  u16 LE   duration_s         (see DURATION_MAX_S on byte 5)
+
+    From the two supplied frames:
+
+        12 21 06 00 | 16 01 01 02 14 00   ch=22 len=1 pattern=1 phy=2 20 s
+        12 21 06 00 | 00 01 01 02 32 00   ch=0  len=1 pattern=1 phy=2 50 s
+
+    Channel and duration differ between them, so those are pinned. Bytes 1
+    and 2 are NOT: data_length and payload_pattern were both 1 in both
+    frames, so their order is the struct's declared order, not something a
+    capture showed. A frame with the two different settles it. Phy is 2 in
+    both, and so is pinned by position only as the one byte left.
+
+    The pattern and PHY enums are passed through raw: their values were not
+    given, and naming them from the BLE spec's DTM numbering would be a
+    guess about this firmware's enum.
+
+    Like the tone, it takes the DUT off the link for its duration. The field
+    note says a "direct HWTP command" can stop it early, but there is no link
+    to send that over while it runs, so it is treated as unstoppable, and 0
+    ("use the default") is refused for the tone's reason -- an end we do not
+    know is a DUT we cannot plan to get back.
+    """
+
+    channel: int
+    duration_s: int
+    data_length: int = 1
+    payload_pattern: int = 1
+    phy_type: int = 2
+
+    def encode(self) -> bytes:
+        for name in ("channel", "data_length", "payload_pattern", "phy_type"):
+            check_u8(name, getattr(self, name))
+        if self.channel > CHANNEL_MAX:
+            raise ValueError(f"channel {self.channel} out of range (0-{CHANNEL_MAX})")
+        if self.data_length > DATA_LENGTH_MAX:
+            raise ValueError(f"data length {self.data_length} out of range (0-{DATA_LENGTH_MAX})")
+        if not (DURATION_MIN_S <= self.duration_s <= DURATION_MAX_S):
+            raise ValueError(
+                f"duration {self.duration_s} s out of range "
+                f"({DURATION_MIN_S}-{DURATION_MAX_S} s)"
+            )
+        payload = (
+            bytes([self.channel, self.data_length, self.payload_pattern, self.phy_type])
+            + self.duration_s.to_bytes(2, "little")
+        )
+        return pack_frame(OPCODE_BLE_TX_TEST_START, payload)

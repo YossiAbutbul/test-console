@@ -20,7 +20,8 @@ from pydantic import ValidationError
 from backend.api.device import ble as ble_routes
 from backend.device import (
     BLE_DURATION_MAX_S, BLE_TX_POWER_PARAM_MAX, BLE_TX_POWER_PARAM_MIN,
-    OPCODE_BLE_TONE_START, OPCODE_BLE_TX_POWER_SET, BleToneParams,
+    OPCODE_BLE_TONE_START, OPCODE_BLE_TX_POWER_SET, OPCODE_BLE_TX_TEST_START,
+    BleToneParams, BleTxTestParams,
     ble_channel_freq_hz,
 )
 from backend.device.ble import encode_tx_power_get, encode_tx_power_set
@@ -77,6 +78,35 @@ def test_tone_opcodes_are_the_named_ones() -> None:
 def test_tone_out_of_range_is_refused(kwargs: dict) -> None:
     with pytest.raises(ValueError):
         BleToneParams(**kwargs).encode()
+
+
+@pytest.mark.parametrize(
+    "params, frame",
+    [
+        (BleTxTestParams(channel=22, duration_s=20, data_length=1, payload_pattern=1, phy_type=2),
+         "12 21 06 00 16 01 01 02 14 00"),
+        (BleTxTestParams(channel=0, duration_s=50, data_length=1, payload_pattern=1, phy_type=2),
+         "12 21 06 00 00 01 01 02 32 00"),
+    ],
+)
+def test_modulated_matches_the_supplied_frames(params: BleTxTestParams, frame: str) -> None:
+    assert params.encode() == _hex(frame)
+    assert OPCODE_BLE_TX_TEST_START == _hex("12 21")
+
+
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        {"channel": 40, "duration_s": 10},
+        {"channel": 0, "duration_s": 0},
+        {"channel": 0, "duration_s": BLE_DURATION_MAX_S + 1},
+        {"channel": 0, "duration_s": 10, "data_length": 38},
+        {"channel": 0, "duration_s": 10, "phy_type": 256},
+    ],
+)
+def test_modulated_out_of_range_is_refused(kwargs: dict) -> None:
+    with pytest.raises(ValueError):
+        BleTxTestParams(**kwargs).encode()
 
 
 @pytest.mark.parametrize("ch, mhz", [(0, 2402), (1, 2404), (22, 2446), (39, 2480)])
@@ -175,6 +205,15 @@ def test_tone_releases_whether_or_not_it_was_answered(rig) -> None:
         out = asyncio.run(ble_routes.ble_tone(ble_routes.BleToneRequest(channel=22, duration_s=10)))
         assert out.released and m.released == 1
         assert out.freq_hz == 2_446_000_000 and out.duration_s == 10
+
+
+def test_modulated_releases_whether_or_not_it_was_answered(rig) -> None:
+    for t in (_Transport(), _Transport(ok={OPCODE_BLE_TX_TEST_START})):
+        m = rig(t)
+        out = asyncio.run(ble_routes.ble_tx_test(ble_routes.BleTxTestRequest(channel=22, duration_s=20)))
+        assert t.sent == [_hex("12 21 06 00 16 01 01 02 14 00")]
+        assert out.released and m.released == 1
+        assert out.freq_hz == 2_446_000_000 and out.duration_s == 20
 
 
 @pytest.mark.parametrize(

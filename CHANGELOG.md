@@ -12,6 +12,14 @@ turns that heading into the version and date.
 
 ### Added
 
+- BLE > Modulated page: sends modulated test packets (`12 21`,
+  HWTP_BleTxTestParams_t: channel, data length, payload pattern, PHY,
+  duration) at a tone power, then measures them, using the BLE CW page's
+  flow: the power is set only if it differs, the DUT is off the link for the
+  duration, and the page relinks after it. Pattern and PHY are sent as raw
+  firmware values. Its Automation tab is the BLE CW sweep (channel and power
+  rows, limits, auto duration, CSV, graph, Add to report) with run-wide
+  packet fields, and it is a Test Sequence step (`ble-modulated`).
 - Release files: `release.ps1 -Push -RigBundle` (or `publish-release.ps1
   -RigBundle`) builds the full rig app and attaches it as
   `TestConsole-Rig-<version>.zip`, for a rig PC where the installer cannot
@@ -21,6 +29,10 @@ turns that heading into the version and date.
 
 ### Fixed
 
+- "Backend not answering" showed again every few seconds when the app was
+  opened with the backend already down, and came back after being dismissed.
+  It now shows once when the backend stops answering, and stays until it
+  answers or is dismissed.
 - The launcher (`Test Console.bat`) sat on a blank window for about 45 s
   before printing anything, so it looked hung. Its check for a stale UI
   searched all of `frontend\node_modules` for files named like

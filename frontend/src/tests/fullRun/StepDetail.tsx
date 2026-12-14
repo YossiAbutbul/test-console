@@ -199,8 +199,10 @@ function Panel({ step, view, link, modem, onChange }: {
     case 'modulated':
       return <ModulatedPanel protocol="LoRa" store={store} editor editorView={view} />
     case 'ble-cw':
+    case 'ble-modulated':
       return (
         <BleAutomationPanel
+          variant={step.testId === 'ble-modulated' ? 'modulated' : 'cw'}
           link={link} unit={(unit as BleChannelUnit) ?? 'channel'}
           onUnitChange={changeUnit} store={store} editor editorView={view}
         />

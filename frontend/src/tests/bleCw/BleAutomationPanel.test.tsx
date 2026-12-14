@@ -26,6 +26,10 @@ function fakeLink(trace: string[]): BleLink {
       trace.push(`tone ${JSON.stringify(req)}`)
       return { acknowledged: false, status: null } as never
     },
+    packets: async (req: unknown) => {
+      trace.push(`packets ${JSON.stringify(req)}`)
+      return { acknowledged: false, status: null } as never
+    },
     finishTone: async () => { trace.push('finishTone') },
     onAirUntil: () => Date.now() + 60_000,
     forget: () => {},

@@ -33,6 +33,10 @@ vi.mock('../ble/useBleLink', () => ({
       bleTrace.push(`tone ${JSON.stringify(req)}`)
       return { acknowledged: false, status: null } as never
     },
+    packets: async (req: unknown) => {
+      bleTrace.push(`packets ${JSON.stringify(req)}`)
+      return { acknowledged: false, status: null } as never
+    },
     finishTone: async () => { bleTrace.push('finishTone') },
     onAirUntil: () => Date.now() + 60_000,
     forget: () => {},

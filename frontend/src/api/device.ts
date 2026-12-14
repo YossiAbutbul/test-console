@@ -2,7 +2,7 @@ import { http } from './client'
 import { stopped, transmitting } from '../lib/txState'
 import type {
   CommandResponse, LoraCwRequest, LoraModulatedRequest, LoraPowerRequest,
-  AppModesResponse, BleToneRequest, BleToneResponse, BleTxPowerRead, BleTxPowerRequest,
+  AppModesResponse, BleToneRequest, BleToneResponse, BleTxPowerRead, BleTxPowerRequest, BleTxTestRequest,
   BleTxPowerResponse, ChannelOptionsResponse, LteCwRequest, LteModulatedRequest,
   MeterInfoResponse, SaveResetResponse, SetAppModeResponse, SetChannelsResponse,
 } from '../types/models'
@@ -142,6 +142,20 @@ export const device = {
       signal: opts?.signal,
     }), {
       what: 'BLE tone', detail: `channel ${req.channel}`,
+      untilMs: Date.now() + req.duration_s * 1000, unstoppable: true,
+    }),
+
+  /**
+   * Start BLE modulated test packets. Off the link and unstoppable for
+   * `duration_s`, exactly as `bleTone`; relink once it has run out.
+   */
+  bleTxTest: (req: BleTxTestRequest, opts?: Cancel) =>
+    transmitting(http<BleToneResponse>('/device/ble/tx-test', {
+      method: 'POST',
+      body: JSON.stringify({ timeout: 3, ...req }),
+      signal: opts?.signal,
+    }), {
+      what: 'BLE modulated', detail: `channel ${req.channel}`,
       untilMs: Date.now() + req.duration_s * 1000, unstoppable: true,
     }),
 }

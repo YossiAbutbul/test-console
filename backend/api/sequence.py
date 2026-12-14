@@ -57,7 +57,7 @@ _BLE_RELINK_S = 30.0
 
 _POINT_MODELS = {
     "power": LoraCwPoint, "modulated": LoraModPoint, "lte-cw": LteCwPoint,
-    "lte-modulated": LteModPoint, "ble-cw": BlePoint,
+    "lte-modulated": LteModPoint, "ble-cw": BlePoint, "ble-modulated": BlePoint,
     "freq-accuracy": FreqPoint, "lte-freq-accuracy": FreqPoint,
     "lora-obw": ObwPoint,
     "power-sweep": ModeSweepPoint,
@@ -151,6 +151,20 @@ class LiveRig:
                                          timeout=_BLE_TONE_TIMEOUT_S)
         finally:
             # Always: the tone may be on air whether or not its reply got out.
+            await manager.release()
+        return _write(r)
+
+    async def ble_packets(
+        self, channel: int, duration_s: int, data_length: int, payload_pattern: int, phy_type: int,
+    ) -> BleWrite:
+        dev = self._device()
+        try:
+            r = await dev.ble_tx_test_start(
+                channel=channel, duration_s=duration_s, data_length=data_length,
+                payload_pattern=payload_pattern, phy_type=phy_type, timeout=_BLE_TONE_TIMEOUT_S,
+            )
+        finally:
+            # As the tone: on air whether or not the reply got out.
             await manager.release()
         return _write(r)
 
@@ -276,6 +290,8 @@ def _check_points(seq: SequenceIn) -> None:
             raise HTTPException(422, f"step {i + 1} ({step.label}) has no points")
         if step.test in ("freq-accuracy", "lte-freq-accuracy"):
             _check_freq(i, step)
+        if step.test == "ble-modulated" and step.ble_packets is None:
+            raise HTTPException(422, f"step {i + 1} ({step.label}): no packet settings")
         if step.test == "lora-obw" and step.obw is None:
             raise HTTPException(422, f"step {i + 1} ({step.label}): no OBW capture settings")
         if step.test == "power-sweep" and step.settle_ms < MIN_SETTLE_MS:

@@ -3,7 +3,7 @@
     common.py   frame result type, range checks, shared StopTest opcode
     lora.py     LoRa / FSK test commands
     lte.py      LTE modem test commands
-    ble.py      BLE radio test commands (tone power, test tone)
+    ble.py      BLE radio test commands (tone power, test tone, modulated packets)
     device.py   the async `Device` class that sends them
 
 Everything public is re-exported here, so callers keep importing from
@@ -15,8 +15,9 @@ from .common import (
 )
 from .ble import (
     DURATION_MAX_S as BLE_DURATION_MAX_S, DURATION_MIN_S as BLE_DURATION_MIN_S,
-    CHANNEL_MAX as BLE_CHANNEL_MAX, OPCODE_BLE_TONE_START, OPCODE_BLE_TX_POWER_GET,
-    OPCODE_BLE_TX_POWER_SET,
+    CHANNEL_MAX as BLE_CHANNEL_MAX, DATA_LENGTH_MAX as BLE_DATA_LENGTH_MAX,
+    OPCODE_BLE_TONE_START, OPCODE_BLE_TX_POWER_GET, OPCODE_BLE_TX_POWER_SET,
+    OPCODE_BLE_TX_TEST_START, BleTxTestParams,
     TX_POWER_PARAM_MAX as BLE_TX_POWER_PARAM_MAX,
     TX_POWER_PARAM_MIN as BLE_TX_POWER_PARAM_MIN, BleToneParams, BleTxPowerRead,
     channel_freq_hz as ble_channel_freq_hz,
@@ -35,6 +36,7 @@ from .lte import (
 
 __all__ = [
     "BLE_CHANNEL_MAX",
+    "BLE_DATA_LENGTH_MAX",
     "BLE_DURATION_MAX_S",
     "BLE_DURATION_MIN_S",
     "BLE_TX_POWER_PARAM_MAX",
@@ -44,6 +46,8 @@ __all__ = [
     "OPCODE_BLE_TONE_START",
     "OPCODE_BLE_TX_POWER_GET",
     "OPCODE_BLE_TX_POWER_SET",
+    "OPCODE_BLE_TX_TEST_START",
+    "BleTxTestParams",
     "ble_channel_freq_hz",
     "CommandResult",
     "Device",
