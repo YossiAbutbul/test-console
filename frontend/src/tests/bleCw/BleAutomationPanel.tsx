@@ -1,4 +1,6 @@
 import { PowerSourceFields } from '../../components/PowerSourceFields'
+import { SupplyVoltageField } from '../../components/SupplyVoltageField'
+import { supplyVoltageOf, type SupplyVoltageState } from '../../lib/supplyVoltage'
 import type { PowerSourceState } from '../../lib/powerSource'
 import { useMemo, useState } from 'react'
 import { Box, Stack, TableCell, TableRow, TextField, Typography } from '@mui/material'
@@ -154,6 +156,13 @@ export function BleAutomationPanel({
     () => initial.powerSrc,
     (v) => { store.snap().powerSource = v; store.persist() },
   )
+  // The DUT's supply for the run, set and read back by the backend before
+  // the first point (StepIn.supply_v). CW only: the modulated variant's
+  // manual page has no such setting, so its run does not either.
+  const [supply, setSupply] = useSnapshotState<SupplyVoltageState>(
+    () => initial.supply ?? supplyVoltageOf(),
+    (v) => { if (!isMod) { store.snap().supply = v; store.persist() } },
+  )
   const [rows, setRows] = useSnapshotState<SweepRow[]>(
     () => initial.rows,
     (v) => { store.snap().rows = v; store.persist() },
@@ -172,7 +181,7 @@ export function BleAutomationPanel({
     // step would otherwise carry packet fields it never sends.
     (p) => { if (isMod) { Object.assign(store.snap(), p); store.persist() } },
   )
-  const settings: BleModulatedSettings = { rows, settleMs, powerSrc, toneSeconds, unit, packets }
+  const settings: BleModulatedSettings = { rows, settleMs, powerSrc, toneSeconds, unit, packets, supply: isMod ? undefined : supply }
   const packetBad = packetIssues(packets)
   const preflight = useInstrumentPreflight(test.instruments(settings))
   const [focusKey, setFocusKey] = useState<string | null>(null)
@@ -395,11 +404,17 @@ export function BleAutomationPanel({
 
       {editor ? (
         editorView === 'measure' && (
-          <PowerSourceFields value={powerSrc} onChange={setPowerSrc} disabled={running} compact />
+          <Stack spacing={1.25}>
+            <PowerSourceFields value={powerSrc} onChange={setPowerSrc} disabled={running} compact />
+            {!isMod && <SupplyVoltageField value={supply} onChange={setSupply} disabled={running} />}
+          </Stack>
         )
       ) : (
         <Section title="Measure" panel>
-          <PowerSourceFields value={powerSrc} onChange={setPowerSrc} disabled={running} />
+          <Stack spacing={1.75}>
+            <PowerSourceFields value={powerSrc} onChange={setPowerSrc} disabled={running} />
+            {!isMod && <SupplyVoltageField value={supply} onChange={setSupply} disabled={running} />}
+          </Stack>
         </Section>
       )}
 

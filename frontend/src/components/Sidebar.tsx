@@ -6,6 +6,7 @@ import {
 import { instrumentsApi } from '../api/instruments'
 import { MAX_VOLTAGE_V } from '../api/dcAnalyzer'
 import { onDcSupplyChanged, roundVolts, sameVolts } from '../lib/dcSupplySync'
+import { useActiveRun } from '../lib/useRunStatus'
 import { STORAGE_KEYS } from '../store/keys'
 import { usePersistedState } from '../store/persistent'
 import { DUT_SUPPLY_DEFAULT_MAX_V, DUT_SUPPLY_MIN_LIMIT_V, useDcSupplyLimit } from '../store/dcSupplyLimit'
@@ -186,6 +187,15 @@ export function DcSupplySection() {
   useEffect(() => {
     if (dcConnected) void readBackRef.current()
   }, [dcConnected])
+  // A run sets the supply on the backend (a CW step's voltage, a Voltage
+  // Sweep's steps), out of this page's sight: read it back once it ends.
+  const activeRun = useActiveRun()
+  const hadRun = useRef(false)
+  useEffect(() => {
+    if (activeRun) { hadRun.current = true; return }
+    if (hadRun.current && dcConnected) void readBackRef.current()
+    hadRun.current = false
+  }, [activeRun, dcConnected])
   // Subscribed only while connected: there is nothing to read otherwise.
   useEffect(() => {
     if (!dcConnected) return
@@ -603,7 +613,9 @@ const errText = (e: unknown) => (e instanceof ApiError ? e.detail : e instanceof
 /**
  * Check GitHub for a newer release and, on an installed copy, install it.
  *
- * Checked only when asked: opening Settings should not reach the internet.
+ * Checked here only when asked: opening Settings should not reach the
+ * internet. The app also checks once on its own a little after it starts
+ * (UpdateWatch), and offers the install in a notice.
  * Installing takes two presses (Update, then Install) because it closes the
  * app; the detail line between them says so. The button keeps one width and
  * the detail one line whatever the state, so nothing in the panel moves.

@@ -14,6 +14,7 @@ import { LogPanel } from './components/LogPanel'
 import { RigStatus } from './components/RigStatus'
 import { GlobalEStop } from './components/GlobalEStop'
 import { BackendWatch } from './components/BackendWatch'
+import { UpdateWatch } from './components/UpdateWatch'
 import { StorageWatch } from './components/StorageWatch'
 import { ChatPanel } from './components/ChatPanel'
 import { useChat } from './context/ChatContext'
@@ -35,7 +36,7 @@ import { TabBadgesProvider } from './context/TabBadgesContext'
 import { PageIdContext } from './context/tabBadges'
 import { SHELL_NARROW_W } from './ui/tokens'
 import {
-  DutGateContext, PageActiveContext, SegmentedChoice, ToolbarSlotContext, useShellLayout,
+  DutGateContext, ICON_ONLY_KEYS_SX, KEY_WORDS_CLASS, PageActiveContext, SegmentedChoice, ToolbarSlotContext, useShellLayout,
 } from './ui'
 import { STORAGE_KEYS, usePersistedState } from './store'
 
@@ -532,6 +533,7 @@ export default function App() {
     <DutLinkProvider>
     <TabBadgesProvider activePage={activeId}>
     <BackendWatch />
+    <UpdateWatch />
     <StorageWatch />
     <ToolbarSlotContext.Provider value={toolbarSlots}>
     <Box sx={{ display: 'flex', height: '100vh', overflow: 'hidden', bgcolor: 'background.default' }}>
@@ -654,7 +656,9 @@ export default function App() {
               </IconButton>
             </Tooltip>
           )}
-          <Box ref={setTitleEl} sx={{ flex: '1 1 0', minWidth: 0, display: 'flex', alignItems: 'center' }} />
+          {/* Clipped: whatever a page puts here (its title and status) stays in
+              its own slot on a narrow window, never over the pills and keys. */}
+          <Box ref={setTitleEl} sx={{ flex: '1 1 0', minWidth: 0, overflow: 'hidden', display: 'flex', alignItems: 'center' }} />
           {/* No live-output pills: the operator removed them. The badge
               ("DC ON 3.60 V") read as a key with no clear purpose, and each
               page already shows its own output's state. This slot sits between
@@ -704,9 +708,13 @@ export default function App() {
                   color: s.accent, bgcolor: s.accentSoft,
                   '&:hover': { bgcolor: s.accentSoftHover },
                   '&.Mui-disabled': { color: s.textDim, bgcolor: 'transparent', opacity: 0.6 },
+                  // The glyph alone on a narrow window (its tooltip names it):
+                  // the words cost the title slot, and with it a page's live
+                  // status ("On air · 148 s"), the room it needed.
+                  '@media (max-width: 1000px)': { ...ICON_ONLY_KEYS_SX, minWidth: 0, px: 1 },
                 }}
               >
-                Test setup
+                <span className={KEY_WORDS_CLASS}>Test setup</span>
               </Button>
             </span>
           </Tooltip>

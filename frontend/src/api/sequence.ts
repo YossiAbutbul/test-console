@@ -32,6 +32,8 @@ export interface WiredStep {
   /** BLE Modulated only: the test packets' payload and PHY, raw firmware
    *  values (BlePackets in backend/sequence/models.py). */
   ble_packets?: { data_length: number; payload_pattern: number; phy_type: number }
+  /** A CW step's "Set supply voltage" (lib/supplyVoltage wiredSupplyOf). */
+  supply_v?: number
   /** Frequency accuracy only: the zoom stages, widest first, and each
    *  stage's tolerance in ppm (null: not judged). */
   freq?: {

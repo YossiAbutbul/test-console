@@ -86,6 +86,8 @@ export interface BleCwPageSnapshot {
      */
     toneFixedSeconds?: string
     powerSource?: Partial<PowerSourceState>
+    /** The tab's "Set supply voltage". */
+    supply?: Partial<SupplyVoltageState>
     results?: BleAutomationResultRow[]
   }
 }

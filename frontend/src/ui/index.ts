@@ -19,6 +19,7 @@ export {
   ConnectButton, EmergencyStop, RunControls, SendStopControls,
   FrameDump, LastFrameSection, MiniAction, DenseTabs, KeySpinner,
 } from './controls'
+export { KEY_WORDS_CLASS, ICON_ONLY_KEYS_SX } from './keyWords'
 export { actionSx } from './actionSx'
 export { ActivityIndicator } from './ActivityIndicator'
 export { useHeldFlag } from './useHeldFlag'

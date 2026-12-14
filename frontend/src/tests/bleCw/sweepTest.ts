@@ -7,6 +7,10 @@ import type { InstrumentId } from '../../context/InstrumentsContext'
 import {
   powerInstrument, powerSourceOf, wiredPowerOf, powerSourceValid, type PowerSourceState,
 } from '../../lib/powerSource'
+import {
+  SUPPLY_PROBLEM, supplyReportRows, supplyVoltageOf, supplyVoltageValid, wiredSupplyOf,
+  type SupplyVoltageState,
+} from '../../lib/supplyVoltage'
 import { DEFAULT_SETTLE_MS, clampSettleMs } from '../../lib/settle'
 import {
   bleCwPageSnapshot, type BleAutomationResultRow, type BleAutomationRow, type BleChannelUnit,
@@ -35,6 +39,9 @@ export interface BleCwSettings {
   rows: SweepRow[]
   settleMs: number
   powerSrc: PowerSourceState
+  /** "Set supply voltage": the DC analyzer's setpoint for the run, or off.
+   *  Optional, so the tests that share these settings need not carry it. */
+  supply?: SupplyVoltageState
   /** Whole seconds as typed, or '' for auto. */
   toneSeconds: string
   unit: BleChannelUnit
@@ -114,7 +121,7 @@ export const bleCwTest: SweepTest<BleCwRaw, BleCwSettings, PlanPoint, ResultRow>
   fromPage: () => {
     const a = bleCwPageSnapshot.automation ?? {}
     return structuredClone({
-      rows: a.rows, settleMs: a.settleMs, powerSource: a.powerSource,
+      rows: a.rows, settleMs: a.settleMs, powerSource: a.powerSource, supply: a.supply,
       toneFixedSeconds: a.toneFixedSeconds, unit: bleCwPageSnapshot.unit ?? 'channel',
     })
   },
@@ -124,6 +131,7 @@ export const bleCwTest: SweepTest<BleCwRaw, BleCwSettings, PlanPoint, ResultRow>
       rows: raw.rows?.length ? raw.rows.map(normaliseRow) : defaultRows(unit),
       settleMs: clampSettleMs(raw.settleMs ?? DEFAULT_SETTLE_MS),
       powerSrc: powerSourceOf(raw.powerSource),
+      supply: supplyVoltageOf(raw.supply),
       toneSeconds: raw.toneFixedSeconds ?? DEFAULT_TONE_S,
       unit,
     }
@@ -133,6 +141,7 @@ export const bleCwTest: SweepTest<BleCwRaw, BleCwSettings, PlanPoint, ResultRow>
     if (anyRowInvalid(s.rows, s.unit)) return 'a row has a bad channel, power or limit'
     if (!toneOf(s).valid) return 'the tone must be blank (auto) or whole seconds long enough for the reading'
     if (!powerSourceValid(s.powerSrc)) return 'spectrum analyzer settings must be positive numbers'
+    if (!supplyVoltageValid(s.supply ?? supplyVoltageOf())) return SUPPLY_PROBLEM
     return null
   },
   estimateMs: (s, plan) => {
@@ -153,13 +162,13 @@ export const bleCwTest: SweepTest<BleCwRaw, BleCwSettings, PlanPoint, ResultRow>
       points: plan.map((p) => ({
         channel: p.channel, freq_mhz: p.freqMhz, power: p.power, min_dbm: p.minDbm, max_dbm: p.maxDbm,
       })),
-      settle_ms: s.settleMs, power: wiredPowerOf(s.powerSrc), tone_s: tone.auto ? null : tone.fixed,
+      settle_ms: s.settleMs, power: wiredPowerOf(s.powerSrc), ...wiredSupplyOf(s.supply), tone_s: tone.auto ? null : tone.fixed,
     }
   },
 
   report: (s, rows) => ({
     test: 'ble-cw-automation', title: 'BLE CW automation',
-    settings: [['Settle', `${s.settleMs} ms`], ['Tone', toneOf(s).auto ? 'auto' : `${s.toneSeconds} s`]],
+    settings: [['Settle', `${s.settleMs} ms`], ['Tone', toneOf(s).auto ? 'auto' : `${s.toneSeconds} s`], ...supplyReportRows(s.supply)],
     columns: [...CSV_HEADER], rows: toCsvBody(rows),
   }),
   csv: (rows) => ({ header: [...CSV_HEADER], body: toCsvBody(rows) }),

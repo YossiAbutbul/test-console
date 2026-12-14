@@ -359,6 +359,8 @@ class SequenceRunner:
             out.measured = len(rows)
 
         try:
+            if step.supply_v is not None:
+                await self._set_step_supply(sctx, step.supply_v)
             await ex.before()
             for i, p in enumerate(points):
                 if i < start:
@@ -417,6 +419,22 @@ class SequenceRunner:
             self._note(ctx, f"{prefix} · path loss not calibrated at {fl} MHz. Those points used {table} "
                             f"default {loss.default_db:g} dB and their measured power is only as "
                             "good as that figure.", "warn")
+
+    @staticmethod
+    async def _set_step_supply(sctx: StepCtx, volts: float) -> None:
+        """A step's "Set supply voltage", before its first point keys the DUT.
+
+        Read back rather than taken on trust: a setpoint the analyzer refused
+        would otherwise measure the whole step at the old voltage and report
+        it as the one asked for. Left set at the end, as a page's Send leaves
+        it: the next step either sets its own or runs at this one.
+        """
+        rb = await sctx.rig.supply_voltage(volts)
+        if rb is None:
+            raise RuntimeError(f"could not read the supply setpoint back after setting {volts:g} V")
+        if abs(rb - volts) > 0.0015:
+            raise RuntimeError(f"supply set to {volts:g} V, but the analyzer reads {rb:.3f} V")
+        sctx.note(f"supply set to {volts:g} V")
 
     async def _leave_idle(self, ctx: _Ctx) -> None:
         """Switch off what the run started, however it ended. Each part on its

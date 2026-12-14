@@ -64,3 +64,19 @@ export async function applySupplyVoltage(
 export function withSupplyInstrument<T extends string>(ids: T[], s: SupplyVoltageState): (T | 'dc-analyzer')[] {
   return s.enabled && !ids.includes('dc-analyzer' as T) ? [...ids, 'dc-analyzer'] : ids
 }
+
+/** What an automation step sends: `supply_v` only when the box is ticked
+ *  (StepIn.supply_v in backend/sequence/models.py; the runner sets and reads
+ *  it back before the step's first point). */
+export function wiredSupplyOf(s?: SupplyVoltageState): { supply_v?: number } {
+  const v = s?.enabled ? supplyVolts(s) : null
+  return v == null ? {} : { supply_v: v }
+}
+
+/** The report's settings line, when the run set the supply. */
+export function supplyReportRows(s?: SupplyVoltageState): [string, string][] {
+  const v = s?.enabled ? supplyVolts(s) : null
+  return v == null ? [] : [['Supply', `${v} V`]]
+}
+
+export const SUPPLY_PROBLEM = `the supply voltage must be above 0, up to ${SUPPLY_MAX_V} V`

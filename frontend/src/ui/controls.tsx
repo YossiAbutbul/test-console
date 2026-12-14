@@ -1,3 +1,4 @@
+import { KEY_WORDS_CLASS } from './keyWords'
 import { useEffect, useRef } from 'react'
 import { useTxBelief } from '../lib/txState'
 import {
@@ -419,7 +420,7 @@ export function LastFrameSection({ result, unanswered }: {
  * `tone="destructive"` for the one that throws data away (Clear): quieter
  * ink rather than the accent, so it does not read as one more Export.
  */
-export function MiniAction({ sx, tone, ...rest }: ButtonProps & { tone?: 'destructive' }) {
+export function MiniAction({ sx, tone, children, ...rest }: ButtonProps & { tone?: 'destructive' }) {
   return (
     <Button
       size="small"
@@ -434,7 +435,9 @@ export function MiniAction({ sx, tone, ...rest }: ButtonProps & { tone?: 'destru
         tone === 'destructive' ? { color: 'text.secondary', '&:hover': { color: 'error.main' } } : {},
         ...(Array.isArray(sx) ? sx : [sx]),
       ]}
-    />
+    >
+      {typeof children === 'string' ? <span className={KEY_WORDS_CLASS}>{children}</span> : children}
+    </Button>
   )
 }
 

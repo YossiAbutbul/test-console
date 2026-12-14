@@ -13,7 +13,10 @@ import type { BleLinkPhase } from './useBleLink'
  * as a fault. This says which step it is in and, on air, how long is left.
  *
  * Fixed width, so the keys beside it hold still as the label changes from
- * "Ready" to "On air · ch 22 · 148 s".
+ * "Ready" to "On air · 148 s · ch 22". Below that width (a narrow window,
+ * after the title has given way) it shrinks and the chip ends in an
+ * ellipsis, its full text in the tooltip, rather than overlapping what is
+ * beside it.
  */
 const WIDTH = 212
 
@@ -56,7 +59,9 @@ export function BleLinkStatus({ phase, power }: { phase: BleLinkPhase; power: nu
       case 'on-air':
         return {
           label: 'On air',
-          detail: `ch ${phase.channel} · ${left ?? 0} s`,
+          // The seconds first: on a narrow window the chip ends in an
+          // ellipsis, and how long is left is what the operator waits on.
+          detail: `${left ?? 0} s · ch ${phase.channel}`,
           tone: 'busy',
           tip: `Transmitting ${phase.what === 'packets' ? 'modulated test packets' : 'a test tone'}. `
             + 'The DUT is off the link and cannot be stopped; it reconnects when it ends.',
@@ -70,7 +75,7 @@ export function BleLinkStatus({ phase, power }: { phase: BleLinkPhase; power: nu
 
   return (
     <Tooltip title={view.tip}>
-      <Box sx={{ width: WIDTH, display: 'flex', justifyContent: 'flex-end', flexShrink: 0 }}>
+      <Box sx={{ width: WIDTH, maxWidth: '100%', minWidth: 0, display: 'flex', justifyContent: 'flex-end', flexShrink: 1 }}>
         <StatusChip label={view.label} detail={view.detail} tone={view.tone} spinning={view.spinning} />
       </Box>
     </Tooltip>

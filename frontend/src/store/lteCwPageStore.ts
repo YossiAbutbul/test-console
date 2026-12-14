@@ -88,6 +88,8 @@ export interface LteCwPageSnapshot {
     settleMs?: number
     /** What reads power in the sweep, and the analyzer's settings. */
     powerSource?: Partial<PowerSourceState>
+    /** The tab's "Set supply voltage". */
+    supply?: Partial<SupplyVoltageState>
     results?: LteAutomationResultRow[]
   }
 }

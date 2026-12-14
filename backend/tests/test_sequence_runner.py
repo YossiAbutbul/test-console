@@ -209,6 +209,14 @@ class FakeRig:
     async def supply_get(self):
         return self.supply_on, self.supply_setpoint
 
+    #: What supply_voltage reads back, when a test wants it to differ.
+    supply_readback: Optional[float] = None
+
+    async def supply_voltage(self, voltage_v):
+        self.trace.append(f"supply voltage {voltage_v:g} V")
+        self.supply_setpoint = voltage_v
+        return self.supply_readback if self.supply_readback is not None else voltage_v
+
     async def supply_set(self, voltage_v):
         self.trace.append(f"supply {voltage_v:g} V")
         if self.supply_set_error:
@@ -704,3 +712,35 @@ def test_the_api_refuses_a_frequency_step_it_could_not_run() -> None:
     ]:
         with pytest.raises(HTTPException, match=why):
             _check_points(SequenceIn(steps=[bad], bench="main"))
+
+
+@sync
+async def test_a_cw_step_sets_its_supply_voltage_before_the_first_point():
+    rig = FakeRig()
+    step = {**lora_cw("a", [(902.3, 14, 1, 1.0)]), "supply_v": 3.24}
+    r = await run({"steps": [step], "bench": "main"}, rig)
+    assert rig.trace[:2] == [
+        "supply voltage 3.24 V",
+        '/device/lora-power {"timeout":5,"freq_hz":902300000,"power_dbm":14,"pa_mode":1}',
+    ]
+    # The output is never switched: supply_set (which turns it on) is not used.
+    assert not any(t.startswith("supply 3") for t in rig.trace)
+    assert r.status().steps[0].verdict == "pass"
+
+
+@sync
+async def test_a_supply_voltage_that_reads_back_wrong_errors_the_step_before_tx():
+    rig = FakeRig(supply_readback=3.6)
+    step = {**lora_cw("a", [(902.3, 14, 1, 1.0)]), "supply_v": 3.96}
+    r = await run({"steps": [step], "bench": "main"}, rig)
+    assert not any(t.startswith("/device/lora-power") for t in rig.trace)
+    out = r.status().steps[0]
+    assert out.verdict == "error"
+    assert "reads 3.600 V" in (out.message or "")
+
+
+@sync
+async def test_without_supply_voltage_the_analyzer_is_left_alone():
+    rig = FakeRig()
+    await run({"steps": [lora_cw("a", [(902.3, 14, 1, 1.0)])], "bench": "main"}, rig)
+    assert not any(t.startswith("supply") for t in rig.trace)

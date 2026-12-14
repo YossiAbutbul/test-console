@@ -241,6 +241,11 @@ class StepIn(BaseModel):
     mode_sweep: Optional[ModeSweepSettings] = None
     #: Voltage Sweep only: how the supply is stepped.
     supply: Optional[SupplySettings] = None
+    #: A CW step's "Set supply voltage": the DC analyzer's setpoint for the
+    #: step, set (output left as it is) and read back before the first point.
+    #: None leaves the analyzer alone. 5 V is SUPPLY_MAX_V in
+    #: frontend/src/lib/supplyVoltage.ts: a slipped "36" never reaches the DUT.
+    supply_v: Optional[float] = Field(default=None, gt=0, le=5)
     #: Continue: the point this step starts at, the ones before it already
     #: measured by the run that stopped (their rows in `done_rows`). Equal to
     #: the point count, the step is done and only its rows are carried over.

@@ -1,4 +1,6 @@
 import { PowerSourceFields } from '../../components/PowerSourceFields'
+import { SupplyVoltageField } from '../../components/SupplyVoltageField'
+import { supplyVoltageOf, type SupplyVoltageState } from '../../lib/supplyVoltage'
 import type { PowerSourceState } from '../../lib/powerSource'
 import { useState } from 'react'
 import { Box, Stack, TableCell, TableRow, TextField } from '@mui/material'
@@ -168,6 +170,12 @@ export function LteAutomationPanel({
     () => initial.powerSrc,
     (v) => { store.snap().powerSource = v; store.persist() },
   )
+  // The DUT's supply for the run, set and read back by the backend before
+  // the first point (StepIn.supply_v). CW only.
+  const [supply, setSupply] = useSnapshotState<SupplyVoltageState>(
+    () => initial.supply ?? supplyVoltageOf(),
+    (v) => { store.snap().supply = v; store.persist() },
+  )
   const [rows, setRows] = useSnapshotState<SweepRow[]>(
     () => initial.rows,
     (v) => { store.snap().rows = v; store.persist() },
@@ -176,7 +184,7 @@ export function LteAutomationPanel({
     () => initial.settleMs,
     (v) => { store.snap().settleMs = v; store.persist() },
   )
-  const settings: LteCwSettings = { rows, settleMs, powerSrc, unit, bands }
+  const settings: LteCwSettings = { rows, settleMs, powerSrc, unit, bands, supply }
   const preflight = useInstrumentPreflight(lteCwTest.instruments(settings))
   const [focusKey, setFocusKey] = useState<string | null>(null)
   const [graphOpen, setGraphOpen] = useState(false)
@@ -415,11 +423,17 @@ export function LteAutomationPanel({
           what every row's power came from. */}
       {editor ? (
         editorView === 'measure' && (
-          <PowerSourceFields value={powerSrc} onChange={setPowerSrc} disabled={running} compact />
+          <Stack spacing={1.25}>
+            <PowerSourceFields value={powerSrc} onChange={setPowerSrc} disabled={running} compact />
+            <SupplyVoltageField value={supply} onChange={setSupply} disabled={running} />
+          </Stack>
         )
       ) : (
         <Section title="Measure" panel>
-          <PowerSourceFields value={powerSrc} onChange={setPowerSrc} disabled={running} />
+          <Stack spacing={1.75}>
+            <PowerSourceFields value={powerSrc} onChange={setPowerSrc} disabled={running} />
+            <SupplyVoltageField value={supply} onChange={setSupply} disabled={running} />
+          </Stack>
         </Section>
       )}
 

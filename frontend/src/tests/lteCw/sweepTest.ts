@@ -9,6 +9,10 @@ import { parseRangeSpec } from '../../lib/numericList'
 import {
   powerInstrument, powerSourceOf, wiredPowerOf, powerSourceValid, type PowerSourceState,
 } from '../../lib/powerSource'
+import {
+  SUPPLY_PROBLEM, supplyReportRows, supplyVoltageOf, supplyVoltageValid, wiredSupplyOf,
+  type SupplyVoltageState,
+} from '../../lib/supplyVoltage'
 import { DEFAULT_SETTLE_MS, clampSettleMs } from '../../lib/settle'
 import { parseLimit } from '../../lib/verdict'
 import { storage } from '../../store/persistent'
@@ -39,6 +43,9 @@ export interface LteCwSettings {
   powerSrc: PowerSourceState
   unit: ChannelUnit
   bands: number[]
+  /** "Set supply voltage": the DC analyzer's setpoint for the run, or off.
+   *  Optional, so the tests that share these settings need not carry it. */
+  supply?: SupplyVoltageState
 }
 
 /** Beside the one that reads power, which the panel's power source names. */
@@ -244,7 +251,7 @@ export const lteCwTest: SweepTest<LteCwRaw, LteCwSettings, PlanPoint, ResultRow>
   fromPage: () => {
     const a = lteCwPageSnapshot.automation ?? {}
     return structuredClone({
-      rows: a.rows, settleMs: a.settleMs, powerSource: a.powerSource,
+      rows: a.rows, settleMs: a.settleMs, powerSource: a.powerSource, supply: a.supply,
       unit: storage.get<ChannelUnit>(STORAGE_KEYS.lteChannelUnit, 'mhz'),
       bands: storage.get<number[]>(STORAGE_KEYS.lteBands, DEFAULT_BANDS),
     })
@@ -257,6 +264,7 @@ export const lteCwTest: SweepTest<LteCwRaw, LteCwSettings, PlanPoint, ResultRow>
       // value below it, and restoring one would reintroduce the bad readings.
       settleMs: clampSettleMs(raw.settleMs ?? DEFAULT_SETTLE_MS),
       powerSrc: powerSourceOf(raw.powerSource),
+      supply: supplyVoltageOf(raw.supply),
       unit,
       bands: raw.bands ?? DEFAULT_BANDS,
     }
@@ -267,6 +275,7 @@ export const lteCwTest: SweepTest<LteCwRaw, LteCwSettings, PlanPoint, ResultRow>
     const channels = channelSpecProblem(s.rows.map((r) => r.earfcn), s.unit === 'earfcn', s.bands)
     if (channels) return channels
     if (!powerSourceValid(s.powerSrc)) return 'spectrum analyzer settings must be positive numbers'
+    if (!supplyVoltageValid(s.supply ?? supplyVoltageOf())) return SUPPLY_PROBLEM
     return null
   },
   // Settle dominates; the two commands + measure round trips add roughly
@@ -283,12 +292,12 @@ export const lteCwTest: SweepTest<LteCwRaw, LteCwSettings, PlanPoint, ResultRow>
     points: plan.map((p) => ({
       earfcn: p.earfcn, band: p.band, freq_mhz: p.freqMhz, power_dbm: p.pow, margin_db: p.marginDb,
     })),
-    settle_ms: s.settleMs, power: wiredPowerOf(s.powerSrc),
+    settle_ms: s.settleMs, power: wiredPowerOf(s.powerSrc), ...wiredSupplyOf(s.supply),
   }),
 
   report: (s, rows) => ({
     test: 'lte-cw-automation', title: 'LTE CW automation',
-    settings: [['Settle', `${s.settleMs} ms`]],
+    settings: [['Settle', `${s.settleMs} ms`], ...supplyReportRows(s.supply)],
     columns: [...CSV_HEADER], rows: toCsvBody(rows),
   }),
   csv: (rows) => ({ header: [...CSV_HEADER], body: toCsvBody(rows) }),

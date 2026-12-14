@@ -12,6 +12,16 @@ turns that heading into the version and date.
 
 ### Added
 
+- The app checks for a newer release once, a few seconds after it starts,
+  and if this installed copy can take it, shows "Update available" with an
+  Install key: the in-place update Settings > Updates already did (same
+  folder, same shortcut, drivers untouched). Nothing installs unless
+  pressed, and it stays quiet offline or on a copy that cannot update itself.
+- CW Automation tabs (LoRa, LTE, BLE) and their Test Sequence steps: the
+  same optional "Set supply voltage". The run sets it on the DC analyzer
+  before the step's first point, reads it back and stops the step if the
+  analyzer did not take it. The sidebar's DC Supply reads the analyzer back
+  when a run ends.
 - CW pages (LoRa, LTE, BLE), Manual tab: an optional "Set supply voltage"
   in Measure. Ticked, Send sets the DC analyzer to 3.24, 3.6 or 3.96 V, or a
   typed value up to 5 V, before the radio is keyed; the output is left as it
@@ -38,6 +48,10 @@ turns that heading into the version and date.
 
 ### Fixed
 
+- On a narrow window the page's link status ("On air · 148 s · ch 22") ran
+  over the toolbar's keys. The title now gives way first, then the status
+  ends in an ellipsis (the seconds kept first); Test setup drops to its icon
+  below 1000 px.
 - "Backend not answering" showed again every few seconds when the app was
   opened with the backend already down, and came back after being dismissed.
   It now shows once when the backend stops answering, and stays until it
@@ -48,6 +62,16 @@ turns that heading into the version and date.
   `package.json`; it now takes about 0.1 s. It says it is starting straight
   away, shows a spinner with the elapsed time while the UI builds, and no
   longer rebuilds the UI just because a test run rewrote its snapshots.
+
+### Changed
+
+- Test Sequence keeps the test library beside the sequence on a laptop
+  (down to about 750 px wide, was 1010), narrowing the library first; the
+  Sequence panel's keys drop to icons when it is narrow.
+- Test Sequence marks the step in flight: a filled, pulsing number, an
+  accent edge, a progress bar of its points along the row, and the list
+  scrolls to keep it in view.
+
 
 ## [1.11.0] - 2026-12-08
 

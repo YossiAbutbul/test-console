@@ -49,6 +49,14 @@ const arrive = keyframes`
   to { opacity: 1; transform: none; }
 `
 const fadeIn = keyframes`from { opacity: 0; } to { opacity: 1; }`
+
+/** The running step's number: a ring that swells out of it and fades, once
+ *  every two seconds -- alive without flashing. */
+const pulse = (color: string) => keyframes`
+  0% { box-shadow: 0 0 0 0 ${color}; }
+  70% { box-shadow: 0 0 0 7px transparent; }
+  100% { box-shadow: 0 0 0 0 transparent; }
+`
 /** The new row's highlight: strong as it lands, easing to the tint it keeps. */
 const flash = (from: string, to: string) => keyframes`
   from { background-color: ${from}; }
@@ -152,6 +160,14 @@ export function StepList({
   const handles = useRef(new Map<string, HTMLButtonElement | null>())
   const listRef = useRef<HTMLDivElement | null>(null)
   const refocus = useRef<string | null>(null)
+
+  // The step in flight stays in view as the run moves down the list: with
+  // the open step's editor between, the next one started off-screen and the
+  // run looked stalled on the last one the operator could see.
+  const liveUid = steps.find((x) => x.live)?.uid ?? null
+  useEffect(() => {
+    if (liveUid) items.current.get(liveUid)?.scrollIntoView({ block: 'nearest', behavior: scrollBehavior() })
+  }, [liveUid])
 
   useLayoutEffect(() => {
     if (!settle) return
@@ -375,6 +391,9 @@ export function StepList({
         const isOpen = open === s.uid
         const animate = !settle && !dragging
         const dim = s.enabled ? 1 : 0.45
+        const live = s.live != null
+        const accent = palette.sidebar.accent
+        const frac = s.live && s.live.total > 0 ? Math.min(1, s.live.done / s.live.total) : 0
         // During a run a step can still be opened to read its results --
         // once it has some -- but not to change it.
         const canOpen = !running || !!s.outcome || !!s.live
@@ -477,7 +496,7 @@ export function StepList({
                   // Finder window: an accent flash as it lands that settles
                   // into a soft tint, until it is opened or another is added.
                   // Not on hover: passing over a row is not looking at it.
-                  bgcolor: isOpen ? 'action.hover' : s.uid === arrived ? alpha(palette.sidebar.accent, 0.07) : undefined,
+                  bgcolor: live ? alpha(accent, 0.07) : isOpen ? 'action.hover' : s.uid === arrived ? alpha(accent, 0.07) : undefined,
                   animation: s.uid === arrived ? `${flash(alpha(palette.sidebar.accent, 0.24), alpha(palette.sidebar.accent, 0.07))} 1400ms ease-out` : undefined,
                   [REDUCED_MOTION]: { animation: 'none' },
                   transition: 'background-color 150ms',
@@ -545,13 +564,40 @@ export function StepList({
                 <Box
                   sx={{
                     width: 28, height: 28, borderRadius: '50%', display: 'grid', placeItems: 'center', flexShrink: 0,
-                    bgcolor: alpha(s.color, s.enabled ? 0.14 : 0.06),
-                    color: s.enabled ? s.color : 'text.disabled',
+                    // Running: filled, with a ring pulsing out of it.
+                    bgcolor: live ? accent : alpha(s.color, s.enabled ? 0.14 : 0.06),
+                    color: live ? '#fff' : s.enabled ? s.color : 'text.disabled',
                     fontSize: 12.5, fontWeight: 700, fontVariantNumeric: 'tabular-nums',
+                    animation: live ? `${pulse(alpha(accent, 0.45))} 2s ease-out infinite` : undefined,
+                    transition: 'background-color 200ms, color 200ms',
+                    [REDUCED_MOTION]: { animation: 'none' },
                   }}
                 >
                   {i + 1}
                 </Box>
+
+                {/* The step in flight, beyond its count: a bar down the
+                    row's edge, and its points done along the bottom. Drawn
+                    over the row, so the row keeps its size whatever it is. */}
+                {live && (
+                  <>
+                    <Box aria-hidden sx={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: 4, bgcolor: accent }} />
+                    <Box
+                      role="progressbar"
+                      aria-label={`Step ${i + 1} progress`}
+                      aria-valuemin={0}
+                      aria-valuemax={s.live!.total}
+                      aria-valuenow={s.live!.done}
+                      sx={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 3, bgcolor: alpha(accent, 0.15) }}
+                    >
+                      <Box sx={{
+                        height: '100%', width: `${frac * 100}%`, bgcolor: accent,
+                        transition: 'width 400ms ease-out', [REDUCED_MOTION]: { transition: 'none' },
+                      }}
+                      />
+                    </Box>
+                  </>
+                )}
 
                 {/* The step: the whole of it opens the step, as a list row does. */}
                 <Box

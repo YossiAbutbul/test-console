@@ -11,7 +11,7 @@ interface Props {
   /** The page's header keys, right-aligned, in the order every page uses:
    *  hardware power (Modem off), then the primary action and Stop. */
   actions?: ReactNode
-  /** Live state that is not a key -- "On air · ch 22 · 148 s" -- drawn at the
+  /** Live state that is not a key -- "On air · 148 s · ch 22" -- drawn at the
    *  far end of the title, left of the shell's own Connect DUT pill. */
   status?: ReactNode
 }
@@ -49,7 +49,12 @@ export function PageHeader({ protocol, group, label, actions, status }: Props) {
     <>
       {slots.title && createPortal(
         <>
-          <Box sx={{ minWidth: 0 }}>
+          {/* On a narrow window the title gives way first (a far larger
+              shrink weight), all of it if need be: the status is live ("On
+              air · 148 s") and the sidebar already names the page. Then the
+              status ends in an ellipsis. Set never to shrink, it ran on over
+              the toolbar's pills and keys beside it. */}
+          <Box sx={{ minWidth: 0, flexShrink: 1000 }}>
             <Typography component="h1" noWrap sx={{ ...TEXT.title, color: 'text.primary' }}>
               {prefix && (
                 <>{prefix}{' '}</>
@@ -58,7 +63,7 @@ export function PageHeader({ protocol, group, label, actions, status }: Props) {
             </Typography>
           </Box>
           {status && (
-            <Box sx={{ ml: 'auto', pl: 1.5, flexShrink: 0, display: 'flex', alignItems: 'center' }}>
+            <Box sx={{ ml: 'auto', pl: 1.5, flexShrink: 1, minWidth: 0, overflow: 'hidden', display: 'flex', alignItems: 'center' }}>
               {status}
             </Box>
           )}

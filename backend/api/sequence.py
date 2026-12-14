@@ -190,6 +190,18 @@ class LiveRig:
             raise RuntimeError("DC analyzer not connected")
         return await dc_analyzer._command(dc_analyzer._get_supply, instrument_state.dc_analyzer_channel)
 
+    async def supply_voltage(self, voltage_v: float) -> Optional[float]:
+        if instrument_state.dc_analyzer is None:
+            raise RuntimeError("DC analyzer not connected")
+        # The settings route's own function: voltage alone, output untouched,
+        # and the state read back after the write.
+        st = await dc_analyzer._command(
+            dc_analyzer._apply, dc_analyzer.DcSettings(voltage_v=voltage_v), instrument_state.dc_analyzer_channel,
+        )
+        if st.error:
+            raise RuntimeError(f"supply voltage not set: {st.error}")
+        return st.voltage_set_v
+
     async def supply_set(self, voltage_v: float) -> None:
         if instrument_state.dc_analyzer is None:
             raise RuntimeError("DC analyzer not connected")
@@ -300,6 +312,10 @@ def _check_points(seq: SequenceIn) -> None:
             raise HTTPException(422, f"step {i + 1} ({step.label}): settle must be at least {MIN_SETTLE_MS} ms")
         if step.test in ("supply-cw", "lte-supply-cw", "ble-supply-cw"):
             _check_supply(i, step)
+            if step.supply_v is not None:
+                # It steps the supply itself; a fixed voltage would be
+                # overwritten at the first point and read as a setting it took.
+                raise HTTPException(422, f"step {i + 1} ({step.label}): a Voltage Sweep sets its own supply voltages")
         if seq.setups is not None and step.setup not in seq.setups:
             # Rather than fall back to another cabling's table: a BLE step
             # corrected by the Main path's loss reads plausibly and wrongly.

@@ -88,6 +88,11 @@ class Rig(Protocol):
     async def supply_get(self) -> tuple[bool, Optional[float]]:
         """Whether the output is on, and its voltage setpoint (None: unread)."""
         ...
+    async def supply_voltage(self, voltage_v: float) -> Optional[float]:
+        """Set the supply's voltage only, the output left on or off as it is,
+        and return the setpoint the analyzer reads back (None if unreadable)."""
+        ...
+
     async def supply_set(self, voltage_v: float) -> None:
         """Program the voltage on an output that is on (it stays on)."""
         ...

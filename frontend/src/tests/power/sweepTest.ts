@@ -8,6 +8,10 @@ import { parseRangeSpec } from '../../lib/numericList'
 import {
   powerInstrument, wiredPowerOf, powerSourceOf, powerSourceValid, type PowerSourceState,
 } from '../../lib/powerSource'
+import {
+  SUPPLY_PROBLEM, supplyReportRows, supplyVoltageOf, supplyVoltageValid, wiredSupplyOf,
+  type SupplyVoltageState,
+} from '../../lib/supplyVoltage'
 import { DEFAULT_SETTLE_MS, clampSettleMs } from '../../lib/settle'
 import { parseLimit } from '../../lib/verdict'
 import {
@@ -28,6 +32,9 @@ export interface LoraCwSettings {
   rows: SweepRow[]
   settleMs: number
   powerSrc: PowerSourceState
+  /** "Set supply voltage": the DC analyzer's setpoint for the run, or off.
+   *  Optional, so the tests that share these settings need not carry it. */
+  supply?: SupplyVoltageState
 }
 
 /** Beside the one that reads power, which the power source names. */
@@ -118,7 +125,7 @@ export const loraCwTest: SweepTest<LoraCwRaw, LoraCwSettings, PlanPoint, ResultR
   setup: 'main',
   fromPage: () => {
     const a = powerPageSnapshot.automation ?? {}
-    return structuredClone({ rows: a.rows, settleMs: a.settleMs, powerSource: a.powerSource })
+    return structuredClone({ rows: a.rows, settleMs: a.settleMs, powerSource: a.powerSource, supply: a.supply })
   },
   resolve: (raw) => ({
     rows: raw.rows?.length ? raw.rows.map(normaliseRow) : DEFAULT_ROWS.map((r) => ({ ...r })),
@@ -126,6 +133,7 @@ export const loraCwTest: SweepTest<LoraCwRaw, LoraCwSettings, PlanPoint, ResultR
     // value below it, and restoring one would reintroduce the bad readings.
     settleMs: clampSettleMs(raw.settleMs ?? DEFAULT_SETTLE_MS),
     powerSrc: powerSourceOf(raw.powerSource),
+      supply: supplyVoltageOf(raw.supply),
   }),
   plan: (s) => s.rows.flatMap(rowPoints),
   problem: (s) => {
@@ -133,6 +141,7 @@ export const loraCwTest: SweepTest<LoraCwRaw, LoraCwSettings, PlanPoint, ResultR
     // vanish from the plan silently rather than blocking the run.
     if (s.rows.some((r) => r.freq.trim() !== '' && !marginValid(r))) return 'a row has a bad tolerance'
     if (!powerSourceValid(s.powerSrc)) return 'spectrum analyzer settings must be positive numbers'
+    if (!supplyVoltageValid(s.supply ?? supplyVoltageOf())) return SUPPLY_PROBLEM
     return null
   },
   // Settle dominates; the command + measure round trips add roughly 300 ms.
@@ -144,12 +153,12 @@ export const loraCwTest: SweepTest<LoraCwRaw, LoraCwSettings, PlanPoint, ResultR
 
   wire: (s, plan) => ({
     points: plan.map((p) => ({ freq_mhz: p.freq, power_dbm: p.pow, pa_mode: p.paMode, margin_db: p.marginDb })),
-    settle_ms: s.settleMs, power: wiredPowerOf(s.powerSrc),
+    settle_ms: s.settleMs, power: wiredPowerOf(s.powerSrc), ...wiredSupplyOf(s.supply),
   }),
 
   report: (s, rows) => ({
     test: 'tx-cw-automation', title: 'LoRa CW automation',
-    settings: [['Settle', `${s.settleMs} ms`]],
+    settings: [['Settle', `${s.settleMs} ms`], ...supplyReportRows(s.supply)],
     columns: [...CSV_HEADER], rows: toCsvBody(rows),
   }),
   csv: (rows) => ({ header: [...CSV_HEADER], body: toCsvBody(rows) }),

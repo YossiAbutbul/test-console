@@ -33,7 +33,7 @@ import { useAppPalette } from '../../context/ThemeModeContext'
 import { formatDuration } from '../../lib/async'
 import { saveBlob, timestamp } from '../../lib/download'
 import {
-  CheckRail, CheckStep, GRID_GAP, MiniAction, ModalShell, PageBody, RunControls, RunTiming, Section, TEXT,
+  CheckRail, CheckStep, GRID_GAP, ICON_ONLY_KEYS_SX, MiniAction, ModalShell, PageBody, RunControls, RunTiming, Section, TEXT,
   type CheckState,
 } from '../../ui'
 import { useSnapshotState } from '../../store/useSnapshotState'
@@ -87,9 +87,19 @@ function markRunStart(): void {
   fullRunSnapshot.lastRunAt = Date.now()
 }
 
-/** The library beside the sequence, until the page is too narrow for both. */
+/** The library beside the sequence, until the page is too narrow for both.
+ *  It narrows to LIBRARY_MIN_W first: at 980 the two stacked on a laptop
+ *  (1366 px at 150 %), the library above and the sequence pushed below the
+ *  fold, where the steps being edited and run were out of sight. */
 const LIBRARY_W = 264
-const TWO_COL_MIN = 980
+const LIBRARY_MIN_W = 212  // a library row's own floor, plus its scroll lane
+const TWO_COL_MIN = 720
+/** The step rows' own floor, below which the list scrolls sideways. Room for
+ *  the name, the status and the keys; it was 680, which with the library
+ *  beside it forced a sideways scroll on a laptop. */
+const SEQUENCE_MIN_W = 540
+/** The Sequence panel's width at which its heading's keys fit with their words. */
+const SEQUENCE_KEYS_FULL_W = 780
 
 /** The scrollbar's lane (theme.ts sets it at 10 px), for a scroll area
  *  that keeps its lane in a panel's padding. */
@@ -502,7 +512,9 @@ export function FullRunPage() {
             flexGrow: 1, minHeight: 0, display: 'grid', gap: `${GRID_GAP}px`,
             gridTemplateColumns: '1fr', gridTemplateRows: 'auto minmax(0, 1fr)',
             [`@container (min-width: ${TWO_COL_MIN}px)`]: {
-              gridTemplateColumns: `${LIBRARY_W}px minmax(0, 1fr)`,
+              // A quarter of the page, between the two: wide screens keep the full
+              // library, laptops give the sequence the room.
+              gridTemplateColumns: `clamp(${LIBRARY_MIN_W}px, 24cqi, ${LIBRARY_W}px) minmax(0, 1fr)`,
               gridTemplateRows: 'minmax(0, 1fr)',
             },
           }}
@@ -529,6 +541,9 @@ export function FullRunPage() {
             ref={setZone}
             sx={{
               display: 'flex', flexDirection: 'column', minHeight: 0, borderRadius: '12px',
+              // Measured by the heading's keys below, which drop their words
+              // when the panel is narrower than they are.
+              containerType: 'inline-size', containerName: 'sequence',
               outline: libraryDrag ? `${dropOver ? 2 : 1.5}px ${dropOver ? 'solid' : 'dashed'} ${alpha(palette.sidebar.accent, dropOver ? 0.9 : 0.45)}` : 'none',
               outlineOffset: 2,
               bgcolor: dropOver ? alpha(palette.sidebar.accent, 0.04) : 'transparent',
@@ -547,7 +562,14 @@ export function FullRunPage() {
                   direction="row"
                   alignItems="center"
                   spacing={0.5}
-                  sx={{ flexShrink: 0, overflow: 'hidden', scrollbarGutter: 'stable' }}
+                  sx={{
+                    flexShrink: 0, overflow: 'hidden', scrollbarGutter: 'stable',
+                    // Icons only on a narrow panel (a laptop, the library
+                    // beside it): with their words the keys ran over the
+                    // panel's title. Each keeps its tooltip, and its words
+                    // stay its accessible name.
+                    [`@container sequence (max-width: ${SEQUENCE_KEYS_FULL_W}px)`]: ICON_ONLY_KEYS_SX,
+                  }}
                 >
                   <Tooltip title="Each bench setup's path loss">
                     <span>
@@ -653,7 +675,7 @@ export function FullRunPage() {
                 mx: -1.75, px: 1.75,
               }}
               >
-                <Box sx={{ minWidth: 680, pb: 0.5, height: '100%' }}>
+                <Box sx={{ minWidth: SEQUENCE_MIN_W, pb: 0.5, height: '100%' }}>
                   <StepList
                     steps={views}
                     running={running}

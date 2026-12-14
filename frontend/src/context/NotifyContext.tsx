@@ -17,7 +17,7 @@ import {
   type ReactNode,
 } from 'react'
 import {
-  Box, Button, Collapse, Dialog, DialogActions, DialogContent, Fade, IconButton,
+  Box, Button, CircularProgress, Collapse, Dialog, DialogActions, DialogContent, Fade, IconButton,
   Stack, Typography,
 } from '@mui/material'
 import { alpha, useTheme } from '@mui/material/styles'
@@ -36,6 +36,14 @@ export interface NotifyOptions {
   title?: string
   /** Override the per-severity default. Pass `null` to make it sticky. */
   autoHideMs?: number | null
+}
+
+/** A notice's one key: the thing to do about what it states. */
+export interface NoticeAction {
+  label: string
+  onClick: () => void
+  /** Pressed and working: the key shows a spinner and takes no second press. */
+  busy?: boolean
 }
 
 export interface CompleteOptions {
@@ -59,6 +67,8 @@ interface ToastEntry {
    * replaces it instead of stacking another copy.
    */
   noticeKey?: string
+  /** A notice's key, under its text. */
+  action?: NoticeAction
   /** Set on dismissal: the toast plays its exit and is removed after it. */
   leaving?: boolean
 }
@@ -72,7 +82,7 @@ interface NotifyApi {
    * because something is still the case, and it goes when that stops being
    * true or when the operator dismisses it.
    */
-  notice: (key: string, severity: NotifySeverity, message: string | null, title?: string) => void
+  notice: (key: string, severity: NotifySeverity, message: string | null, title?: string, action?: NoticeAction) => void
   success: (message: string, opts?: NotifyOptions) => void
   info: (message: string, opts?: NotifyOptions) => void
   warning: (message: string, opts?: NotifyOptions) => void
@@ -197,6 +207,19 @@ function Toast({ entry, onClose, onExited }: {
                 <Typography sx={{ fontSize: 13, color: 'text.secondary', lineHeight: 1.4, wordBreak: 'break-word' }}>
                   {entry.message}
                 </Typography>
+                {entry.action && (
+                  <Button
+                    size="small"
+                    variant="contained"
+                    disableElevation
+                    disabled={entry.action.busy}
+                    onClick={entry.action.onClick}
+                    startIcon={entry.action.busy ? <CircularProgress size={12} color="inherit" /> : undefined}
+                    sx={{ mt: 1, height: 28, px: 1.5, fontSize: 13 }}
+                  >
+                    {entry.action.label}
+                  </Button>
+                )}
               </Box>
               <IconButton size="small" aria-label="Dismiss" onClick={onClose} sx={{ mt: -0.25, mr: -0.5 }}>
                 <CloseIcon sx={{ fontSize: 16 }} />
@@ -302,7 +325,7 @@ export function NotifyProvider({ children }: { children: ReactNode }) {
     setToasts((arr) => arr.filter((t) => t.id !== id))
   }, [])
 
-  const notice = useCallback<NotifyApi['notice']>((key, severity, message, title) => {
+  const notice = useCallback<NotifyApi['notice']>((key, severity, message, title, action) => {
     setToasts((arr) => {
       // Cleared: it leaves like any other toast rather than vanishing.
       if (message == null) {
@@ -312,9 +335,13 @@ export function NotifyProvider({ children }: { children: ReactNode }) {
       const existing = arr.find((t) => t.noticeKey === key && !t.leaving)
       // Same text already up: leave it alone, or a re-render would restart its
       // entry animation on every parent update.
-      if (existing && existing.message === message && existing.severity === severity) return arr
+      if (existing && existing.message === message && existing.severity === severity) {
+        // The key changing alone (pressed, now busy) updates it in place.
+        const same = existing.action?.label === action?.label && existing.action?.busy === action?.busy
+        return same ? arr : arr.map((t) => (t === existing ? { ...t, action } : t))
+      }
       return [...without, {
-        id: nextId++, severity, message, title, autoHideMs: null, noticeKey: key,
+        id: nextId++, severity, message, title, autoHideMs: null, noticeKey: key, action,
       }]
     })
   }, [])
