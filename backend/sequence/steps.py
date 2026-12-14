@@ -640,14 +640,19 @@ class BleCw(Executor):
         prev = self._plan[i - 1].power if i > self.start_at else None
         if prev == p.power:
             return
-        self.ctx.note(f"tone power {p.power}: resetting the DUT")
-        # The first power is set even if the DUT may be on it: a run starts
-        # from a power it set itself, as the LTE run power-cycles its modem.
-        # So does a continued one, at the first point it measures.
+        # The first point (of the step, or of a continued run) asks the DUT
+        # afresh rather than trusting what an earlier step believed, but
+        # resets only if the power differs. It used to reset unconditionally,
+        # and a reset is a reboot: it took the LTE modem down whenever a
+        # sequence moved from LTE to BLE, though the DUT was already on the
+        # power. The read-back is the DUT's own word, so nothing is assumed.
         if i == self.start_at:
-            await self.ctx.ble.set_power(p.power)
-        else:
-            await self.ctx.ble.ensure_power(p.power)
+            await self.ctx.ble.read_power()
+        if self.ctx.ble.power == p.power:
+            self.ctx.note(f"tone power {p.power}: the DUT is on it already, no reset")
+            return
+        self.ctx.note(f"tone power {p.power}: resetting the DUT")
+        await self.ctx.ble.ensure_power(p.power)
 
     async def measure(self, p: BlePoint) -> Row:
         """Tone on -> settle -> read power/CC -> wait out the tone -> relink."""

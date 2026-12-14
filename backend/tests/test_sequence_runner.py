@@ -385,6 +385,25 @@ async def test_ble_cw_drives_the_radio_as_the_panel_did():
 
 
 @sync
+async def test_ble_after_lte_does_not_reset_a_dut_already_on_its_power():
+    """A reset is a reboot, and it took the LTE modem down: the BLE step's
+    first point asks the DUT and resets only if the power differs."""
+    rig = FakeRig(power=12.0, ble_power=31)
+    lte = {
+        "uid": "l", "test": "lte-modulated", "setup": "ble", "label": "LTE modulated", "settle_ms": 400,
+        "points": [{"earfcn": 18900, "band": 2, "freq_mhz": 1880.0, "power_dbm": 20, "bandwidth": 2, "mcs": 5,
+                    "rb_count": 6, "margin_db": 1.0}],
+    }
+    seq = {"steps": [lte, ble_cw("b", [(0, 31, None, None), (19, 20, None, None)])], "bench": "ble"}
+    await run(seq, rig)
+    ble_part = rig.trace[rig.trace.index("measure freq_hz=1880000000") + 2:]
+    assert "/device/lte/modem-off" not in " ".join(ble_part[:-1])  # only the end-of-run one
+    assert ble_part[:2] == ['tone {"channel":0,"duration_s":5,"offset":0}', "measure freq_hz=2402000000"]
+    # A power that does differ still resets, as it must.
+    assert "setPower 20" in ble_part
+
+
+@sync
 async def test_ble_modulated_runs_as_ble_cw_with_packets_for_the_tone():
     """Same plan as the BLE CW test above: the same resets, relinks and auto
     durations, with each tone replaced by the step's packets."""

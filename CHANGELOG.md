@@ -10,6 +10,13 @@ turns that heading into the version and date.
 
 ## [Unreleased]
 
+### Fixed
+
+- Test Sequence: moving from an LTE step to a BLE step no longer takes the
+  LTE modem down. The BLE step reset the DUT (a reboot) at its first point
+  even when the DUT was already on the step's tone power; it now reads the
+  power back and resets only if it differs, as the BLE pages do.
+
 ## [1.12.1] - 2026-12-14
 
 ### Fixed
