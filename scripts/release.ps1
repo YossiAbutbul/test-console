@@ -61,11 +61,14 @@ function Fail($msg) { Write-Host "release: $msg" -ForegroundColor Red; exit 1 }
 # Set-Content -Encoding utf8 writes one, and a BOM at the top of package.json
 # breaks the JSON readers that do not strip it.
 function Write-Text($path, $text) { [IO.File]::WriteAllText($path, $text, [Text.UTF8Encoding]::new($false)) }
+# And read as UTF-8: 5.1's Get-Content reads a file without a BOM as ANSI, and
+# writing that back turned every em dash in backend/main.py into mojibake.
+function Read-Text($path) { [IO.File]::ReadAllText($path, [Text.UTF8Encoding]::new($false)) }
 
 # A release is exactly what is committed: refuse to fold stray edits into it.
 if (git status --porcelain) { Fail 'the working tree has uncommitted changes; commit or set them aside first.' }
 
-$current = (Get-Content (Join-Path $Root 'VERSION') -Raw).Trim()
+$current = (Read-Text (Join-Path $Root 'VERSION')).Trim()
 if ($current -notmatch '^(\d+)\.(\d+)\.(\d+)$') { Fail "VERSION holds '$current', not x.y.z." }
 $maj = [int]$Matches[1]; $min = [int]$Matches[2]; $pat = [int]$Matches[3]
 
@@ -83,7 +86,7 @@ if (git tag --list $tag) { Fail "tag $tag already exists." }
 
 # --- changelog ---------------------------------------------------------------
 $clPath = Join-Path $Root 'CHANGELOG.md'
-$cl = Get-Content $clPath -Raw
+$cl = Read-Text $clPath
 $m = [regex]::Match($cl, '(?ms)^## \[Unreleased\]\s*\r?\n(.*?)(?=^## \[)')
 if (-not $m.Success) { Fail 'CHANGELOG.md has no "## [Unreleased]" section followed by a release.' }
 if (-not $m.Groups[1].Value.Trim()) { Fail 'nothing under "## [Unreleased]" in CHANGELOG.md; write the release notes first.' }
@@ -102,7 +105,7 @@ Write-Text $clPath $cl
 Write-Text (Join-Path $Root 'VERSION') "$next`n"
 
 $mainPy = Join-Path $Root 'backend\main.py'
-$py = Get-Content $mainPy -Raw
+$py = Read-Text $mainPy
 if ($py -notmatch '(?m)^APP_VERSION = "[\d.]+"') { Fail 'APP_VERSION not found in backend/main.py.' }
 $py = [regex]::Replace($py, '(?m)^APP_VERSION = "[\d.]+"', "APP_VERSION = `"$next`"", 1)
 Write-Text $mainPy $py
@@ -111,11 +114,11 @@ Write-Text $mainPy $py
 # dependency's -- the first "version" key in package.json, and the first two
 # in the lock (the root object and its "" package entry).
 $pkg = Join-Path $Root 'frontend\package.json'
-$t = Get-Content $pkg -Raw
+$t = Read-Text $pkg
 $t = ([regex]'"version": "[^"]*"').Replace($t, "`"version`": `"$next`"", 1)
 Write-Text $pkg $t
 $lock = Join-Path $Root 'frontend\package-lock.json'
-$t = Get-Content $lock -Raw
+$t = Read-Text $lock
 $t = ([regex]'"version": "[^"]*"').Replace($t, "`"version`": `"$next`"", 2)
 Write-Text $lock $t
 

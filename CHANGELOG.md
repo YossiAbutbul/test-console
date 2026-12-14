@@ -22,6 +22,9 @@ turns that heading into the version and date.
   each took.
 - Product Reports: the sheet tabs use the whole bar, so a report's last tab
   is no longer cut off ("Bl...") beside the zoom.
+- `scripts/release.ps1` reads the files it bumps as UTF-8. Under Windows
+  PowerShell 5.1 it read them as ANSI and wrote them back as UTF-8, garbling
+  every em dash in `backend/main.py` and the changelog.
 
 ## [1.12.0] - 2026-12-14
 
