@@ -81,7 +81,12 @@ function OnAir({ tx }: { tx: NonNullable<ReturnType<typeof useTxBelief>> }) {
         }}
       >
         <HazardGlyph kind="tx" />
-        <Typography noWrap sx={{ ...TEXT.label, fontWeight: 600, flexShrink: 0 }}>
+        {/* What gives way when the toolbar is short, in order: the detail,
+            then this word (to an ellipsis). The glyph and the key never do:
+            with the word held whole the key was cut at the badge's edge
+            ("Modem" with no "off"), and it is the one part that acts. The
+            tooltip still says it all. */}
+        <Typography noWrap sx={{ ...TEXT.label, fontWeight: 600, flexShrink: 1, minWidth: 0 }}>
           {tx.unsure ? 'Maybe on air' : 'On air'}
         </Typography>
         {/* Below the shell's narrow width the toolbar has no room for it and
@@ -89,7 +94,7 @@ function OnAir({ tx }: { tx: NonNullable<ReturnType<typeof useTxBelief>> }) {
         <Typography
           noWrap
           sx={{
-            ...TEXT.label, color: 'text.secondary', minWidth: 0,
+            ...TEXT.label, color: 'text.secondary', minWidth: 0, flexShrink: 1000,
             [`@media (max-width:${SHELL_NARROW_W - 1}px)`]: { display: 'none' },
           }}
         >

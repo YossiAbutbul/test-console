@@ -33,3 +33,6 @@ autosave/
 
 # Product reports (backend/reports): the operator's data, not source.
 /reports/
+
+# Left by an update for scripts/launch.ps1 to restart the backend.
+.restart-requested

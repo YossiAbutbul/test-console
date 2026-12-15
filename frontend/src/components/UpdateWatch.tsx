@@ -14,7 +14,7 @@
  * nothing; the notice is the whole of it.
  */
 import { useEffect, useRef } from 'react'
-import { appUpdateApi, type UpdateCheck } from '../api/appUpdate'
+import { appUpdateApi, reloadWhenUpdated, type UpdateCheck } from '../api/appUpdate'
 import { ApiError } from '../api/client'
 import { useNotify } from '../context/NotifyContext'
 
@@ -46,8 +46,13 @@ export function UpdateWatch() {
       notify.notice(KEY, 'info', `Downloading ${info.latest}…`, 'Updating',
         { label: 'Installing', onClick: () => {}, busy: true })
       try {
-        const { version } = await appUpdateApi.install()
-        notify.notice(KEY, 'info', `Installing ${version}. The app closes now and reopens when it is done.`, 'Updating')
+        const { version, restart } = await appUpdateApi.install()
+        if (!restart) {
+          notify.notice(KEY, 'info', `Pulled ${version}. Restart the backend to use it.`, 'Update downloaded')
+          return
+        }
+        notify.notice(KEY, 'info', `Installing ${version}. The app restarts and this page reloads when it is done.`, 'Updating')
+        void reloadWhenUpdated(version)
       } catch (e) {
         // A run in progress is the usual one: the backend refuses to close
         // the app under it. The key stays, to try again once it is done.

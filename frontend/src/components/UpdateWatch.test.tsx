@@ -23,7 +23,7 @@ afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks() })
 describe('UpdateWatch', () => {
   it('offers a newer release this copy can install, with a key to install it', async () => {
     vi.spyOn(appUpdateApi, 'check').mockResolvedValue(info({}))
-    const install = vi.spyOn(appUpdateApi, 'install').mockResolvedValue({ version: '1.12.0' })
+    const install = vi.spyOn(appUpdateApi, 'install').mockResolvedValue({ version: '1.12.0', restart: true })
     await start()
     expect(screen.getByText('Update available')).toBeTruthy()
     expect(install).not.toHaveBeenCalled()
@@ -56,5 +56,15 @@ describe('UpdateWatch', () => {
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Install 1.12.0' })) })
     expect(screen.getByText(/Stop it before updating/)).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy()
+  })
+})
+
+describe('UpdateWatch on a source checkout started by hand', () => {
+  it('says the pull is done and the backend needs a restart, and does not wait to reload', async () => {
+    vi.spyOn(appUpdateApi, 'check').mockResolvedValue(info({}))
+    vi.spyOn(appUpdateApi, 'install').mockResolvedValue({ version: '1.12.0', restart: false })
+    await start()
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Install 1.12.0' })) })
+    expect(screen.getByText(/Restart the backend to use it/)).toBeTruthy()
   })
 })

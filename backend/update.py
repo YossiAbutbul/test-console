@@ -15,8 +15,12 @@ has stopped (`_SWAP_PS1`). The operator kept unzipping each version into a new
 folder and remaking the desktop shortcut, because that copy could only point
 at the release page.
 
-From a source checkout the answer is `git pull`, and it is told so rather than
-offered a button.
+A source checkout (started with "Test Console.bat") updates by `git pull`:
+fast-forward only, refused over local changes or off `main`, then the Python
+and npm dependencies if their lists changed, and a restart -- asked of the
+launcher window (scripts/launch.ps1), which rebuilds the UI and starts the
+backend again in the same console. Started any other way, nothing can restart
+it, so the pull is made and the operator is told to restart.
 """
 
 from __future__ import annotations
@@ -160,6 +164,98 @@ def latest_release(force: bool = False) -> Release:
         return rel
 
 
+# --- a source checkout ---------------------------------------------------------
+
+#: Set by scripts/launch.ps1, which restarts the backend when it exits having
+#: asked for that (RESTART_FLAG). Started any other way, nothing would.
+SUPERVISED_ENV = "TESTCONSOLE_SUPERVISED"
+#: Written before an update's exit; launch.ps1 sees it, removes it and starts
+#: the backend again. A file, not an exit code: uvicorn exits 0 on a graceful
+#: stop whatever asked for it.
+RESTART_FLAG = ".restart-requested"
+BRANCH = "main"
+
+
+def repo_root() -> Path:
+    return paths._REPO_ROOT
+
+
+def _git(*args: str, timeout: float = 60) -> str:
+    try:
+        r = subprocess.run(["git", "-C", str(repo_root()), *args], capture_output=True, text=True,
+                           timeout=timeout, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    except FileNotFoundError as e:
+        raise UpdateError("git is not installed or not on PATH.") from e
+    except subprocess.TimeoutExpired as e:
+        raise UpdateError(f"git {args[0]} took too long. Check the network and try again.") from e
+    if r.returncode != 0:
+        msg = (r.stderr or r.stdout).strip().splitlines()
+        raise UpdateError(f"git {args[0]} failed: {msg[-1] if msg else r.returncode}")
+    return r.stdout.strip()
+
+
+def source_blocker() -> str | None:
+    """Why this checkout cannot pull itself up to date, or None if it can."""
+    if not (repo_root() / ".git").exists():
+        return "Running from source without git: update the files by hand and restart the backend."
+    try:
+        branch = _git("rev-parse", "--abbrev-ref", "HEAD", timeout=10)
+        if branch != BRANCH:
+            return f"This checkout is on '{branch}', not {BRANCH}: switch to {BRANCH} to update from here."
+        # Pulling over the operator's own edits would either fail halfway or
+        # fold them into the new version; neither is this button's to decide.
+        if _git("status", "--porcelain", "--untracked-files=no", timeout=10):
+            return "This checkout has local changes: commit or stash them, then update."
+    except UpdateError as e:
+        return str(e)
+    return None
+
+
+def supervised() -> bool:
+    return os.environ.get(SUPERVISED_ENV) == "1"
+
+
+@dataclass(frozen=True)
+class Pulled:
+    old: str
+    new: str
+    changed: list[str]
+
+
+def pull_source() -> Pulled:
+    """`git pull --ff-only` on main, then the dependencies whose lists
+    changed. Raises UpdateError worded for the operator."""
+    old = _git("rev-parse", "HEAD", timeout=10)
+    _git("pull", "--ff-only", "origin", BRANCH, timeout=180)
+    new = _git("rev-parse", "HEAD", timeout=10)
+    changed = _git("diff", "--name-only", old, new, timeout=30).splitlines() if old != new else []
+    root = repo_root()
+    if "requirements.txt" in changed:
+        _run_step([str(root / ".venv" / "Scripts" / "python.exe"), "-m", "pip", "install", "-q", "-r",
+                   str(root / "requirements.txt")], "Installing the Python packages")
+    if {"frontend/package.json", "frontend/package-lock.json"} & set(changed):
+        _run_step(["npm.cmd" if sys.platform == "win32" else "npm", "install", "--prefix", str(root / "frontend")],
+                  "Installing the frontend packages")
+    return Pulled(old, new, changed)
+
+
+def _run_step(cmd: list[str], what: str) -> None:
+    try:
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=900, cwd=str(repo_root()),
+                           creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    except (OSError, subprocess.TimeoutExpired) as e:
+        raise UpdateError(f"{what} failed: {e}. The new code is pulled; run it by hand.") from e
+    if r.returncode != 0:
+        tail = (r.stderr or r.stdout).strip().splitlines()
+        raise UpdateError(f"{what} failed: {tail[-1] if tail else r.returncode}. The new code is pulled; run it by hand.")
+
+
+def request_restart() -> None:
+    (repo_root() / RESTART_FLAG).write_text("update\n", encoding="utf-8")
+
+
+# --- a frozen copy ---------------------------------------------------------------
+
 def app_dir() -> Path:
     return Path(sys.executable).parent
 
@@ -198,7 +294,7 @@ def missing_asset_reason(rel: Release) -> str:
 def install_blocker() -> str | None:
     """Why this copy cannot update itself, or None if it can."""
     if not paths.FROZEN:
-        return "Running from source: pull from git and restart the backend."
+        return source_blocker()
     if sys.platform != "win32":
         return "Updating in place is only supported on Windows."
     if is_installed():

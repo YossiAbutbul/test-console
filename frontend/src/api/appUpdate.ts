@@ -23,5 +23,38 @@ export const appUpdateApi = {
     http<UpdateCheck>(`/app-update/check${force ? '?force=true' : ''}`, { cache: 'no-store' }),
   /** Downloads, verifies and starts the installer; the backend then stops
    *  itself so the installer can replace it, and the installer reopens it. */
-  install: () => http<{ version: string }>('/app-update/install', { method: 'POST' }),
+  install: () => http<UpdateStarted>('/app-update/install', { method: 'POST' }),
+}
+
+/** backend/api/app_update.py */
+export interface UpdateStarted {
+  version: string
+  /** The app is stopping to come back as `version`; false when a source
+   *  checkout was pulled but nothing here can restart it. */
+  restart: boolean
+}
+
+/**
+ * Wait for the backend to answer as `version`, then reload the page onto it.
+ *
+ * A source checkout restarts in its launcher's window and the page stays
+ * open across it; without this the operator was left on the old UI talking
+ * to the new backend. An installed copy reopens in a new tab, so this tab
+ * reloads onto whatever port that copy took only if it is the same one.
+ */
+export async function reloadWhenUpdated(version: string, timeoutMs = 10 * 60_000): Promise<boolean> {
+  const until = Date.now() + timeoutMs
+  while (Date.now() < until) {
+    await new Promise((r) => setTimeout(r, 2000))
+    try {
+      const res = await fetch('/health', { cache: 'no-store' })
+      if (res.ok && (await res.json()).version === version) {
+        window.location.reload()
+        return true
+      }
+    } catch {
+      // Down while it restarts or the UI rebuilds: keep waiting.
+    }
+  }
+  return false
 }

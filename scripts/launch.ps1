@@ -267,7 +267,27 @@ try {
     Write-Host ''
 
     Set-Location $Root
-    & $Python -m uvicorn backend.main:app --timeout-graceful-shutdown 3 --port $Port
+    # Settings > Updates pulls a source checkout and then asks for a restart:
+    # it writes the flag and stops the backend, and this loop starts it again
+    # in the same window (rebuilding the UI first if the pull changed it).
+    # The variable tells the backend there is someone here to do that.
+    $env:TESTCONSOLE_SUPERVISED = '1'
+    $flag = Join-Path $Root '.restart-requested'
+    Remove-Item $flag -ErrorAction SilentlyContinue
+    while ($true) {
+        & $Python -m uvicorn backend.main:app --timeout-graceful-shutdown 3 --port $Port
+        if (-not (Test-Path $flag)) { break }
+        Remove-Item $flag -ErrorAction SilentlyContinue
+        Write-Host ''
+        Step 'Updated from GitHub: restarting the backend...'
+        if (-not $Dev -and -not $NoBuild -and (Test-BuildStale)) {
+            $code = Invoke-WithSpinner 'Rebuilding the UI' $npm @('run', 'build') $Frontend
+            # Started anyway on a failed build: the old UI against the new
+            # backend beats no app at all, and the error is above.
+            if ($code -ne 0) { Write-Host '  The UI did not rebuild; starting with the previous one.' -ForegroundColor Red }
+        }
+        Write-Host ''
+    }
 }
 finally {
     if ($opener) { Stop-Job $opener -ErrorAction SilentlyContinue; Remove-Job $opener -Force -ErrorAction SilentlyContinue }

@@ -10,6 +10,32 @@ turns that heading into the version and date.
 
 ## [Unreleased]
 
+### Added
+
+- Settings > Updates (and the "Update available" notice) now updates a copy
+  run from source too: it pulls `main` from GitHub (fast-forward only;
+  refused over local changes or on another branch), installs the Python or
+  npm packages if their lists changed, and restarts the backend in the
+  "Test Console.bat" window, which rebuilds the UI first. The page reloads
+  itself once the new version answers. Started any other way, it pulls and
+  says to restart the backend.
+
+### Changed
+
+- The Settings panel is narrower (268 px from 312) and its details wrap
+  rather than being cut off. Theme is one sliding Dark / Mid / Light /
+  System switch instead of four rows, and leaves the panel open. The
+  sections slide in one after another when the panel opens.
+
+### Fixed
+
+- On a narrow window the "On air" badge cut its own key short ("Modem"
+  with no "off"). The detail and then the words give way first; the
+  key stays whole.
+- With the sidebar folded on a small screen, a click inside the Settings
+  panel closed the sidebar under it. Clicks in what the sidebar opens now
+  count as inside it, as they already did for the Connection panel.
+
 ## [1.14.2] - 2026-12-15
 
 ### Fixed

@@ -178,8 +178,10 @@ app.include_router(app_update_router)
 
 
 @app.get("/health")
-async def health() -> dict[str, bool]:
-    return {"ok": True}
+async def health() -> dict[str, Any]:
+    # The version too: after an update the page waits for the app to answer
+    # as the new one before it reloads.
+    return {"ok": True, "version": APP_VERSION}
 
 
 @app.get("/capabilities")

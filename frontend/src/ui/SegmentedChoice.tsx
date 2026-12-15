@@ -59,7 +59,14 @@ export function SegmentedChoice<T extends string>({
       sx={{
         display: fullWidth ? 'grid' : 'inline-grid',
         gridAutoFlow: 'column',
-        gridAutoColumns: '1fr',
+        // Fitted (fullWidth): minmax(0, 1fr). A plain 1fr will not shrink
+        // below its label, so one longer label ("System" in Settings > Theme)
+        // took a wider column than the rest, and the sliding piece -- one
+        // equal share wide -- sat off its label.
+        // Sized to its labels (inline): plain 1fr, which is what keeps every
+        // label inside its segment. Given minmax(0, 1fr) in a narrow cell,
+        // "Spectrum analyzer" (Power from, in a sequence step) spilled out.
+        gridAutoColumns: fullWidth ? 'minmax(0, 1fr)' : '1fr',
         gap: '2px',
         p: '2px',
         borderRadius: '8px',
@@ -108,12 +115,15 @@ export function SegmentedChoice<T extends string>({
               // One weight chosen or not, as DenseTabs: the raised segment and
               // the ink say which is chosen.
               fontWeight: 500,
-              px: 1.25,
+              // Less side padding when the track is fitted: the shares are
+              // fixed there, and the label is centred in its share anyway.
+              px: fullWidth ? 0.5 : 1.25,
               // The track is the control height: 28 (24 + 2 + 2) or 32. The
               // 20 px toggle it replaced was under the minimum target size.
               minHeight: CONTROL_H[size] - 4,
               borderRadius: '6px',
               whiteSpace: 'nowrap',
+              minWidth: fullWidth ? 0 : undefined,
               color: active ? p.sidebar.text : p.sidebar.textDim,
               // Above the sliding piece, which is drawn behind the labels.
               position: 'relative',

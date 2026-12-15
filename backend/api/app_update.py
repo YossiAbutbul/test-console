@@ -36,6 +36,10 @@ class UpdateCheck(BaseModel):
 
 class UpdateStarted(BaseModel):
     version: str
+    #: The app is stopping to come back as `version`: the page waits for it
+    #: and reloads. False when a source checkout was pulled but nothing can
+    #: restart it (not started by the launcher): the operator restarts it.
+    restart: bool = True
 
 
 @router.get("/check", response_model=UpdateCheck)
@@ -46,7 +50,8 @@ async def check(request: Request, force: bool = False) -> UpdateCheck:
     except update.UpdateError as e:
         raise HTTPException(502, str(e)) from e
     blocker = update.install_blocker()
-    if blocker is None and update.asset_for(rel) is None:
+    # A source checkout pulls; it needs no file on the release.
+    if blocker is None and update.paths.FROZEN and update.asset_for(rel) is None:
         blocker = update.missing_asset_reason(rel)
     return UpdateCheck(
         current=current,
@@ -77,6 +82,15 @@ async def install(request: Request) -> UpdateStarted:
             rel = await asyncio.to_thread(update.latest_release, True)
             if not update.is_newer(rel.version, request.app.version):
                 raise HTTPException(409, f"{request.app.version} is already the latest.")
+            if not update.paths.FROZEN:
+                await asyncio.to_thread(update.pull_source)
+                if not update.supervised():
+                    log.info("pulled %s; not started by the launcher, so left for a manual restart", rel.version)
+                    return UpdateStarted(version=rel.version, restart=False)
+                update.request_restart()
+                log.info("pulled %s; restarting through the launcher", rel.version)
+                update.exit_soon()
+                return UpdateStarted(version=rel.version)
             path = await asyncio.to_thread(update.download, rel)
             update.launch(path)
         except update.UpdateError as e:

@@ -316,16 +316,24 @@ export default function App() {
    * otherwise land on an element that had already moved by the time the click
    * completed. The toggle is excluded, or its own click would close the menu
    * here and reopen it in the handler.
+   *
+   * Clicks inside what the menu opens are not "elsewhere" either, as for the
+   * inspector below: Settings is a popover in a portal outside the menu, and
+   * a click on one of its fields folded the menu away under it. Escape goes
+   * to an open popover first for the same reason.
    */
   useEffect(() => {
     if (!narrow || !navOpen) return
+    const PORTALS = '.MuiModal-root, .MuiPopover-root, .MuiPopper-root, .MuiAutocomplete-popper'
     const onDown = (e: MouseEvent) => {
       const el = e.target as HTMLElement | null
-      if (el?.closest('[data-app-nav],[data-nav-toggle]')) return
+      if (el?.closest(`[data-app-nav],[data-nav-toggle],${PORTALS}`)) return
       setNavOpen(false)
     }
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setNavOpen(false)
+      if (e.key !== 'Escape') return
+      if (document.querySelector('.MuiModal-root:not(.MuiModal-hidden), .MuiPopper-root')) return
+      setNavOpen(false)
     }
     document.addEventListener('mousedown', onDown)
     document.addEventListener('keydown', onKey)

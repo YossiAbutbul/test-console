@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import {
   Box, ButtonBase, CircularProgress, Collapse, Drawer, IconButton, ListItemButton,
-  ListItemText, MenuItem, MenuList, Popover, Stack, Switch, TextField, Tooltip, Typography,
+  ListItemText, Popover, Stack, Switch, TextField, Tooltip, Typography,
 } from '@mui/material'
 import { instrumentsApi } from '../api/instruments'
 import { MAX_VOLTAGE_V } from '../api/dcAnalyzer'
@@ -26,8 +26,8 @@ import { useShellLayout } from '../ui/useShellLayout'
 import { testRegistry } from '../tests/registry'
 import { useInstrumentsUnavailableReason } from '../context/CapabilitiesContext'
 import { PROTOCOLS, useProtocolTree } from './protocolTree'
-import { LatchingKey, MiniAction, MONO, PRESS_SX } from '../ui'
-import { appUpdateApi, type UpdateCheck } from '../api/appUpdate'
+import { LatchingKey, MiniAction, MONO, PRESS_SX, REDUCED_MOTION, SegmentedChoice } from '../ui'
+import { appUpdateApi, reloadWhenUpdated, type UpdateCheck } from '../api/appUpdate'
 import { ApiError } from '../api/client'
 // The version the release script writes into package.json (with VERSION and
 // backend/main.py), so the tag below never needs editing by hand. A named
@@ -108,7 +108,9 @@ const THEME_OPTIONS: { value: ThemePreference; label: string }[] = [
   { value: 'dark', label: 'Dark' },
   { value: 'mid', label: 'Mid' },
   { value: 'light', label: 'Light' },
-  { value: 'system', label: 'Match system' },
+  // "System", not "Match system": four equal segments in the narrowed
+  // Settings panel, and the row's own detail line says what it follows.
+  { value: 'system', label: 'System' },
 ]
 
 
@@ -439,11 +441,16 @@ export function DcSupplySection() {
  * and flips a switch. Only a switch row lights on hover, since only there
  * does the click do something by itself.
  */
-function SettingRow({ title, detail, control, toggles = false, inert = false }: {
+function SettingRow({ title, detail, control, toggles = false, inert = false, lines = 1 }: {
   title: string
   detail: ReactNode
   control: ReactNode
   toggles?: boolean
+  /** Lines kept for the detail whatever it says. A detail that changes with
+   *  state is given room for its longest wording, so the row never grows
+   *  under the pointer. The scan time's wordings are kept to one line at
+   *  this width ("Disconnect DUT to change", 143 of 154 px) instead. */
+  lines?: number
   /** Not a label: for a row whose control is a button. A label hands a click
    *  on its words to the button inside it, so a stray click on "Updates"
    *  would press Install. */
@@ -457,8 +464,9 @@ function SettingRow({ title, detail, control, toggles = false, inert = false }: 
       direction="row"
       alignItems="center"
       sx={{
-        px: 1.5, py: 0.75, gap: 1.5, minHeight: 48, borderRadius: '6px',
+        px: 1.25, py: 0.75, gap: 1.25, minHeight: 48, borderRadius: '8px',
         cursor: toggles ? 'pointer' : 'default',
+        transition: 'background-color 160ms ease',
         ...(toggles ? { '&:hover': { bgcolor: s.hover } } : null),
       }}
     >
@@ -466,9 +474,9 @@ function SettingRow({ title, detail, control, toggles = false, inert = false }: 
         <Typography sx={{ fontSize: 13, fontWeight: 500, lineHeight: '18px', color: s.text }}>
           {title}
         </Typography>
-        {/* Always one line, so a detail that changes with state (the scan
-            time while a DUT is connected) moves nothing. */}
-        <Typography noWrap sx={{ fontSize: 12, lineHeight: '16px', color: s.textDim }}>
+        {/* Wrapped, not cut: the panel was narrowed, and a cut detail hid
+            the very thing it was there to say. */}
+        <Typography sx={{ fontSize: 12, lineHeight: '16px', minHeight: lines * 16, color: s.textDim, overflowWrap: 'anywhere' }}>
           {detail}
         </Typography>
       </Box>
@@ -485,9 +493,10 @@ function SettingsSection({ title, first = false, children }: { title: string; fi
     <Box
       role="group"
       aria-label={title}
-      sx={first ? undefined : { mt: 0.75, pt: 0.75, borderTop: `1px solid ${s.border}` }}
+      className="settings-section"
+      sx={first ? undefined : { mt: 0.5, pt: 0.5, borderTop: `1px solid ${s.border}` }}
     >
-      <Typography sx={{ px: 1.5, pt: 0.5, pb: 0.25, fontSize: 12, fontWeight: 600, color: s.textDim }}>
+      <Typography sx={{ px: 1.25, pt: 0.75, pb: 0.25, fontSize: 12, fontWeight: 600, letterSpacing: '0.05em', textTransform: 'uppercase', color: s.textDim }}>
         {title}
       </Typography>
       {children}
@@ -497,7 +506,7 @@ function SettingsSection({ title, first = false, children }: { title: string; fi
 
 /** The settings' fields: one width, the unit inside, so they line up down
  *  the right edge whatever they hold. */
-const SETTING_FIELD_SX = { width: 76, '& input': { pl: 1.25, pr: 0.5 } } as const
+const SETTING_FIELD_SX = { width: 68, '& input': { pl: 1, pr: 0.5 } } as const
 
 /**
  * How long a DUT scan listens. It sat in the top bar as an unlabelled "5 s"
@@ -513,7 +522,7 @@ function ScanTimeSetting() {
     <SettingRow
       title="Scan time"
       // Says why the field is greyed, rather than leaving it to be guessed.
-      detail={scanning ? 'Scanning now' : isConnected ? 'Disconnect the DUT to change' : 'How long a DUT scan listens'}
+      detail={scanning ? 'Scanning now' : isConnected ? 'Disconnect DUT to change' : 'How long a DUT scan listens'}
       control={
         <NumberField
           size="small"
@@ -606,6 +615,7 @@ type UpdateState =
   | { kind: 'confirm'; info: UpdateCheck }
   | { kind: 'installing'; info: UpdateCheck }
   | { kind: 'started'; version: string }
+  | { kind: 'pulled'; version: string }
   | { kind: 'error'; message: string; info?: UpdateCheck }
 
 const errText = (e: unknown) => (e instanceof ApiError ? e.detail : e instanceof Error ? e.message : String(e))
@@ -636,8 +646,10 @@ function UpdateSetting() {
   const install = async (info: UpdateCheck) => {
     setSt({ kind: 'installing', info })
     try {
-      const { version } = await appUpdateApi.install()
+      const { version, restart } = await appUpdateApi.install()
+      if (!restart) { setSt({ kind: 'pulled', version }); return }
       setSt({ kind: 'started', version })
+      void reloadWhenUpdated(version)
     } catch (e) {
       setSt({ kind: 'error', message: errText(e), info })
     }
@@ -671,7 +683,11 @@ function UpdateSetting() {
     case 'installing':
       detail = `Downloading ${st.info.latest}…`; label = 'Install'; action = null; break
     case 'started':
-      detail = `Installing ${st.version}; the app reopens when done`; label = 'Install'; action = null; break
+      detail = `Installing ${st.version}; the app restarts and this page reloads`; label = 'Install'; action = null; break
+    case 'pulled':
+      // Pulled into a checkout started without the launcher: nothing here
+      // can restart it.
+      detail = `Pulled ${st.version}. Restart the backend to use it`; tone = p.data.warn; label = 'Check'; action = check; break
     case 'error':
       detail = st.message; tip = st.message; tone = p.data.warn; label = 'Retry'; break
   }
@@ -680,7 +696,10 @@ function UpdateSetting() {
     <SettingRow
       inert
       title="Updates"
-      detail={<Box component="span" title={tip || undefined} sx={{ color: tone }}>{detail}</Box>}
+      // Two lines held for every state; a longer reason (why this copy
+      // cannot install) wraps on rather than being cut.
+      lines={2}
+      detail={<Box component="span" title={tip || undefined} sx={{ color: tone, transition: 'color 200ms ease' }}>{detail}</Box>}
       control={
         <MiniAction
           disabled={!action}
@@ -724,14 +743,28 @@ function SettingsButton() {
           paper: {
             'aria-label': 'Settings',
             sx: {
-              // One width, so a longer detail line (the scan time while a
-              // DUT is connected) is cut, not a wider panel.
-              width: 312,
+              // One width whatever the rows say; details wrap within it.
+              width: 268,
               bgcolor: getAppPalette(mode).paper,
               color: s.text,
               borderRadius: '10px',
               p: 1,
               mt: 0.5,
+              // The sections arrive one after another as the panel grows out
+              // of the gear. Only while open: the animation is dropped on
+              // close and so runs again on the next open (the panel is kept
+              // mounted, so a mount-time animation would run only once).
+              '@keyframes settingsIn': {
+                from: { opacity: 0, transform: 'translateY(-6px)' },
+                to: { opacity: 1, transform: 'none' },
+              },
+              ...(anchor ? {
+                '& .settings-section': { animation: 'settingsIn 280ms cubic-bezier(0.2, 0.8, 0.2, 1) both' },
+                ...Object.fromEntries([1, 2, 3, 4].map((n) => [
+                  `& .settings-section:nth-of-type(${n})`, { animationDelay: `${40 + (n - 1) * 45}ms` },
+                ])),
+              } : null),
+              [REDUCED_MOTION]: { '& .settings-section': { animation: 'none' } },
             },
           },
         }}
@@ -749,33 +782,22 @@ function SettingsButton() {
           <UpdateSetting />
         </SettingsSection>
         <SettingsSection title="Theme">
-          {/* Real menu items, so the theme can be chosen from the keyboard and
-              a screen reader hears which one is on. They were clickable rows
-              with no role or tab stop. */}
-          <MenuList dense aria-label="Theme" sx={{ py: 0 }}>
-            {THEME_OPTIONS.map((opt) => {
-              const sel = preference === opt.value
-              return (
-                <MenuItem
-                  key={opt.value}
-                  role="menuitemradio"
-                  aria-checked={sel}
-                  onClick={() => { setPreference(opt.value); setAnchor(null) }}
-                  sx={{
-                    px: 1.5, minHeight: CONTROL_H.md, borderRadius: '6px', color: s.text, gap: 1,
-                    // The hover row is the accent fill, so an accent check on
-                    // it vanished; it takes the row's text colour there.
-                    '&:hover .theme-check, &.Mui-focusVisible .theme-check': { color: 'inherit' },
-                  }}
-                >
-                  <Typography sx={{ flexGrow: 1, fontSize: 13, fontWeight: 500 }}>
-                    {opt.label}
-                  </Typography>
-                  <CheckIcon className="theme-check" sx={{ fontSize: 16, color: s.accent, visibility: sel ? 'visible' : 'hidden' }} />
-                </MenuItem>
-              )
-            })}
-          </MenuList>
+          {/* One sliding switch rather than four rows: a quarter of the
+              height, and the choice is seen beside the others. Picking one
+              leaves the panel open, so the change is seen to land. */}
+          <Box sx={{ px: 1, pt: 0.5, pb: 0.75 }}>
+            <SegmentedChoice
+              text
+              fullWidth
+              aria-label="Theme"
+              value={preference}
+              options={THEME_OPTIONS}
+              onChange={setPreference}
+            />
+            <Typography sx={{ mt: 0.75, fontSize: 12, lineHeight: '16px', color: s.textDim }}>
+              {preference === 'system' ? 'Follows Windows light or dark' : 'Used whatever Windows is set to'}
+            </Typography>
+          </Box>
         </SettingsSection>
       </Popover>
     </>

@@ -63,16 +63,27 @@ def test_release_without_installer_has_no_asset():
     assert update.parse_release(_release("2.0.0", asset=None)).asset_url is None
 
 
-def test_check_reports_newer_but_source_checkout_cannot_install(monkeypatch):
+def test_check_reports_newer_but_a_checkout_with_local_changes_cannot_install(monkeypatch):
     monkeypatch.setattr(update, "_get_json", lambda url: _release("99.0.0"))
+    monkeypatch.setattr(update, "source_blocker", lambda: "This checkout has local changes: commit or stash them, then update.")
     body = _run(app_update.check(_REQ))
     assert body.current == APP_VERSION and body.latest == "99.0.0"
     assert body.newer is True
-    # The tests run from the repo, not a frozen install.
-    assert body.can_install is False and "git" in body.reason
+    assert body.can_install is False and "local changes" in body.reason
+
+
+def test_a_clean_checkout_can_update_with_no_file_on_the_release(monkeypatch):
+    # A source checkout pulls: the release's installer and zips are not needed.
+    monkeypatch.setattr(update, "_get_json", lambda url: _release("99.0.0", asset=None))
+    monkeypatch.setattr(update, "source_blocker", lambda: None)
+    body = _run(app_update.check(_REQ))
+    assert body.can_install is True and body.reason is None
 
 
 def test_check_says_when_the_release_has_no_installer(monkeypatch):
+    # An installed copy: it updates from the release's installer.
+    monkeypatch.setattr(update.paths, "FROZEN", True)
+    monkeypatch.setattr(update, "is_installed", lambda: True)
     monkeypatch.setattr(update, "_get_json", lambda url: _release("99.0.0", asset=None))
     monkeypatch.setattr(update, "install_blocker", lambda: None)
     body = _run(app_update.check(_REQ))
@@ -88,10 +99,11 @@ def test_check_maps_github_failure_to_502(monkeypatch):
     assert e.value.status_code == 502 and "offline" in e.value.detail
 
 
-def test_install_refused_from_source():
+def test_install_refused_from_a_checkout_that_cannot_pull(monkeypatch):
+    monkeypatch.setattr(update, "source_blocker", lambda: "This checkout is on 'feat/x', not main")
     with pytest.raises(HTTPException) as e:
         _run(app_update.install(_REQ))
-    assert e.value.status_code == 409
+    assert e.value.status_code == 409 and "feat/x" in e.value.detail
 
 
 def test_install_refused_during_a_run(monkeypatch):
@@ -106,6 +118,9 @@ def test_install_refused_during_a_run(monkeypatch):
 
 
 def test_install_downloads_launches_and_exits(monkeypatch, tmp_path):
+    # An installed copy: it updates from the release's installer.
+    monkeypatch.setattr(update.paths, "FROZEN", True)
+    monkeypatch.setattr(update, "is_installed", lambda: True)
     monkeypatch.setattr(update, "install_blocker", lambda: None)
     monkeypatch.setattr(app_update, "active_run", lambda: None)
     monkeypatch.setattr(update, "_get_json", lambda url: _release("99.0.0"))
@@ -274,3 +289,84 @@ def test_swap_puts_the_old_version_back_when_it_fails(monkeypatch, tmp_path):
     assert "old version restored" in log
     assert (app / "TestConsole.exe").read_bytes() == b"old"
     assert (app / "_internal" / "lib.dll").read_bytes() == b"old"
+
+
+
+# --- A source checkout: pull, then a restart through the launcher ------------
+
+def _git(cwd, *args):
+    import subprocess
+    subprocess.run(["git", "-C", str(cwd), *args], check=True, capture_output=True, text=True)
+
+
+@pytest.fixture()
+def checkout(tmp_path, monkeypatch):
+    """A clone of a local "GitHub" on main, one commit behind it."""
+    origin, work = tmp_path / "origin.git", tmp_path / "work"
+    seed = tmp_path / "seed"
+    seed.mkdir()
+    _git(seed, "init", "-q", "-b", "main")
+    _git(seed, "config", "user.email", "t@example.invalid")
+    _git(seed, "config", "user.name", "t")
+    (seed / "app.txt").write_text("1\n")
+    _git(seed, "add", ".")
+    _git(seed, "commit", "-q", "-m", "one")
+    _git(tmp_path, "clone", "-q", "--bare", str(seed), str(origin))
+    _git(tmp_path, "clone", "-q", str(origin), str(work))
+    (seed / "app.txt").write_text("2\n")
+    _git(seed, "commit", "-q", "-am", "two")
+    _git(seed, "push", "-q", str(origin), "main")
+    monkeypatch.setattr(update, "repo_root", lambda: work)
+    return work
+
+
+def test_a_clean_checkout_on_main_pulls(checkout):
+    assert update.source_blocker() is None
+    pulled = update.pull_source()
+    assert pulled.old != pulled.new and pulled.changed == ["app.txt"]
+    assert (checkout / "app.txt").read_text() == "2\n"
+
+
+def test_local_changes_or_another_branch_are_not_pulled_over(checkout):
+    (checkout / "app.txt").write_text("mine\n")
+    assert "local changes" in update.source_blocker()
+    _git(checkout, "checkout", "-q", "--", "app.txt")
+    _git(checkout, "checkout", "-q", "-b", "feat/x")
+    assert "feat/x" in update.source_blocker()
+
+
+def test_not_a_git_checkout(tmp_path, monkeypatch):
+    monkeypatch.setattr(update, "repo_root", lambda: tmp_path)
+    assert "without git" in update.source_blocker()
+
+
+def _source_install(monkeypatch, supervised: bool):
+    monkeypatch.setattr(update, "source_blocker", lambda: None)
+    monkeypatch.setattr(app_update, "active_run", lambda: None)
+    monkeypatch.setattr(update, "_get_json", lambda url: _release("99.0.0"))
+    calls = []
+    monkeypatch.setattr(update, "pull_source", lambda: calls.append("pull"))
+    monkeypatch.setattr(update, "request_restart", lambda: calls.append("flag"))
+    monkeypatch.setattr(update, "exit_soon", lambda: calls.append("exit"))
+    monkeypatch.setattr(update, "download", lambda rel: pytest.fail("a checkout downloads nothing"))
+    monkeypatch.setenv(update.SUPERVISED_ENV, "1" if supervised else "0")
+    return _run(app_update.install(_REQ)), calls
+
+
+def test_started_by_the_launcher_it_pulls_and_asks_for_a_restart(monkeypatch):
+    out, calls = _source_install(monkeypatch, supervised=True)
+    assert out.version == "99.0.0" and out.restart is True
+    assert calls == ["pull", "flag", "exit"]
+
+
+def test_started_by_hand_it_pulls_and_leaves_the_restart_to_the_operator(monkeypatch):
+    out, calls = _source_install(monkeypatch, supervised=False)
+    assert out.restart is False and calls == ["pull"]
+
+
+def test_the_restart_flag_is_where_the_launcher_looks(tmp_path, monkeypatch):
+    monkeypatch.setattr(update, "repo_root", lambda: tmp_path)
+    update.request_restart()
+    assert (tmp_path / ".restart-requested").is_file()
+    launcher = (Path(__file__).resolve().parents[2] / "scripts" / "launch.ps1").read_text(encoding="utf-8")
+    assert "'.restart-requested'" in launcher and "TESTCONSOLE_SUPERVISED = '1'" in launcher
