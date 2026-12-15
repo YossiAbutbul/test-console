@@ -10,6 +10,8 @@ turns that heading into the version and date.
 
 ## [Unreleased]
 
+## [1.15.0] - 2026-12-15
+
 ### Added
 
 - Settings > Updates (and the "Update available" notice) now updates a copy
@@ -1290,7 +1292,8 @@ The first versioned release.
 - DESIGN.md, the user manual and the testing guide describe this release.
   Manual screenshots still show the previous design.
 
-[Unreleased]: https://github.com/YossiAbutbul/test-console/compare/v1.14.2...HEAD
+[Unreleased]: https://github.com/YossiAbutbul/test-console/compare/v1.15.0...HEAD
+[1.15.0]: https://github.com/YossiAbutbul/test-console/releases/tag/v1.15.0
 [1.14.2]: https://github.com/YossiAbutbul/test-console/releases/tag/v1.14.2
 [1.14.1]: https://github.com/YossiAbutbul/test-console/releases/tag/v1.14.1
 [1.14.0]: https://github.com/YossiAbutbul/test-console/releases/tag/v1.14.0
