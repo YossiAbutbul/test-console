@@ -466,7 +466,12 @@ def swap_command(new: Path, app: Path, parent_pid: int, no_start: bool = False) 
 def _launch_swap(new: Path, app: Path) -> None:
     flags = 0
     if sys.platform == "win32":
-        flags = subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP | subprocess.CREATE_NO_WINDOW
+        # Not DETACHED_PROCESS: Windows PowerShell started with no console at
+        # all exits at once with code 0 and runs nothing, so the app closed
+        # and never updated (v1.14.1 and v1.15.0 did exactly that).
+        # CREATE_NO_WINDOW gives it a console of its own that is never shown,
+        # which also keeps it alive when the app's own window closes.
+        flags = subprocess.CREATE_NEW_PROCESS_GROUP | subprocess.CREATE_NO_WINDOW
     subprocess.Popen(swap_command(new, app, os.getpid()), creationflags=flags, close_fds=True)
 
 

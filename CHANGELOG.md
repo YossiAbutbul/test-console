@@ -10,6 +10,14 @@ turns that heading into the version and date.
 
 ## [Unreleased]
 
+### Fixed
+
+- Install in an unzipped copy (the Rig or DUT-only zip) closed the app and
+  never updated it. The step that swaps the new files in was started in a
+  way Windows PowerShell quietly ignores; it now runs and reopens the app
+  on the new version. Copies on 1.15.0 or older need this one update done
+  by hand.
+
 ## [1.15.0] - 2026-12-15
 
 ### Added
