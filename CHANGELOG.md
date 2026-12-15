@@ -10,6 +10,8 @@ turns that heading into the version and date.
 
 ## [Unreleased]
 
+## [1.14.2] - 2026-12-15
+
 ### Fixed
 
 - LoRa Modulated sent the modem and the bandwidth in each other's places:
@@ -1262,7 +1264,8 @@ The first versioned release.
 - DESIGN.md, the user manual and the testing guide describe this release.
   Manual screenshots still show the previous design.
 
-[Unreleased]: https://github.com/YossiAbutbul/test-console/compare/v1.14.1...HEAD
+[Unreleased]: https://github.com/YossiAbutbul/test-console/compare/v1.14.2...HEAD
+[1.14.2]: https://github.com/YossiAbutbul/test-console/releases/tag/v1.14.2
 [1.14.1]: https://github.com/YossiAbutbul/test-console/releases/tag/v1.14.1
 [1.14.0]: https://github.com/YossiAbutbul/test-console/releases/tag/v1.14.0
 [1.13.0]: https://github.com/YossiAbutbul/test-console/releases/tag/v1.13.0
