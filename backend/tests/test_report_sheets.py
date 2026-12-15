@@ -149,3 +149,99 @@ def test_the_workbook_holds_the_same_sheets(store):
     summary = [r for r in wb["Summary"].iter_rows(values_only=True)]
     assert summary[0][0] == "Sonata 2 IL rev B test report"
     assert any(r[:2] == ("Run", "Test") for r in summary)
+
+
+def test_each_runs_note_is_in_the_summary_and_the_workbook(store):
+    from backend.reports.sheets import NOTE_COLUMN, build_xlsx
+    noted = cw().model_copy(update={"note": "  Shield lid off; retest after rework. "})
+    pid = report(store, noted, lte(), cw(mac="112233445566").model_copy(update={"note": "42"}))
+    rs = build_sheets(store.get(pid))
+    assert rs.summary_columns[-1] == NOTE_COLUMN
+    assert [r[-1] for r in rs.summary_rows] == ["Shield lid off; retest after rework.", "", "42"]
+
+    ws = load_workbook(io.BytesIO(build_xlsx(store.get(pid), "9.9.9")))["Summary"]
+    header = next(r for r in range(1, 30) if ws.cell(row=r, column=1).value == "Run")
+    col = [ws.cell(row=header, column=c).value for c in range(1, 12)].index(NOTE_COLUMN) + 1
+    notes = [ws.cell(row=header + i, column=col).value for i in (1, 2, 3)]
+    # Written as typed: "42" stays text, not a number.
+    assert notes == ["Shield lid off; retest after rework.", None, "42"]
+    assert ws.cell(row=header + 1, column=col).alignment.wrap_text
+
+
+def test_no_note_column_when_no_run_has_one(store):
+    from backend.reports.sheets import NOTE_COLUMN
+    rs = build_sheets(store.get(report(store, cw(), lte())))
+    assert NOTE_COLUMN not in rs.summary_columns
+    assert all(len(r) == len(rs.summary_columns) for r in rs.summary_rows)
+
+
+# --- Edits made on the page are kept and exported -----------------------------
+
+def _edited(name: str, **extra) -> dict:
+    """A sheet as FortuneSheet hands it back on a change: a cell matrix."""
+    return {
+        "name": name,
+        "data": [
+            [{"v": "MAC", "bl": 1, "bg": "#E8EEF6"}, {"v": "Measured [dBm]"}],
+            [{"v": "80E127FAA9F9"}, {"v": 13.75, "ct": {"fa": "0.00", "t": "n"}, "fc": "#C00000"}],
+            [None, {"f": "=B2*2", "v": 27.5}],
+            [{"v": "Checked by Noy", "it": 1}],
+        ],
+        "config": {"columnlen": {"0": 140}, "rowlen": {"0": 24}},
+        "frozen": {"type": "rangeBoth", "range": {"row_focus": 0, "column_focus": 0}},
+        "showGridLines": 0,
+        **extra,
+    }
+
+
+def test_an_edited_sheet_is_kept_shown_and_exported(store):
+    from backend.reports.models import SheetEditIn, SheetEditsIn
+    pid = report(store, cw(), lte())
+    rs = build_sheets(store.get(pid))
+    before = store.get(pid).updated_at
+    rs2 = run(api.save_sheet_edits(pid, SheetEditsIn(sheets=[
+        SheetEditIn(name="LoRa CW", base=rs.bases["LoRa CW"], sheet=_edited("LoRa CW")),
+    ])))
+    # Saving is not a change to the report's data: updated_at stays.
+    assert store.get(pid).updated_at == before
+    assert set(rs2.edits) == {"LoRa CW"}
+
+    wb = load_workbook(io.BytesIO(run(api.export_xlsx(pid)).body))
+    ws = wb["LoRa CW"]
+    assert ws["B2"].value == 13.75 and ws["B2"].number_format == "0.00"
+    assert ws["B3"].value == "=B2*2"            # a formula stays a formula
+    assert ws["A4"].value == "Checked by Noy" and ws["A4"].font.italic
+    assert ws["A1"].font.bold and ws["A1"].fill.fgColor.rgb.endswith("E8EEF6")
+    assert ws.freeze_panes == "B2" and ws.sheet_view.showGridLines is False
+    # Sheets not edited are written as before.
+    assert wb["LTE CW"]["A1"].value == "MAC" and wb["LTE CW"].max_row == 2
+
+
+def test_an_edit_of_data_that_has_since_changed_is_not_shown(store):
+    from backend.reports.models import SheetEditIn, SheetEditsIn
+    pid = report(store, cw(), lte())
+    base = build_sheets(store.get(pid)).bases
+    run(api.save_sheet_edits(pid, SheetEditsIn(sheets=[
+        SheetEditIn(name="LoRa CW", base=base["LoRa CW"], sheet=_edited("LoRa CW")),
+        SheetEditIn(name="LTE CW", base=base["LTE CW"], sheet=_edited("LTE CW")),
+    ])))
+    # Another LoRa run: its sheet is built afresh so the run shows; the LTE
+    # sheet's data is unchanged and keeps its edit.
+    run(api.add_entry(pid, cw(mac="112233445566")))
+    rs = build_sheets(store.get(pid))
+    assert set(rs.edits) == {"LTE CW"}
+    # And an edit sent against the old data is refused, not saved over it.
+    run(api.save_sheet_edits(pid, SheetEditsIn(sheets=[
+        SheetEditIn(name="LoRa CW", base=base["LoRa CW"], sheet=_edited("LoRa CW")),
+    ])))
+    assert "LoRa CW" not in build_sheets(store.get(pid)).edits
+
+
+def test_edits_can_be_cleared(store):
+    from backend.reports.models import SheetEditIn, SheetEditsIn
+    pid = report(store, cw())
+    base = build_sheets(store.get(pid)).bases
+    run(api.save_sheet_edits(pid, SheetEditsIn(sheets=[
+        SheetEditIn(name="Summary", base=base["Summary"], sheet=_edited("Summary")),
+    ])))
+    assert run(api.clear_sheet_edits(pid)).edits == {}

@@ -14,6 +14,8 @@ it holds one unit or ten, and a filter on it never has to be added later.
 
 from __future__ import annotations
 
+import hashlib
+import json
 from io import BytesIO
 from typing import Any
 
@@ -24,6 +26,7 @@ from openpyxl.utils import get_column_letter
 from pydantic import BaseModel
 
 from .. import workbook as wbk
+from . import fortune
 from .models import Cell, Entry, Product
 
 #: The sheet (tab) name per test slug. A slug not listed is named by its
@@ -54,6 +57,12 @@ HIDDEN_SETTINGS = {"Settle"}
 
 SUMMARY_SHEET = "Summary"
 SUMMARY_COLUMNS = ["Run", "Test", "MAC", "Unit", "Added", "Points", "Passed", "Failed", "Result"]
+#: Each run's own note, from Add to report. Last, and only when some run has
+#: one: the workbook carried no note at all, so what the operator wrote about
+#: a unit was in the printed report and nowhere in the Excel.
+NOTE_COLUMN = "Note"
+#: Wide enough for a sentence; longer notes wrap within it.
+_NOTE_W = 48
 
 #: Excel refuses these in a sheet name, and caps it at 31 characters.
 _BAD_SHEET_CHARS = set('[]:*?/\\')
@@ -81,6 +90,11 @@ class ReportSheets(BaseModel):
     summary_columns: list[str]
     summary_rows: list[list[Cell]]
     sheets: list[Sheet]
+    #: Each sheet's data fingerprint, by name: what an edit is saved against.
+    bases: dict[str, str] = {}
+    #: Sheets edited on the page whose data has not changed since, by name:
+    #: FortuneSheet's sheet JSON, shown and exported in place of the built one.
+    edits: dict[str, dict[str, Any]] = {}
 
 
 def _sheet_name(raw: str, taken: set[str]) -> str:
@@ -166,15 +180,29 @@ def build_sheets(prod: Product) -> ReportSheets:
         ("Period", (dates[0] if dates[0] == dates[-1] else f"{dates[0]} to {dates[-1]}") if dates else wbk.BLANK),
     ]
     sheet_of = {e.id: s.name for s in sheets for e in groups[s.test]}
+    with_notes = any(e.note.strip() for e in entries)
     summary_rows: list[list[Cell]] = [
         [number[e.id], sheet_of[e.id], e.dut.mac or "", unit_label(e), _added(e),
          e.summary.points, e.summary.passed, e.summary.failed, e.summary.result]
+        + ([e.note.strip()] if with_notes else [])
         for e in entries
     ]
+    summary_columns = SUMMARY_COLUMNS + ([NOTE_COLUMN] if with_notes else [])
+    bases = {SUMMARY_SHEET: _fingerprint([prod.name, facts, summary_columns, summary_rows])}
+    for s in sheets:
+        bases[s.name] = _fingerprint([s.columns, s.rows])
+    edits = {n: e.sheet for n, e in prod.sheet_edits.items() if bases.get(n) == e.base}
     return ReportSheets(
         product=prod.name, notes=prod.notes, facts=facts,
-        summary_columns=SUMMARY_COLUMNS, summary_rows=summary_rows, sheets=sheets,
+        summary_columns=summary_columns,
+        summary_rows=summary_rows, sheets=sheets, bases=bases, edits=edits,
     )
+
+
+def _fingerprint(data: Any) -> str:
+    """What a sheet was built from, so an edit is known to be of this data."""
+    raw = json.dumps(data, default=str, separators=(",", ":"), ensure_ascii=False)
+    return hashlib.sha256(raw.encode()).hexdigest()[:32]
 
 
 # --- workbook --------------------------------------------------------------
@@ -207,7 +235,9 @@ def _write_table(ws: Any, columns: list[str], rows: list[list[Cell]], top: int) 
         for c, v in enumerate(row, start=1):
             # Not MAC: an all-digit MAC is an id, and "001122334455" would
             # lose its leading zeros.
-            wbk.write_cell(ws, r, c, v if columns[c - 1] == "MAC" else as_number(v), columns[c - 1])
+            # Nor a note: "42" written as a note is what was written.
+            keep = columns[c - 1] in ("MAC", NOTE_COLUMN)
+            wbk.write_cell(ws, r, c, v if keep else as_number(v), columns[c - 1])
             if columns[c - 1] in _CONTEXT:
                 ws.cell(row=r, column=c).font = wbk.MUTED_FONT
     wbk.style_body(ws, top + 1, top + len(rows), len(columns))
@@ -217,6 +247,11 @@ def _write_table(ws: Any, columns: list[str], rows: list[list[Cell]], top: int) 
     for name, width in _WIDE.items():
         if name in columns:
             ws.column_dimensions[get_column_letter(columns.index(name) + 1)].width = width
+    if NOTE_COLUMN in columns:
+        c = columns.index(NOTE_COLUMN) + 1
+        ws.column_dimensions[get_column_letter(c)].width = _NOTE_W
+        for r in range(top + 1, top + len(rows) + 1):
+            ws.cell(row=r, column=c).alignment = Alignment(wrap_text=True, vertical="top")
     last = top + len(rows)
     if columns:
         ws.auto_filter.ref = f"A{top}:{get_column_letter(len(columns))}{max(last, top)}"
@@ -246,6 +281,25 @@ def build_xlsx(prod: Product, app_version: str) -> bytes:
     wb = Workbook()
     ws = wb.active
     ws.title = SUMMARY_SHEET
+    if SUMMARY_SHEET in rs.edits:
+        fortune.write_sheet(ws, rs.edits[SUMMARY_SHEET])
+    else:
+        _write_summary(ws, rs, app_version)
+    for s in rs.sheets:
+        ws = wb.create_sheet(s.name)
+        if s.name in rs.edits:
+            fortune.write_sheet(ws, rs.edits[s.name])
+            continue
+        _write_table(ws, s.columns, s.rows, 1)
+        # Header and the MAC column stay in view on a wide table.
+        ws.freeze_panes = "B2"
+
+    buf = BytesIO()
+    wb.save(buf)
+    return buf.getvalue()
+
+
+def _write_summary(ws: Any, rs: ReportSheets, app_version: str) -> None:
     title = ws.cell(row=1, column=1, value=f"{rs.product} test report")
     title.font = TITLE_FONT
     title.alignment = Alignment(vertical="center")
@@ -263,13 +317,3 @@ def build_xlsx(prod: Product, app_version: str) -> bytes:
     # The facts' labels sit over the narrow Run column.
     ws.column_dimensions["A"].width = max(ws.column_dimensions["A"].width or 0, 14)
     ws.freeze_panes = f"A{top + 1}"
-
-    for s in rs.sheets:
-        ws = wb.create_sheet(s.name)
-        _write_table(ws, s.columns, s.rows, 1)
-        # Header and the MAC column stay in view on a wide table.
-        ws.freeze_panes = "B2"
-
-    buf = BytesIO()
-    wb.save(buf)
-    return buf.getvalue()

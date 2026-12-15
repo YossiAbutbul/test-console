@@ -17,7 +17,7 @@ from typing import Optional
 
 from ..paths import data_root
 from .models import (
-    Block, Entry, EntryIn, EntrySummary, Product, ProductIn, ProductListItem, ProductPatch, ReportStyle,
+    Block, Entry, EntryIn, EntrySummary, Product, ProductIn, ProductListItem, ProductPatch, ReportStyle, SheetEdit,
     Template, TemplateIn, default_blocks,
 )
 
@@ -104,6 +104,23 @@ class ReportStore:
             if patch.notes is not None:
                 prod.notes = patch.notes
             prod.updated_at = _now()
+            self._write(prod)
+            return prod
+
+    def save_sheet_edits(self, pid: str, edits: dict[str, SheetEdit]) -> Product:
+        """Upsert edited sheets by name. Not a change to the report's data,
+        so `updated_at` stays: the page keys its grid on the data, and a
+        save while typing must not rebuild the grid under the cursor."""
+        with _lock:
+            prod = self._read(pid)
+            prod.sheet_edits.update(edits)
+            self._write(prod)
+            return prod
+
+    def clear_sheet_edits(self, pid: str) -> Product:
+        with _lock:
+            prod = self._read(pid)
+            prod.sheet_edits = {}
             self._write(prod)
             return prod
 

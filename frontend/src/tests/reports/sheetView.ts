@@ -180,5 +180,11 @@ export function toWorkbook(rs: ReportSheets): Sheet[] {
     const t: Table = { columns: s.columns, rows: s.rows, top: 0 }
     sheets.push(sheetOf(s.name, i + 1, t, tableCells(t), columnWidths(t)))
   })
-  return sheets
+  // A sheet the operator edited is drawn as they left it (sheetEdits.ts).
+  // Its place, id and the A1 selection stay the built sheet's.
+  return sheets.map((s) => {
+    const edited = rs.edits?.[s.name] as Partial<Sheet> | undefined
+    return edited ? { ...s, ...edited, name: s.name, id: s.id, order: s.order, status: s.status,
+      luckysheet_select_save: s.luckysheet_select_save } : s
+  })
 }

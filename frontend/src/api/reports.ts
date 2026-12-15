@@ -125,6 +125,18 @@ export interface ReportSheets {
   summary_columns: string[]
   summary_rows: ReportCell[][]
   sheets: ReportSheet[]
+  /** Each sheet's data fingerprint, by name: what an edit is saved against. */
+  bases: Record<string, string>
+  /** Sheets edited on the page whose data is unchanged since, by name:
+   *  FortuneSheet's own sheet, drawn and exported in place of the built one. */
+  edits: Record<string, Record<string, unknown>>
+}
+
+/** One edited sheet, sent to be kept (backend/reports/models.py SheetEditIn). */
+export interface SheetEditIn {
+  name: string
+  base: string
+  sheet: Record<string, unknown>
 }
 
 /** "Fail" if any point failed, "Pass" if any was judged and none failed. */
@@ -163,6 +175,11 @@ export const reportsApi = {
   reorder: (id: string, ids: string[]) => http<ReportProduct>(`/reports/${id}/entries/order`, json({ ids }, 'PUT')),
   sheets: (id: string) => http<ReportSheets>(`/reports/${id}/sheets`),
   exportXlsx: (id: string) => httpBlob(`/reports/${id}/export.xlsx`),
+  /** Keep sheets as edited on the page; they are drawn and exported so. */
+  saveSheetEdits: (id: string, sheets: SheetEditIn[]) =>
+    http<ReportSheets>(`/reports/${id}/sheet-edits`, json({ sheets }, 'PUT')),
+  /** Back to the report's own tables. */
+  clearSheetEdits: (id: string) => http<ReportSheets>(`/reports/${id}/sheet-edits`, { method: 'DELETE' }),
   /** The Compare page's tables and graphs as a workbook
    *  (backend/reports/compare.py): built here, laid out there. */
   compareXlsx: (body: { title: string; sheets: CompareWorkbookSheet[] }) =>

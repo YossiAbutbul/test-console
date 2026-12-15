@@ -31,22 +31,32 @@ class Modem(IntEnum):
 
 @dataclass
 class LoraModulatedParams:
-    bandwidth: int          # uint8: 0=125k, 1=250k, 2=500k (FSK must be 0)
+    """Wire order: modem (u8), freq (u32), power (u8), bandwidth (u32),
+    datarate (u32) -- not the order the fields are listed in here.
+
+    The modem leads and the bandwidth is the wide field. This had them the
+    other way round, which no test could see: the one test sent 1 for both.
+    On the DUT a LoRa 125 kHz request went out as modem 0 (FSK) with
+    bandwidth 1. Checked against frames from the vendor's own tool
+    (test_device_encoding.py pins two of them byte for byte).
+    """
+
+    bandwidth: int          # uint32 LE: 0=125k, 1=250k, 2=500k (FSK must be 0)
     freq_hz: int            # uint32 LE
     power_dbm: int          # uint8
-    modem: Modem            # uint32 LE
+    modem: Modem            # uint8: 0=FSK, 1=LoRa
     datarate: int           # uint32 LE: 6..12 for LoRa SF; bps for FSK
 
     def encode(self) -> bytes:
-        check_u8("bandwidth", self.bandwidth)
+        check_u32("bandwidth", self.bandwidth)
         check_u32("freq_hz", self.freq_hz)
         check_u8("power_dbm", self.power_dbm)
         check_u32("datarate", self.datarate)
         payload = (
-            bytes([self.bandwidth])
+            bytes([int(self.modem)])
             + self.freq_hz.to_bytes(4, "little")
             + bytes([self.power_dbm])
-            + int(self.modem).to_bytes(4, "little")
+            + self.bandwidth.to_bytes(4, "little")
             + self.datarate.to_bytes(4, "little")
         )
         return pack_frame(OPCODE_LORA_MODULATED, payload)

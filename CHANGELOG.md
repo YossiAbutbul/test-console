@@ -10,6 +10,22 @@ turns that heading into the version and date.
 
 ## [Unreleased]
 
+### Fixed
+
+- LoRa Modulated sent the modem and the bandwidth in each other's places:
+  the DUT was asked for FSK with bandwidth 1 when LoRa 125 kHz was chosen.
+  The frame now matches the vendor tool's byte for byte (two captured frames
+  are pinned in the tests).
+- A report's Excel export now carries each run's note (the Note from Add to
+  report, as for a Test Sequence run) in a Note column on the Summary sheet;
+  it had none anywhere.
+- Edits on the Product Reports page's spreadsheet were a scratch pad: gone
+  on the next visit and never in the export. Each edited sheet is now kept
+  with the report as it is left (values, formulas, colours, fonts, widths,
+  inserted rows, merges) and "Export Excel" writes it as shown. A sheet
+  whose runs change afterwards is built afresh so the new run shows; the
+  report's menu has "Undo all edits…".
+
 ## [1.14.1] - 2026-12-15
 
 ### Changed

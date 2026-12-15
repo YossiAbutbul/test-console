@@ -17,7 +17,7 @@ from fastapi.responses import FileResponse
 
 from ..reports.models import (
     ApplyTemplate, BlocksIn, Entry, EntryIn, EntryOrder, Product, ProductIn, ProductListItem, ProductPatch,
-    ReportStyle, Template, TemplateIn,
+    ReportStyle, SheetEdit, SheetEditsIn, Template, TemplateIn,
 )
 from ..reports import store as store_mod
 from ..reports.compare import CompareWorkbookIn, ImportedRun, build_compare_xlsx, parse_results_xlsx
@@ -216,6 +216,29 @@ async def compare_import(request: Request, name: str = "") -> list[ImportedRun]:
 async def report_sheets(pid: str) -> ReportSheets:
     """The report as the page draws it and the workbook holds it: one sheet
     per test type (backend/reports/sheets.py)."""
+    return build_sheets(_get(pid))
+
+
+@router.put("/{pid}/sheet-edits", response_model=ReportSheets)
+async def save_sheet_edits(pid: str, body: SheetEditsIn) -> ReportSheets:
+    """Keep sheets as edited on the page. A sheet whose data has changed
+    since it was opened (another run added from another page) is not kept:
+    its base no longer matches, and saving it would hide that run."""
+    bases = build_sheets(_get(pid)).bases
+    now = datetime.now().isoformat(timespec="seconds")
+    keep = {
+        s.name: SheetEdit(base=s.base, sheet=s.sheet, saved_at=now)
+        for s in body.sheets if bases.get(s.name) == s.base
+    }
+    if keep:
+        store.save_sheet_edits(pid, keep)
+    return build_sheets(_get(pid))
+
+
+@router.delete("/{pid}/sheet-edits", response_model=ReportSheets)
+async def clear_sheet_edits(pid: str) -> ReportSheets:
+    _get(pid)
+    store.clear_sheet_edits(pid)
     return build_sheets(_get(pid))
 
 

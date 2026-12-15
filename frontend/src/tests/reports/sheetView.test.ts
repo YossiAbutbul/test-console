@@ -18,6 +18,8 @@ const rs: ReportSheets = {
       columns: ['MAC', 'EARFCN'], rows: [['AABBCCDDEEFF', 18900]],
     },
   ],
+  bases: { Summary: 's0', 'LoRa CW': 's1', 'LTE CW': 's2' },
+  edits: {},
 }
 
 describe('sheet cells', () => {

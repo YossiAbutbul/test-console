@@ -8,9 +8,10 @@
  * results, so rows from different units or settings sit side by side. The
  * first sheet is the Summary: the product's facts and one row per run.
  *
- * The grid is FortuneSheet, read-only: column letters, row numbers, the
- * formula bar and the sheet tabs along the bottom, because the operator asked
- * for a page that looks like Excel. Runs are removed from the report's menu.
+ * The grid is FortuneSheet: column letters, row numbers, the formula bar and
+ * the sheet tabs along the bottom, because the operator asked for a page
+ * that looks like Excel. What is edited in it is kept with the report and
+ * exported as it is (sheetEdits.ts). Runs are removed from the report's menu.
  *
  * This replaced the Word document editor. A report's stored layout (its
  * blocks) is kept untouched in its file, so nothing an older report held is
@@ -18,7 +19,7 @@
  *
  * Runs still arrive from each test's "Add to report" (components/reports).
  */
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react'
 import {
   Box, Button, ButtonBase, Divider, IconButton, ListItemIcon, ListItemText, ListSubheader, Menu, MenuItem,
   Stack, Tooltip, Typography,
@@ -29,6 +30,7 @@ import ChevronIcon from '@mui/icons-material/ExpandMoreRounded'
 import CheckIcon from '@mui/icons-material/CheckRounded'
 import DeleteIcon from '@mui/icons-material/DeleteRounded'
 import RemoveRunIcon from '@mui/icons-material/PlaylistRemoveRounded'
+import UndoIcon from '@mui/icons-material/UndoRounded'
 import GridIcon from '@mui/icons-material/GridOnRounded'
 import CompareIcon from '@mui/icons-material/StackedLineChartRounded'
 import { ExcelIcon } from '../../ui/ExcelIcon'
@@ -37,7 +39,9 @@ import '@fortune-sheet/react/dist/index.css'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { PageHeader } from '../../components/PageHeader'
 import { LabeledField } from '../../components/LabeledField'
-import { entryResult, reportsApi, type ReportEntry, type ReportSheets } from '../../api/reports'
+import { entryResult, reportsApi, type ReportEntry, type ReportSheets, type SheetEditIn } from '../../api/reports'
+import type { Sheet } from '@fortune-sheet/core'
+import { editProjection, packSheet } from './sheetEdits'
 import { saveBlob } from '../../lib/download'
 import { useNotify } from '../../context/NotifyContext'
 import { usePersistedState } from '../../store/persistent'
@@ -49,7 +53,7 @@ import { EXCEL_SX } from './sheetChrome'
 import { CompareDialog } from './CompareDialog'
 import { comparableTests } from './compareRuns'
 
-type Dialog = null | 'new' | 'rename' | 'delete' | 'runs' | 'compare' | { removeRun: ReportEntry }
+type Dialog = null | 'new' | 'rename' | 'delete' | 'runs' | 'compare' | 'reset' | { removeRun: ReportEntry }
 
 export function ReportsPage({ protocol, group }: TestPageProps) {
   const qc = useQueryClient()
@@ -110,13 +114,32 @@ export function ReportsPage({ protocol, group }: TestPageProps) {
     onSuccess: (p) => { refresh(p.id); setDialog(p.entries.length ? 'runs' : null) },
     onError: (e: Error) => error(`Could not remove the run: ${e.message}`),
   })
+  // The grid's pending save, run before an export so the file has the last
+  // edit even when it was made a moment ago.
+  const flushEdits = useRef<(() => Promise<void>) | null>(null)
   const exportXlsx = useMutation({
-    mutationFn: () => reportsApi.exportXlsx(selectedId),
+    mutationFn: async () => {
+      await flushEdits.current?.()
+      return reportsApi.exportXlsx(selectedId)
+    },
     onSuccess: async ({ blob, filename }) => {
       if ((await saveBlob(blob, filename)) === 'saved') success(`Saved ${filename}`)
     },
     onError: (e: Error) => error(`Excel export failed: ${e.message}`),
   })
+
+  const resetEdits = useMutation({
+    mutationFn: () => reportsApi.clearSheetEdits(selectedId),
+    onSuccess: (next) => {
+      qc.setQueryData(['report', selectedId, 'sheets'], next)
+      // Same data, so the grid's key would not change: drawn afresh by hand.
+      setResets((n) => n + 1)
+      setDialog(null)
+    },
+    onError: (e: Error) => error(`Could not undo the edits: ${e.message}`),
+  })
+  const [resets, setResets] = useState(0)
+  const edited = rs ? Object.keys(rs.edits ?? {}).length > 0 : false
 
   const removing = typeof dialog === 'object' && dialog !== null ? dialog.removeRun : null
 
@@ -165,6 +188,7 @@ export function ReportsPage({ protocol, group }: TestPageProps) {
                     {entries.length} run{entries.length === 1 ? '' : 's'}
                     {' · '}{units} unit{units === 1 ? '' : 's'}
                     {' · '}{rs?.sheets.length ?? 0} test type{rs?.sheets.length === 1 ? '' : 's'}
+                    {edited ? ' · edited' : ''}
                   </Typography>
                 </Box>
                 <ChevronIcon sx={{ fontSize: 20, color: 'text.secondary' }} />
@@ -190,7 +214,14 @@ export function ReportsPage({ protocol, group }: TestPageProps) {
             ) : !rs || !prod ? (
               <Typography sx={{ ...TEXT.label, color: 'text.secondary' }}>Loading…</Typography>
             ) : (
-              <SheetGrid rs={rs} version={`${prod.id}:${prod.updated_at}`} />
+              <SheetGrid
+                // The data, not updated_at: saving an edit changes neither,
+                // so the grid is not rebuilt under the cursor while typing.
+                key={`${prod.id}:${Object.values(rs.bases ?? {}).join(',')}:${resets}`}
+                pid={prod.id} rs={rs} flushRef={flushEdits}
+                onSaved={(next) => qc.setQueryData(['report', prod.id, 'sheets'], next)}
+                onSaveError={(m) => error(`Your edits could not be saved: ${m}`)}
+              />
             )}
           </Stack>
         )}
@@ -216,6 +247,9 @@ export function ReportsPage({ protocol, group }: TestPageProps) {
         </MenuItem>
         <MenuItem disabled={!prod} onClick={() => { setMenu(null); setDialog('rename') }}>
           <ListItemIcon><TitleIcon fontSize="small" /></ListItemIcon>Rename…
+        </MenuItem>
+        <MenuItem disabled={!edited} onClick={() => { setMenu(null); setDialog('reset') }}>
+          <ListItemIcon><UndoIcon fontSize="small" /></ListItemIcon>Undo all edits…
         </MenuItem>
         <Divider />
         <MenuItem disabled={!prod} onClick={() => { setMenu(null); setDialog('delete') }} sx={{ color: 'error.main' }}>
@@ -246,6 +280,13 @@ export function ReportsPage({ protocol, group }: TestPageProps) {
       >
         "{prod?.name}" and its {entries.length} run{entries.length === 1 ? '' : 's'} will be deleted.
         This cannot be undone. Workbooks already exported are not affected.
+      </Confirm>
+      <Confirm
+        open={dialog === 'reset'} title="Undo all edits?" pending={resetEdits.isPending}
+        onClose={() => setDialog(null)} onConfirm={() => resetEdits.mutate()}
+      >
+        Every sheet goes back to the report's own tables: what was typed, coloured or inserted on
+        them is dropped. The runs themselves are not affected.
       </Confirm>
       <Confirm
         open={!!removing} title="Remove this run?" pending={removeRun.isPending}
@@ -279,11 +320,70 @@ const HEADER_MENU = [
   'set-row-height', 'set-column-width', '|', 'clear', 'sort', 'orderAZ', 'orderZA',
 ]
 
-/** The report's sheets in a read-only spreadsheet. FortuneSheet takes its
- *  data once, when it mounts, so a new version of the report (a run added or
- *  removed, another report opened) mounts a fresh one. */
-function SheetGrid({ rs, version }: { rs: ReportSheets; version: string }) {
-  const data = useMemo(() => toWorkbook(rs), [rs])
+/** How long typing pauses before the sheet is saved. */
+const SAVE_AFTER_MS = 800
+
+/** The report's sheets as a spreadsheet. FortuneSheet takes its data once,
+ *  when it mounts, so a new version of the report's data (a run added or
+ *  removed, another report opened) mounts a fresh one (the caller's key).
+ *  Edits are saved as they are made, a moment after typing pauses. */
+function SheetGrid({ pid, rs, flushRef, onSaved, onSaveError }: {
+  pid: string
+  rs: ReportSheets
+  flushRef: MutableRefObject<(() => Promise<void>) | null>
+  onSaved: (next: ReportSheets) => void
+  onSaveError: (message: string) => void
+}) {
+  // Once per mount: a save updates the cached sheets, and handing the grid
+  // new data then would reset it.
+  const [data] = useState(() => toWorkbook(rs))
+  const [bases] = useState(() => rs.bases ?? {})
+  // What each sheet was last saved (or opened) as, so only a real change is
+  // sent: opening a report and clicking around saves nothing.
+  const saved = useRef(new Map(data.map((s) => [s.name, editProjection(s)])))
+  const pending = useRef<Sheet[] | null>(null)
+  const timer = useRef<number | undefined>(undefined)
+  const cb = useRef({ onSaved, onSaveError })
+  useEffect(() => { cb.current = { onSaved, onSaveError } })
+
+  const flush = useCallback(async () => {
+    window.clearTimeout(timer.current)
+    const sheets = pending.current
+    pending.current = null
+    if (!sheets) return
+    const changed: SheetEditIn[] = []
+    const marks: Array<[string, string]> = []
+    for (const s of sheets) {
+      const p = editProjection(s)
+      if (bases[s.name] && saved.current.get(s.name) !== p) {
+        changed.push({ name: s.name, base: bases[s.name], sheet: packSheet(s) })
+        marks.push([s.name, p])
+      }
+    }
+    if (!changed.length) return
+    try {
+      const next = await reportsApi.saveSheetEdits(pid, changed)
+      for (const [n, p] of marks) saved.current.set(n, p)
+      cb.current.onSaved(next)
+    } catch (e) {
+      cb.current.onSaveError(e instanceof Error ? e.message : String(e))
+    }
+  }, [pid, bases])
+
+  useEffect(() => {
+    flushRef.current = flush
+    return () => {
+      // Leaving the report (or the page) with a save still waiting: made now.
+      if (flushRef.current === flush) flushRef.current = null
+      void flush()
+    }
+  }, [flush, flushRef])
+
+  const onChange = useCallback((sheets: Sheet[]) => {
+    pending.current = sheets
+    window.clearTimeout(timer.current)
+    timer.current = window.setTimeout(() => { void flush() }, SAVE_AFTER_MS)
+  }, [flush])
   // FortuneSheet sizes its canvas from the window, on the window's resize
   // event only: a pane opening beside the page, or the sidebar folding, left
   // the grid drawn at its old width. Its box changing size is told to it as
@@ -313,12 +413,11 @@ function SheetGrid({ rs, version }: { rs: ReportSheets; version: string }) {
       ...EXCEL_SX,
     }}>
       <Workbook
-        key={version}
         data={data}
+        onChange={onChange}
         // Works like Excel: select, copy, sort, filter, type a formula,
-        // format, resize. A scratch pad over the report: nothing typed here is
-        // saved, and the next version of the report (or a reload) starts
-        // from its data again.
+        // format, resize. Kept with the report and exported as edited; a
+        // sheet whose runs change is built afresh (backend/reports/sheets.py).
         allowEdit
         showToolbar
         showFormulaBar

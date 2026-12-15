@@ -9,7 +9,7 @@ report and an export of the same run read alike.
 
 from __future__ import annotations
 
-from typing import Literal, Optional, Union
+from typing import Any, Literal, Optional, Union
 
 from pydantic import BaseModel, Field
 
@@ -180,6 +180,31 @@ class ProductPatch(BaseModel):
     notes: Optional[str] = Field(default=None, max_length=4000)
 
 
+class SheetEdit(BaseModel):
+    """One sheet as the operator left it on the Reports page: FortuneSheet's
+    own sheet (cells, formulas, formats, widths, inserted rows), kept whole
+    and opaque, so the page reopens it as it was and the export writes it.
+
+    `base` is the fingerprint of the report data the sheet was built from
+    (sheets.py). The edit stands only while that data is unchanged: a run
+    added to this sheet's test changes it, and the sheet is then built
+    afresh rather than shown without the new run."""
+
+    base: str = Field(..., max_length=80)
+    sheet: dict[str, Any]
+    saved_at: str = ""
+
+
+class SheetEditIn(BaseModel):
+    name: str = Field(..., min_length=1, max_length=40)
+    base: str = Field(..., max_length=80)
+    sheet: dict[str, Any]
+
+
+class SheetEditsIn(BaseModel):
+    sheets: list[SheetEditIn] = Field(..., max_length=60)
+
+
 class Product(BaseModel):
     id: str
     name: str
@@ -190,6 +215,8 @@ class Product(BaseModel):
     #: The report's layout. Reports from before layouts were editable have
     #: none, and print as default_blocks() until first edited.
     blocks: list[Block] = Field(default_factory=default_blocks)
+    #: Sheets edited on the Reports page, by sheet name.
+    sheet_edits: dict[str, SheetEdit] = Field(default_factory=dict)
 
 
 class ProductListItem(BaseModel):
