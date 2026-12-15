@@ -10,6 +10,8 @@ turns that heading into the version and date.
 
 ## [Unreleased]
 
+## [1.14.0] - 2026-12-15
+
 ### Changed
 
 - A copy unzipped from a release zip (Rig or DUT-only) now updates itself
@@ -1236,7 +1238,8 @@ The first versioned release.
 - DESIGN.md, the user manual and the testing guide describe this release.
   Manual screenshots still show the previous design.
 
-[Unreleased]: https://github.com/YossiAbutbul/test-console/compare/v1.13.0...HEAD
+[Unreleased]: https://github.com/YossiAbutbul/test-console/compare/v1.14.0...HEAD
+[1.14.0]: https://github.com/YossiAbutbul/test-console/releases/tag/v1.14.0
 [1.13.0]: https://github.com/YossiAbutbul/test-console/releases/tag/v1.13.0
 [1.12.1]: https://github.com/YossiAbutbul/test-console/releases/tag/v1.12.1
 [1.12.0]: https://github.com/YossiAbutbul/test-console/releases/tag/v1.12.0
