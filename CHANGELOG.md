@@ -10,6 +10,15 @@ turns that heading into the version and date.
 
 ## [Unreleased]
 
+### Changed
+
+- A copy unzipped from a release zip (Rig or DUT-only) now updates itself
+  from Settings > Updates and the "Update available" notice, like an
+  installed one: it downloads its own flavour's zip, checks it, and swaps the
+  files in place when the app closes, then reopens it. Same folder, same
+  shortcut. Before, it could only open the release page. If the swap fails
+  the old version is put back (`update.log` in the data folder says why).
+
 ## [1.13.0] - 2026-12-14
 
 ### Fixed

@@ -8,10 +8,15 @@ stopping this process so the installer can replace its files. The installer
 starts the new version when it is done (`/UPDATE=1`, see
 packaging/installer/TestConsole.iss).
 
-Only an *installed* copy can update itself. From a source checkout the answer
-is `git pull`, and a copy unzipped from the DUT-only bundle has no installer
-record to upgrade; both are told so rather than offered a button that would
-install a second copy somewhere else.
+A copy unzipped from a release zip (the Rig or DUT-only bundle) updates
+itself too, from the same flavour's zip on the release: downloaded, checked,
+unpacked beside the app, and swapped in by a small script once this process
+has stopped (`_SWAP_PS1`). The operator kept unzipping each version into a new
+folder and remaking the desktop shortcut, because that copy could only point
+at the release page.
+
+From a source checkout the answer is `git pull`, and it is told so rather than
+offered a button.
 """
 
 from __future__ import annotations
@@ -19,6 +24,7 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+import os
 import re
 import signal
 import subprocess
@@ -28,10 +34,11 @@ import threading
 import time
 import urllib.error
 import urllib.request
-from dataclasses import dataclass
+import zipfile
+from dataclasses import dataclass, field
 from pathlib import Path
 
-from . import paths
+from . import capabilities, paths
 
 log = logging.getLogger(__name__)
 
@@ -41,6 +48,11 @@ LATEST_URL = f"https://api.github.com/repos/{REPO}/releases/latest"
 #: The release asset an installed copy updates from. Must match
 #: OutputBaseFilename in TestConsole.iss when built with /DAppOnly.
 ASSET_NAME = "TestConsole-Update-{version}.exe"
+#: What an unzipped copy updates from, by flavour. Must match the names
+#: scripts/publish-release.ps1 gives them (-RigBundle, -Bundle).
+RIG_ZIP_NAME = "TestConsole-Rig-{version}.zip"
+DUT_ZIP_NAME = "TestConsole-DUT-only-{version}.zip"
+EXE_NAME = "TestConsole.exe"
 
 #: Long enough that reopening Settings does not spend the anonymous API's
 #: 60-requests-an-hour allowance; short enough that a release published while
@@ -56,6 +68,15 @@ class UpdateError(Exception):
 
 
 @dataclass(frozen=True)
+class Asset:
+    name: str
+    url: str
+    size: int | None
+    #: As Release.asset_sha256.
+    sha256: str | None
+
+
+@dataclass(frozen=True)
 class Release:
     version: str
     url: str
@@ -66,6 +87,8 @@ class Release:
     #: Hex SHA-256 from GitHub's own `digest` field. Releases from before
     #: GitHub recorded digests have none; then only the size is checked.
     asset_sha256: str | None
+    #: Every file on the release, by name: an unzipped copy picks its zip here.
+    assets: dict[str, Asset] = field(default_factory=dict)
 
 
 def parse_version(text: str) -> tuple[int, int, int] | None:
@@ -82,6 +105,12 @@ def parse_release(data: dict) -> Release:
     version = str(data.get("tag_name", "")).lstrip("v")
     if parse_version(version) is None:
         raise UpdateError(f"The latest release is tagged {data.get('tag_name')!r}, not a version.")
+    assets: dict[str, Asset] = {}
+    for a in data.get("assets") or []:
+        if a.get("name") and a.get("browser_download_url"):
+            d = a.get("digest") or ""
+            assets[a["name"]] = Asset(a["name"], a["browser_download_url"], a.get("size"),
+                                      d[7:].lower() if d.startswith("sha256:") else None)
     want = ASSET_NAME.format(version=version)
     asset = next((a for a in data.get("assets") or [] if a.get("name") == want), None)
     digest = (asset or {}).get("digest") or ""
@@ -93,6 +122,7 @@ def parse_release(data: dict) -> Release:
         asset_url=(asset or {}).get("browser_download_url"),
         asset_size=(asset or {}).get("size"),
         asset_sha256=digest[7:].lower() if digest.startswith("sha256:") else None,
+        assets=assets,
     )
 
 
@@ -130,32 +160,73 @@ def latest_release(force: bool = False) -> Release:
         return rel
 
 
+def app_dir() -> Path:
+    return Path(sys.executable).parent
+
+
+def is_installed() -> bool:
+    """Installed by the Setup, rather than unzipped. Inno Setup leaves its
+    uninstaller beside the app it installed; an unzipped bundle has none."""
+    return (app_dir() / "unins000.exe").is_file()
+
+
+def asset_for(rel: Release) -> Asset | None:
+    """The file on `rel` this copy updates from, or None if it has none.
+
+    The installer for an installed copy (and from source, where nothing is
+    installed and the tests run). For an unzipped copy, the zip of its own
+    flavour: a Rig copy must not be replaced by the DUT-only build, which
+    would silently drop every instrument. The flavour is what is bundled, as
+    capabilities.py decides it, not the folder's name, which is the
+    operator's to change.
+    """
+    if not paths.FROZEN or is_installed():
+        if not rel.asset_url:
+            return None
+        return Asset(ASSET_NAME.format(version=rel.version), rel.asset_url, rel.asset_size, rel.asset_sha256)
+    name = (RIG_ZIP_NAME if capabilities.rig_packages_present() else DUT_ZIP_NAME).format(version=rel.version)
+    return rel.assets.get(name)
+
+
+def missing_asset_reason(rel: Release) -> str:
+    if not paths.FROZEN or is_installed():
+        return f"Release {rel.version} has no installer attached. Download it from the release page."
+    which = "Rig" if capabilities.rig_packages_present() else "DUT-only"
+    return f"Release {rel.version} has no {which} zip attached. Download it from the release page."
+
+
 def install_blocker() -> str | None:
     """Why this copy cannot update itself, or None if it can."""
     if not paths.FROZEN:
         return "Running from source: pull from git and restart the backend."
     if sys.platform != "win32":
         return "Updating in place is only supported on Windows."
-    # Inno Setup leaves its uninstaller beside the app it installed; an
-    # unzipped bundle has none, and the update installer would put a second
-    # copy in Program Files rather than replace this one.
-    if not (Path(sys.executable).parent / "unins000.exe").is_file():
-        return "This copy was not installed with the installer. Download the new version from the release page."
+    if is_installed():
+        return None
+    # An unzipped copy replaces its own files, so it needs to be able to
+    # write beside itself: not so under Program Files without admin rights.
+    probe = app_dir() / ".update-write-check"
+    try:
+        probe.write_bytes(b"")
+        probe.unlink()
+    except OSError:
+        return f"This folder cannot be written to ({app_dir()}). Move the app to a folder you own, or install it with the Setup."
     return None
 
 
 def download(rel: Release, dest_dir: Path | None = None) -> Path:
-    """Fetch the update installer and check it is the file GitHub published."""
-    if not rel.asset_url:
-        raise UpdateError(f"Release {rel.version} has no installer attached. Download it from the release page.")
+    """Fetch this copy's update file and check it is the one GitHub published."""
+    asset = asset_for(rel)
+    if asset is None:
+        raise UpdateError(missing_asset_reason(rel))
     dest_dir = dest_dir or Path(tempfile.gettempdir()) / "TestConsole-update"
     dest_dir.mkdir(parents=True, exist_ok=True)
-    dest = dest_dir / ASSET_NAME.format(version=rel.version)
+    dest = dest_dir / asset.name
     part = dest.with_suffix(".part")
     h = hashlib.sha256()
     size = 0
     try:
-        with urllib.request.urlopen(_request(rel.asset_url, "application/octet-stream"), timeout=_TIMEOUT_S) as r, \
+        with urllib.request.urlopen(_request(asset.url, "application/octet-stream"), timeout=_TIMEOUT_S) as r, \
                 open(part, "wb") as f:
             while chunk := r.read(1 << 16):
                 f.write(chunk)
@@ -166,17 +237,26 @@ def download(rel: Release, dest_dir: Path | None = None) -> Path:
         raise UpdateError(f"Download failed: {getattr(e, 'reason', e)}") from e
     # A truncated or substituted file would otherwise be run with admin
     # rights, which is the one thing this must never do.
-    if rel.asset_size is not None and size != rel.asset_size:
+    if asset.size is not None and size != asset.size:
         part.unlink(missing_ok=True)
-        raise UpdateError(f"Download incomplete ({size} of {rel.asset_size} bytes). Try again.")
-    if rel.asset_sha256 and h.hexdigest() != rel.asset_sha256:
+        raise UpdateError(f"Download incomplete ({size} of {asset.size} bytes). Try again.")
+    if asset.sha256 and h.hexdigest() != asset.sha256:
         part.unlink(missing_ok=True)
-        raise UpdateError("The downloaded installer does not match its published checksum; not running it.")
+        raise UpdateError("The downloaded update does not match its published checksum; not using it.")
     part.replace(dest)
     return dest
 
 
-def launch(installer: Path) -> None:
+def launch(update_file: Path) -> None:
+    """Start replacing this copy with `update_file`, detached, so it outlives
+    this process: the installer for an installed copy, the zip otherwise."""
+    if update_file.suffix.lower() == ".zip":
+        _launch_swap(stage(update_file, app_dir()), app_dir())
+    else:
+        _launch_installer(update_file)
+
+
+def _launch_installer(installer: Path) -> None:
     """Start the installer detached, so it outlives this process.
 
     /SILENT shows progress but asks nothing; UAC still asks for admin, which
@@ -191,6 +271,107 @@ def launch(installer: Path) -> None:
         [str(installer), "/SILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/CLOSEAPPLICATIONS", "/UPDATE=1"],
         creationflags=flags, close_fds=True,
     )
+
+
+#: Staged beside the app, not in %TEMP%: moving a folder is a rename only
+#: within one volume, and PowerShell's Move-Item refuses a folder across two.
+STAGE_PREFIX = ".update-"
+
+
+def stage(zip_path: Path, into: Path) -> Path:
+    """Unpack the release zip beside the app; the folder holding the new exe.
+
+    Every zip has one top folder (TestConsole-Rig or TestConsole) with the
+    exe and its _internal folder in it. Anything else is not a bundle this knows
+    how to swap in, and nothing is touched.
+    """
+    dest = into / (STAGE_PREFIX + zip_path.stem)
+    _rmtree(dest)
+    try:
+        with zipfile.ZipFile(zip_path) as z:
+            for n in z.namelist():
+                # extractall sanitises these too; refusing is plainer than
+                # quietly writing somewhere other than the zip said.
+                if n.startswith(("/", "\\")) or ".." in Path(n).parts:
+                    raise UpdateError(f"The update zip has an unsafe path ({n}); not using it.")
+            z.extractall(dest)
+    except zipfile.BadZipFile as e:
+        _rmtree(dest)
+        raise UpdateError(f"The update zip could not be read: {e}") from e
+    tops = [p for p in dest.iterdir() if p.is_dir()]
+    new = tops[0] if len(tops) == 1 else dest
+    if not (new / EXE_NAME).is_file() or not (new / "_internal").is_dir():
+        _rmtree(dest)
+        raise UpdateError(f"The update zip has no {EXE_NAME} and _internal folder; not using it.")
+    return new
+
+
+def _rmtree(p: Path) -> None:
+    import shutil
+    shutil.rmtree(p, ignore_errors=True)
+
+
+#: Runs once this process has gone, because Windows will not let a running
+#: program's files be moved. Old files are moved aside (a rename, so it either
+#: happens or does not), the new ones moved in, and on any failure the old
+#: ones moved back, so the copy is never left half one version and half the
+#: other. It reopens the app either way: a failed update still leaves the
+#: operator with a working app, and the log says why.
+_SWAP_PS1 = r"""
+param([int]$ParentId, [string]$App, [string]$New, [string]$Log, [switch]$NoStart)
+$ErrorActionPreference = 'Stop'
+function Note($m) { Add-Content -LiteralPath $Log -Value ('{0:s}  {1}' -f (Get-Date), $m) }
+$int = Join-Path $App '_internal'; $oldInt = Join-Path $App '_internal.old'
+$exe = Join-Path $App 'TestConsole.exe'; $oldExe = Join-Path $App 'TestConsole.exe.old'
+function Start-App { if (-not $NoStart) { Start-Process -FilePath $exe -WorkingDirectory $App } }
+try { Wait-Process -Id $ParentId -Timeout 90 -ErrorAction SilentlyContinue } catch {}
+Remove-Item -LiteralPath $oldInt, $oldExe -Recurse -Force -ErrorAction SilentlyContinue
+# The process can be gone a moment before its files are released (an
+# antivirus scan, a handle closing), so the first move is retried.
+$aside = $false
+for ($i = 0; $i -lt 30 -and -not $aside; $i++) {
+  try { Rename-Item -LiteralPath $int -NewName '_internal.old'; $aside = $true } catch { Start-Sleep -Seconds 1 }
+}
+if (-not $aside) {
+  Note 'The old files stayed locked; not updated.'
+  # Still running (it did not stop): opening another would be a second app.
+  if (-not (Get-Process -Id $ParentId -ErrorAction SilentlyContinue)) { Start-App }
+  exit 1
+}
+try {
+  Rename-Item -LiteralPath $exe -NewName 'TestConsole.exe.old'
+  Move-Item -LiteralPath (Join-Path $New '_internal') -Destination $int
+  Move-Item -LiteralPath (Join-Path $New 'TestConsole.exe') -Destination $exe
+  Note 'Updated.'
+} catch {
+  Note "Update failed, old version restored: $_"
+  if (Test-Path -LiteralPath $int) { Remove-Item -LiteralPath $int -Recurse -Force -ErrorAction SilentlyContinue }
+  Rename-Item -LiteralPath $oldInt -NewName '_internal' -ErrorAction SilentlyContinue
+  if (-not (Test-Path -LiteralPath $exe)) { Rename-Item -LiteralPath $oldExe -NewName 'TestConsole.exe' -ErrorAction SilentlyContinue }
+  Start-App; exit 1
+}
+Start-App
+Remove-Item -LiteralPath $oldInt, $oldExe -Recurse -Force -ErrorAction SilentlyContinue
+Remove-Item -LiteralPath (Split-Path $New) -Recurse -Force -ErrorAction SilentlyContinue
+"""
+
+
+def swap_command(new: Path, app: Path, parent_pid: int, no_start: bool = False) -> list[str]:
+    script = Path(tempfile.gettempdir()) / "TestConsole-update" / "swap.ps1"
+    script.parent.mkdir(parents=True, exist_ok=True)
+    script.write_text(_SWAP_PS1, encoding="utf-8")
+    log_file = paths.data_root() / "update.log"
+    cmd = ["powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
+           "-WindowStyle", "Hidden", "-File", str(script),
+           "-ParentId", str(parent_pid), "-App", str(app), "-New", str(new), "-Log", str(log_file)]
+    return cmd + (["-NoStart"] if no_start else [])
+
+
+def _launch_swap(new: Path, app: Path) -> None:
+    flags = 0
+    if sys.platform == "win32":
+        flags = subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP | subprocess.CREATE_NO_WINDOW
+    subprocess.Popen(swap_command(new, app, os.getpid()), creationflags=flags, close_fds=True)
 
 
 def exit_soon(delay_s: float = 2.0) -> None:

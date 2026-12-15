@@ -658,8 +658,8 @@ function UpdateSetting() {
         detail = `${info.latest} is available`; label = 'Update'; tone = p.data.warn
         action = () => setSt({ kind: 'confirm', info })
       } else {
-        // Shown, not offered: from source or an unzipped copy the button
-        // would install a second copy somewhere else.
+        // Shown, not offered: from source, or a copy in a folder it cannot
+        // write to, there is nothing here the button could replace.
         detail = `${info.latest} available. ${info.reason ?? ''}`; tip = info.reason ?? ''
         label = 'View'; action = () => window.open(info.release_url, '_blank', 'noopener')
       }

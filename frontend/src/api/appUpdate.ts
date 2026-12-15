@@ -10,7 +10,8 @@ export interface UpdateCheck {
   notes: string
   published_at: string | null
   /** The Update button can install it here; otherwise `reason` says why
-   *  (running from source, an unzipped copy, no installer attached). */
+   *  (running from source, a folder it cannot write to, no installer or zip
+   *  attached). An unzipped copy updates itself from its flavour's zip. */
   can_install: boolean
   reason: string | null
 }

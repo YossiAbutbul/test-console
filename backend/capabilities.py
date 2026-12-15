@@ -65,6 +65,13 @@ def _probe() -> tuple[bool, tuple[str, ...]]:
     return (not missing, missing)
 
 
+def rig_packages_present() -> bool:
+    """Whether this build carries the rig packages, whatever
+    INSTRUMENTS_ENABLED says: the updater picks the Rig or DUT-only zip by
+    what is bundled, not by what the UI was told to show."""
+    return _probe()[0]
+
+
 def instruments() -> tuple[bool, list[str]]:
     """`(available, missing)` for the rig hardware as a whole.
 

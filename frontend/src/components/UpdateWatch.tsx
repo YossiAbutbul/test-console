@@ -9,7 +9,7 @@
  * in a notice with the key that installs it. Nothing installs unless pressed.
  *
  * Silent when there is nothing to do: no newer release, a copy that cannot
- * update itself (run from source, unzipped), or GitHub not answering -- a
+ * update itself (run from source, a read-only folder), or GitHub not answering -- a
  * bench PC with no internet should not be told so at every start. Renders
  * nothing; the notice is the whole of it.
  */

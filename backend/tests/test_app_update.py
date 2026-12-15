@@ -133,9 +133,10 @@ def test_installed_copy_is_recognised_by_its_uninstaller(monkeypatch, tmp_path):
     monkeypatch.setattr(update.paths, "FROZEN", True)
     monkeypatch.setattr(sys, "executable", str(exe))
     monkeypatch.setattr(sys, "platform", "win32")
-    assert "not installed" in update.install_blocker()
+    # Unzipped, in a folder it can write to: it updates itself from the zip.
+    assert not update.is_installed() and update.install_blocker() is None
     (tmp_path / "unins000.exe").write_bytes(b"")
-    assert update.install_blocker() is None
+    assert update.is_installed() and update.install_blocker() is None
 
 
 class _Resp(io.BytesIO):
@@ -170,3 +171,106 @@ def test_download_rejects_a_truncated_file(monkeypatch, tmp_path):
     _serve(monkeypatch, b"compl")
     with pytest.raises(update.UpdateError, match="incomplete"):
         update.download(rel, tmp_path)
+
+
+# --- An unzipped copy updates from its own flavour's zip ---------------------
+
+def _portable(monkeypatch, tmp_path, rig: bool):
+    monkeypatch.setattr(update.paths, "FROZEN", True)
+    monkeypatch.setattr(sys, "executable", str(tmp_path / "TestConsole.exe"))
+    monkeypatch.setattr(update.capabilities, "rig_packages_present", lambda: rig)
+
+
+def _with_zips(version: str) -> dict:
+    data = _release(version)
+    for name in (f"TestConsole-Rig-{version}.zip", f"TestConsole-DUT-only-{version}.zip"):
+        data["assets"].append({"name": name, "browser_download_url": f"https://x/{name}", "size": 3,
+                               "digest": "sha256:" + "a" * 64})
+    return data
+
+
+@pytest.mark.parametrize("rig,want", [(True, "TestConsole-Rig-9.0.0.zip"), (False, "TestConsole-DUT-only-9.0.0.zip")])
+def test_unzipped_copy_takes_the_zip_of_its_own_flavour(monkeypatch, tmp_path, rig, want):
+    _portable(monkeypatch, tmp_path, rig)
+    a = update.asset_for(update.parse_release(_with_zips("9.0.0")))
+    assert a is not None and a.name == want and a.sha256 == "a" * 64
+
+
+def test_installed_copy_still_takes_the_installer(monkeypatch, tmp_path):
+    _portable(monkeypatch, tmp_path, True)
+    (tmp_path / "unins000.exe").write_bytes(b"")
+    assert update.asset_for(update.parse_release(_with_zips("9.0.0"))).name == "TestConsole-Update-9.0.0.exe"
+
+
+def test_check_says_when_the_release_has_no_zip_for_this_copy(monkeypatch, tmp_path):
+    _portable(monkeypatch, tmp_path, True)
+    monkeypatch.setattr(update, "_get_json", lambda url: _release("99.0.0"))  # installer only
+    monkeypatch.setattr(update, "install_blocker", lambda: None)
+    out = _run(app_update.check(_REQ))
+    assert not out.can_install and "no Rig zip" in out.reason
+
+
+def _zip(path: Path, files: dict[str, bytes]) -> Path:
+    import zipfile
+    with zipfile.ZipFile(path, "w") as z:
+        for n, b in files.items():
+            z.writestr(n, b)
+    return path
+
+
+def test_stage_unpacks_beside_the_app(tmp_path):
+    z = _zip(tmp_path / "TestConsole-Rig-9.0.0.zip",
+             {"TestConsole-Rig/TestConsole.exe": b"new", "TestConsole-Rig/_internal/lib.dll": b"x"})
+    app = tmp_path / "app"
+    app.mkdir()
+    new = update.stage(z, app)
+    assert new.parent.parent == app and (new / "TestConsole.exe").read_bytes() == b"new"
+
+
+def test_stage_refuses_a_zip_that_is_not_a_bundle(tmp_path):
+    z = _zip(tmp_path / "u.zip", {"readme.txt": b"hi"})
+    app = tmp_path / "app"
+    app.mkdir()
+    with pytest.raises(update.UpdateError):
+        update.stage(z, app)
+    assert list(app.iterdir()) == []
+
+
+def _fake_app(root: Path, tag: bytes) -> Path:
+    (root / "_internal").mkdir(parents=True)
+    (root / "_internal" / "lib.dll").write_bytes(tag)
+    (root / "TestConsole.exe").write_bytes(tag)
+    return root
+
+
+def _swap(monkeypatch, tmp_path, new: Path, app: Path) -> str:
+    import subprocess
+    monkeypatch.setattr(update.paths, "data_root", lambda: tmp_path)
+    # A process id that has already gone: the script waits for it, then swaps.
+    gone = subprocess.Popen(["cmd", "/c", "exit"]); gone.wait()
+    subprocess.run(update.swap_command(new, app, gone.pid, no_start=True), check=False, timeout=120)
+    return (tmp_path / "update.log").read_text(encoding="utf-8")
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="the swap is a PowerShell script")
+def test_swap_replaces_the_files_in_place(monkeypatch, tmp_path):
+    app = _fake_app(tmp_path / "app", b"old")
+    (app / "keep-me.txt").write_bytes(b"mine")
+    new = _fake_app(app / ".update-x" / "TestConsole-Rig", b"new")
+    log = _swap(monkeypatch, tmp_path, new, app)
+    assert "Updated." in log
+    assert (app / "TestConsole.exe").read_bytes() == b"new"
+    assert (app / "_internal" / "lib.dll").read_bytes() == b"new"
+    # Nothing left behind but what the operator put there.
+    assert sorted(p.name for p in app.iterdir()) == ["TestConsole.exe", "_internal", "keep-me.txt"]
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="the swap is a PowerShell script")
+def test_swap_puts_the_old_version_back_when_it_fails(monkeypatch, tmp_path):
+    app = _fake_app(tmp_path / "app", b"old")
+    new = app / ".update-x" / "TestConsole-Rig"
+    (new / "_internal").mkdir(parents=True)  # and no exe: the second move fails
+    log = _swap(monkeypatch, tmp_path, new, app)
+    assert "old version restored" in log
+    assert (app / "TestConsole.exe").read_bytes() == b"old"
+    assert (app / "_internal" / "lib.dll").read_bytes() == b"old"

@@ -46,8 +46,8 @@ async def check(request: Request, force: bool = False) -> UpdateCheck:
     except update.UpdateError as e:
         raise HTTPException(502, str(e)) from e
     blocker = update.install_blocker()
-    if blocker is None and not rel.asset_url:
-        blocker = f"Release {rel.version} has no installer attached. Download it from the release page."
+    if blocker is None and update.asset_for(rel) is None:
+        blocker = update.missing_asset_reason(rel)
     return UpdateCheck(
         current=current,
         latest=rel.version,
