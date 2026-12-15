@@ -16,6 +16,7 @@ import { useActiveRun } from '../lib/useRunStatus'
 import { HazardGlyph } from './HazardGlyph'
 import { hazardRingSx, type HazardKind } from './hazardStyle'
 import { actionSx } from './actionSx'
+import { REDUCED_MOTION } from './feel'
 import { ACTION_W, CONTROL_H, MONO, TEXT } from './tokens'
 
 
@@ -457,6 +458,11 @@ const DENSE_TABS = {
  * One weight for every tab, chosen or not: tabs size to their labels, and a
  * label going bold on selection widened its tab and shifted the next one.
  * Placement (a nudge up) stays with the caller via `sx`.
+ *
+ * The raised piece is MUI's own indicator, drawn as the pill, so a switch
+ * slides it from the old tab to the new one rather than the white jumping
+ * across: the eye follows where it went. MUI already measures each tab and
+ * moves the indicator to it; only how it is drawn and timed is ours.
  */
 export function DenseTabs({ size = 'md', sx, ...rest }: TabsProps & { size?: 'md' | 'sm' }) {
   const d = DENSE_TABS[size]
@@ -473,7 +479,21 @@ export function DenseTabs({ size = 'md', sx, ...rest }: TabsProps & { size?: 'md
           p: '2px',
           borderRadius: '8px',
           bgcolor: alpha(t.palette.text.secondary, 0.14),
-          '& .MuiTabs-indicator': { display: 'none' },
+          '& .MuiTabs-indicator': {
+            top: 0,
+            bottom: 0,
+            height: 'auto',
+            zIndex: 0,
+            borderRadius: '6px',
+            // White out of a grey track in Light; on the dark grounds a raised
+            // white would glare, so the tab is lifted by a translucent step.
+            bgcolor: t.palette.mode === 'light' ? '#FFFFFF' : alpha(t.palette.text.primary, 0.16),
+            boxShadow: '0 1px 2px rgba(0,0,0,0.12), 0 0 0 0.5px rgba(0,0,0,0.06)',
+            // Quick off the mark and settling, not linear: a slide that eases
+            // in reads as lag on a control pressed many times a run.
+            transition: 'left 260ms cubic-bezier(0.2, 0.8, 0.2, 1), width 260ms cubic-bezier(0.2, 0.8, 0.2, 1)',
+            [REDUCED_MOTION]: { transition: 'none' },
+          },
           '& .MuiTabs-flexContainer': { gap: '2px' },
           '& .MuiTab-root': {
             minHeight: d.h - 4,
@@ -484,16 +504,12 @@ export function DenseTabs({ size = 'md', sx, ...rest }: TabsProps & { size?: 'md
             fontWeight: 500,
             borderRadius: '6px',
             color: 'text.secondary',
-            transition: 'background-color .15s ease, color .15s ease',
+            // Above the sliding pill, which is drawn behind the labels.
+            zIndex: 1,
+            transition: 'color .2s ease',
             '&:hover': { color: 'text.primary' },
           },
-          '& .MuiTab-root.Mui-selected': {
-            color: 'text.primary',
-            // White out of a grey track in Light; on the dark grounds a raised
-            // white would glare, so the tab is lifted by a translucent step.
-            bgcolor: t.palette.mode === 'light' ? '#FFFFFF' : alpha(t.palette.text.primary, 0.16),
-            boxShadow: '0 1px 2px rgba(0,0,0,0.12), 0 0 0 0.5px rgba(0,0,0,0.06)',
-          },
+          '& .MuiTab-root.Mui-selected': { color: 'text.primary' },
         }),
         ...(Array.isArray(sx) ? sx : [sx]),
       ]}

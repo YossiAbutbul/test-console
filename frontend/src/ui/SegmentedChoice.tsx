@@ -1,7 +1,7 @@
 import { Box, ButtonBase } from '@mui/material'
 import { alpha } from '@mui/material/styles'
 import { useAppPalette, useThemeMode } from '../context/ThemeModeContext'
-import { PRESS_SX } from './feel'
+import { PRESS_SX, REDUCED_MOTION } from './feel'
 import { CONTROL_H, MONO } from './tokens'
 
 export interface ChoiceOption<T extends string> {
@@ -35,6 +35,11 @@ interface Props<T extends string> {
  * `LatchingKey`, which is coloured because it reports the state of a radio.
  * Segments share the width equally, so changing the selection never moves a
  * label.
+ *
+ * The raised segment is one piece behind the labels that slides to the
+ * chosen one, as DenseTabs' does, rather than one segment going white as
+ * another goes grey. Equal widths make that pure CSS: the piece is one
+ * segment wide and moves by whole segments (its own width plus the gap).
  */
 export function SegmentedChoice<T extends string>({
   value, options, onChange, disabled, text, fullWidth, size = 'sm', ...rest
@@ -44,6 +49,8 @@ export function SegmentedChoice<T extends string>({
   // White out of a grey track in Light; on the dark grounds a raised white
   // would glare, so the segment is lifted by a translucent step instead.
   const raised = mode === 'light' ? '#FFFFFF' : alpha(p.sidebar.text, 0.16)
+  const n = options.length
+  const at = options.findIndex((o) => o.value === value)
 
   return (
     <Box
@@ -58,8 +65,31 @@ export function SegmentedChoice<T extends string>({
         borderRadius: '8px',
         bgcolor: alpha(p.sidebar.textDim, 0.14),
         width: fullWidth ? '100%' : undefined,
+        position: 'relative',
       }}
     >
+      {at >= 0 && (
+        <Box
+          aria-hidden
+          sx={{
+            position: 'absolute',
+            top: '2px',
+            bottom: '2px',
+            left: '2px',
+            // n segments and n - 1 gaps share the track inside its padding.
+            width: `calc((100% - 4px - ${(n - 1) * 2}px) / ${n})`,
+            transform: `translateX(calc(${at} * (100% + 2px)))`,
+            borderRadius: '6px',
+            bgcolor: raised,
+            boxShadow: '0 1px 2px rgba(0,0,0,0.12), 0 0 0 0.5px rgba(0,0,0,0.06)',
+            opacity: disabled ? 0.5 : 1,
+            // As DenseTabs: quick off the mark, then settling.
+            transition: 'transform 260ms cubic-bezier(0.2, 0.8, 0.2, 1)',
+            [REDUCED_MOTION]: { transition: 'none' },
+            pointerEvents: 'none',
+          }}
+        />
+      )}
       {options.map((o) => {
         const active = o.value === value
         return (
@@ -85,12 +115,11 @@ export function SegmentedChoice<T extends string>({
               borderRadius: '6px',
               whiteSpace: 'nowrap',
               color: active ? p.sidebar.text : p.sidebar.textDim,
-              bgcolor: active ? raised : 'transparent',
-              boxShadow: active ? '0 1px 2px rgba(0,0,0,0.12), 0 0 0 0.5px rgba(0,0,0,0.06)' : 'none',
+              // Above the sliding piece, which is drawn behind the labels.
+              position: 'relative',
+              zIndex: 1,
               cursor: active ? 'default' : 'pointer',
-              // The shadow fades with the fill: snapping it left a frame with a
-              // raised edge and no segment under it.
-              transition: 'background-color .15s ease, color .15s ease, box-shadow .15s ease, transform 120ms',
+              transition: 'color .2s ease, transform 120ms',
               ...PRESS_SX,
               '&:hover': { color: p.sidebar.text },
               '&.Mui-focusVisible': { outline: 'none', boxShadow: `0 0 0 1px ${alpha(p.sidebar.accent, 0.65)}` },

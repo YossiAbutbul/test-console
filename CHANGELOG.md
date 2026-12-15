@@ -10,6 +10,12 @@ turns that heading into the version and date.
 
 ## [Unreleased]
 
+### Changed
+
+- Switching a page's tabs (Manual / Automation and the like), and every
+  segmented switch (Power from, units, panes), slides the raised piece
+  across to the new choice rather than jumping; still with reduced motion.
+
 ## [1.14.0] - 2026-12-15
 
 ### Changed
