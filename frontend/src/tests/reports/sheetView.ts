@@ -22,7 +22,7 @@ export const BAD_FC = '#9C0006'
 export const GOOD_BG = '#E3F4E8'
 const GOOD_FC = '#1E7B34'
 /** backend/reports/sheets.py: _CONTEXT. */
-const CONTEXT = new Set(['MAC', 'Unit', 'Run', 'Added'])
+const CONTEXT = new Set(['MAC', 'Unit', 'Run', 'Added', 'Temp [°C]'])
 
 export const SUMMARY = 'Summary'
 

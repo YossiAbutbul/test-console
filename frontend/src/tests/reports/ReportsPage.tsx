@@ -51,9 +51,17 @@ import type { TestPageProps } from '../types'
 import { SHEET_FONT_PT, toWorkbook } from './sheetView'
 import { EXCEL_SX } from './sheetChrome'
 import { CompareDialog } from './CompareDialog'
+import { AtpGrid, AtpStrip, DetailsDialog, PlacementDialog, TemplateDialog } from './AtpPanel'
+import TemplateIcon from '@mui/icons-material/ArticleRounded'
 import { comparableTests } from './compareRuns'
+import { useSheetWheel } from './sheetWheel'
 
-type Dialog = null | 'new' | 'rename' | 'delete' | 'runs' | 'compare' | 'reset' | { removeRun: ReportEntry }
+type Dialog = null | 'new' | 'rename' | 'delete' | 'runs' | 'compare' | 'reset' | 'atp-template' | 'atp-placement'
+  | 'atp-details' | { removeRun: ReportEntry }
+
+/** The app's own sheets (sheets.py), or the report in the lab's ATP
+ *  workbook (atp.py) when one is uploaded. */
+type View = 'sheets' | 'atp'
 
 export function ReportsPage({ protocol, group }: TestPageProps) {
   const qc = useQueryClient()
@@ -68,8 +76,19 @@ export function ReportsPage({ protocol, group }: TestPageProps) {
   })
   // Under ['report', id]: "Add to report" invalidates that key, which takes
   // the sheets along with it.
+  const atpInfo = useQuery({ queryKey: ['atp-template'], queryFn: reportsApi.atpTemplate })
+  const hasAtp = !!atpInfo.data
   const sheets = useQuery({
-    queryKey: ['report', selectedId, 'sheets'], queryFn: () => reportsApi.sheets(selectedId), enabled: !!selectedId,
+    queryKey: ['report', selectedId, 'sheets'], queryFn: () => reportsApi.sheets(selectedId),
+    enabled: !!selectedId && !atpInfo.isPending && !hasAtp,
+  })
+  // With a template uploaded, reports are the template: one view, not a
+  // choice between two (the operator found the switch confusing). Removing
+  // the template (menu > ATP template…) brings the app's own sheets back.
+  const view: View = hasAtp ? 'atp' : 'sheets'
+  const atp = useQuery({
+    queryKey: ['report', selectedId, 'atp'], queryFn: () => reportsApi.atp(selectedId),
+    enabled: !!selectedId && view === 'atp',
   })
   const prod = report.data && report.data.id === selectedId ? report.data : undefined
   const entries = prod?.entries ?? []
@@ -119,6 +138,7 @@ export function ReportsPage({ protocol, group }: TestPageProps) {
   const flushEdits = useRef<(() => Promise<void>) | null>(null)
   const exportXlsx = useMutation({
     mutationFn: async () => {
+      if (view === 'atp') return reportsApi.exportAtp(selectedId)
       await flushEdits.current?.()
       return reportsApi.exportXlsx(selectedId)
     },
@@ -155,7 +175,7 @@ export function ReportsPage({ protocol, group }: TestPageProps) {
               <Button variant="contained" disabled={!prod || exportXlsx.isPending}
                 startIcon={exportXlsx.isPending ? <KeySpinner /> : <ExcelIcon />}
                 onClick={() => exportXlsx.mutate()} sx={actionSx(ACTION_W.wide)}>
-                Export Excel
+                {view === 'atp' ? 'Export ATP' : 'Export Excel'}
               </Button>
             </span>
           </Tooltip>
@@ -205,9 +225,39 @@ export function ReportsPage({ protocol, group }: TestPageProps) {
                 onClick={() => setDialog('runs')}>
                 Remove results
               </MiniAction>
+              <Box sx={{ flexGrow: 1 }} />
+              {!hasAtp && (
+                <Tooltip title="Optional: view and export reports in the lab's ATP workbook">
+                  <span>
+                    <MiniAction startIcon={<TemplateIcon />} disabled={atpInfo.isLoading}
+                      onClick={() => setDialog('atp-template')}>
+                      Use ATP template…
+                    </MiniAction>
+                  </span>
+                </Tooltip>
+              )}
             </Stack>
 
-            {sheets.isError ? (
+            {view === 'atp' && atp.data && (
+              <AtpStrip view={atp.data} onPlacement={() => setDialog('atp-placement')}
+                onDetails={() => setDialog('atp-details')} />
+            )}
+
+            {view === 'atp' ? (
+              atp.isError ? (
+                <Typography sx={{ ...TEXT.label, color: 'error.main' }}>
+                  Could not fill the ATP template: {(atp.error as Error).message}
+                </Typography>
+              ) : !atp.data || !prod ? (
+                <Typography sx={{ ...TEXT.label, color: 'text.secondary' }}>Filling the ATP template…</Typography>
+              ) : (
+                // A new grid for new data: a run added or removed, new details,
+                // another template.
+                <AtpGrid key={`${prod.id}:${atp.dataUpdatedAt}`} view={atp.data} />
+              )
+            ) : atpInfo.isPending ? (
+              <Typography sx={{ ...TEXT.label, color: 'text.secondary' }}>Loading…</Typography>
+            ) : sheets.isError ? (
               <Typography sx={{ ...TEXT.label, color: 'error.main' }}>
                 Could not load the report's tables: {(sheets.error as Error).message}
               </Typography>
@@ -251,6 +301,9 @@ export function ReportsPage({ protocol, group }: TestPageProps) {
         <MenuItem disabled={!edited} onClick={() => { setMenu(null); setDialog('reset') }}>
           <ListItemIcon><UndoIcon fontSize="small" /></ListItemIcon>Undo all edits…
         </MenuItem>
+        <MenuItem onClick={() => { setMenu(null); setDialog('atp-template') }}>
+          <ListItemIcon><TemplateIcon fontSize="small" /></ListItemIcon>ATP template…
+        </MenuItem>
         <Divider />
         <MenuItem disabled={!prod} onClick={() => { setMenu(null); setDialog('delete') }} sx={{ color: 'error.main' }}>
           <ListItemIcon sx={{ color: 'inherit' }}><DeleteIcon fontSize="small" /></ListItemIcon>Delete report…
@@ -267,6 +320,14 @@ export function ReportsPage({ protocol, group }: TestPageProps) {
         submit="Save" pending={renameProduct.isPending}
         onClose={() => setDialog(null)} onSubmit={(n) => renameProduct.mutate(n)}
       />
+      <TemplateDialog open={dialog === 'atp-template'} info={atpInfo.data} onClose={() => setDialog(null)} />
+      {atp.data && (
+        <>
+          <PlacementDialog open={dialog === 'atp-placement'} view={atp.data} onClose={() => setDialog(null)} />
+          <DetailsDialog open={dialog === 'atp-details'} pid={selectedId} view={atp.data}
+            own={prod?.atp_fields ?? {}} onClose={() => setDialog(null)} />
+        </>
+      )}
       <CompareDialog
         open={dialog === 'compare'} entries={entries} reportName={prod?.name ?? ''} onClose={() => setDialog(null)}
       />
@@ -389,6 +450,7 @@ function SheetGrid({ pid, rs, flushRef, onSaved, onSaveError }: {
   // the grid drawn at its old width. Its box changing size is told to it as
   // a window resize.
   const box = useRef<HTMLDivElement>(null)
+  useSheetWheel(box)
   useEffect(() => {
     const el = box.current
     if (!el || typeof ResizeObserver === 'undefined') return

@@ -10,6 +10,28 @@ turns that heading into the version and date.
 
 ## [Unreleased]
 
+### Added
+
+- ATP template for product reports (optional). Upload the lab's ATP workbook
+  once (Reports > ATP template…). While it is uploaded, every report is
+  shown on the Reports page in that workbook and exported as it ("Export
+  ATP"); removing the template brings the app's own sheets back. Runs are written into the test sheets by
+  temperature, battery voltage, channel, power setting and unit, and the
+  workbook's own formulas give Pass / Fail. A Placement panel lists readings
+  that found no row, and why. Report details (HW / PCBA / FW version) are
+  typed on the page. Filled today: Tx power & current (BLE / LTE / LoRa CW
+  and voltage sweeps), LoRa and LTE frequency accuracy ("at start" only),
+  LoRa occupied bandwidth. Spurious emissions are left for manual entry.
+- Temperature on "Add to report": -20 / +25 / +70 °C or a custom value,
+  remembered between runs. Shown as a "Temp [°C]" column on a test's sheet
+  once any of its runs has one.
+
+### Fixed
+
+- The wheel scrolls the report grids by pixels, as a page does. It moved
+  one row per notch and dropped notches, so scrolling back up a long sheet
+  looked like it did not work.
+
 ## [1.15.1] - 2026-12-15
 
 ### Fixed

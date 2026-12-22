@@ -51,6 +51,8 @@ export const STORAGE_KEYS = {
   // Product reports: the one runs are added to, and who is adding them.
   activeReport: 'active-report-v1',
   reportOperator: 'report-operator-v1',
+  // The temperature runs are added at (AddToReport), as typed: "25", "-20".
+  reportTemperature: 'report-temperature-v1',
   // Per test: the DUT its current results were measured on (AddToReport).
   reportRunDut: 'report-run-dut-v1',
   // Where the path loss guide was dragged to; null/absent = docked.

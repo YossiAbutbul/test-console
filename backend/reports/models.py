@@ -33,6 +33,11 @@ class EntryIn(BaseModel):
     title: str = Field(..., min_length=1, max_length=200)
     note: str = Field(default="", max_length=4000)
     operator: str = Field(default="", max_length=200)
+    #: The temperature the run was measured at, in °C, as a number in text
+    #: ("-20", "25", "45.5"); "" when not said. Typed in Add to report
+    #: (frontend TemperatureField), and what places a run on an ATP
+    #: template's temperature rows (atp.py).
+    temperature: str = Field(default="", max_length=20)
     dut: EntryDut = EntryDut()
     #: Run-wide settings worth reading beside the table: settle, stages, ...
     settings: list[tuple[str, str]] = Field(default_factory=list, max_length=100)
@@ -178,6 +183,8 @@ class ApplyTemplate(BaseModel):
 class ProductPatch(BaseModel):
     name: Optional[str] = Field(default=None, min_length=1, max_length=200)
     notes: Optional[str] = Field(default=None, max_length=4000)
+    #: Replaces the ATP details whole (Product.atp_fields).
+    atp_fields: Optional[dict[str, str]] = Field(default=None, max_length=20)
 
 
 class SheetEdit(BaseModel):
@@ -217,6 +224,10 @@ class Product(BaseModel):
     blocks: list[Block] = Field(default_factory=default_blocks)
     #: Sheets edited on the Reports page, by sheet name.
     sheet_edits: dict[str, SheetEdit] = Field(default_factory=dict)
+    #: The ATP template's report details the report cannot know -- "HW
+    #: Version", "FW Version", ... -- by the Overview's label (atp.py
+    #: DETAIL_LABELS). One given here overrides what the report would say.
+    atp_fields: dict[str, str] = Field(default_factory=dict)
 
 
 class ProductListItem(BaseModel):

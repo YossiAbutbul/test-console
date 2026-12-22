@@ -25,6 +25,8 @@ export interface ReportEntryDraft {
 export interface ReportEntryIn extends ReportEntryDraft {
   note?: string
   operator?: string
+  /** °C the run was measured at, as a number in text ("-20"); "" unknown. */
+  temperature?: string
   dut: ReportDut
 }
 
@@ -81,6 +83,8 @@ export interface ReportProduct {
   id: string
   name: string
   notes: string
+  /** The ATP template's report details the operator typed, by label. */
+  atp_fields?: Record<string, string>
   created_at: string
   updated_at: string
   entries: ReportEntry[]
@@ -148,6 +152,41 @@ const json = (body: unknown, method = 'POST'): RequestInit => ({
   method, body: JSON.stringify(body), headers: { 'Content-Type': 'application/json' },
 })
 
+/** backend/reports/atp.py TemplateInfo: the uploaded ATP workbook. */
+export interface AtpTemplateInfo {
+  name: string
+  uploaded_at: string
+  /** Test sheets whose grids were recognised, with how many cells each takes. */
+  sheets: Array<[string, number]>
+}
+
+/** What became of one run's readings in the ATP template. */
+export interface AtpPlacement {
+  entry_id: string
+  run: number
+  title: string
+  mac: string
+  sheet: string
+  placed: number
+  /** [reason, how many readings]. */
+  skipped: Array<[string, number]>
+  assumed: string[]
+}
+
+/** backend/reports/atp_view.py AtpView: the filled template as FortuneSheet
+ *  sheets (read-only), and how the runs were placed in it. */
+export interface AtpView {
+  template: string
+  sheets: Array<Record<string, unknown>>
+  placements: AtpPlacement[]
+  units: string[]
+  overflow: string[]
+  /** The Overview's report details as written, by label. */
+  details: Record<string, string>
+  /** The labels the template has a cell for, in its order. */
+  detail_labels: string[]
+}
+
 /** A run read from a results file (ImportedRun in backend/reports/compare.py). */
 export interface ImportedRun {
   test: string
@@ -166,7 +205,7 @@ export const reportsApi = {
   create: (name: string, templateId?: string | null) =>
     http<ReportProduct>('/reports', json({ name, notes: '', template_id: templateId ?? null })),
   get: (id: string) => http<ReportProduct>(`/reports/${id}`),
-  update: (id: string, patch: { name?: string; notes?: string }) =>
+  update: (id: string, patch: { name?: string; notes?: string; atp_fields?: Record<string, string> }) =>
     http<ReportProduct>(`/reports/${id}`, json(patch, 'PATCH')),
   remove: (id: string) => http<{ ok: boolean }>(`/reports/${id}`, { method: 'DELETE' }),
   addEntry: (id: string, entry: ReportEntryIn) => http<ReportEntry>(`/reports/${id}/entries`, json(entry)),
@@ -202,6 +241,16 @@ export const reportsApi = {
   uploadImage: (img: Blob) =>
     http<{ id: string }>('/reports/images', { method: 'POST', body: img, headers: { 'Content-Type': img.type } }),
   imageUrl: (id: string) => `/reports/images/${id}`,
+  /** The ATP template, if one is uploaded (backend/reports/atp.py). */
+  atpTemplate: () => http<AtpTemplateInfo | null>('/reports/atp-template'),
+  /** Raw body, as the workbook import. */
+  uploadAtpTemplate: (file: File) =>
+    http<AtpTemplateInfo>(`/reports/atp-template?name=${encodeURIComponent(file.name)}`, {
+      method: 'PUT', body: file, headers: { 'Content-Type': 'application/octet-stream' },
+    }),
+  removeAtpTemplate: () => http<{ ok: boolean }>('/reports/atp-template', { method: 'DELETE' }),
+  atp: (id: string) => http<AtpView>(`/reports/${id}/atp`),
+  exportAtp: (id: string) => httpBlob(`/reports/${id}/atp.xlsx`),
   style: () => http<ReportStyle>('/reports/style'),
   setStyle: (style: ReportStyle) => http<ReportStyle>('/reports/style', json(style, 'PUT')),
 }

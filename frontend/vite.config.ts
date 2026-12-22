@@ -1,7 +1,9 @@
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 
-const backend = 'http://localhost:8000'
+// BACKEND_URL points a second dev server at a second backend (another port),
+// for a look at a change while the rig's own app holds :8000.
+const backend = process.env.BACKEND_URL || 'http://localhost:8000'
 
 export default defineConfig({
   plugins: [react()],

@@ -103,6 +103,8 @@ class ReportStore:
                 prod.name = patch.name.strip()
             if patch.notes is not None:
                 prod.notes = patch.notes
+            if patch.atp_fields is not None:
+                prod.atp_fields = {k: v.strip()[:400] for k, v in patch.atp_fields.items() if v.strip()}
             prod.updated_at = _now()
             self._write(prod)
             return prod

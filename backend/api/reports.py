@@ -9,8 +9,10 @@ as one JSON file per product under data_root()/reports.
 from __future__ import annotations
 
 import asyncio
+import gzip
 import re
 from datetime import datetime
+from typing import Optional
 
 from fastapi import APIRouter, HTTPException, Request, Response
 from fastapi.responses import FileResponse
@@ -19,6 +21,7 @@ from ..reports.models import (
     ApplyTemplate, BlocksIn, Entry, EntryIn, EntryOrder, Product, ProductIn, ProductListItem, ProductPatch,
     ReportStyle, SheetEdit, SheetEditsIn, Template, TemplateIn,
 )
+from ..reports import atp, atp_view
 from ..reports import store as store_mod
 from ..reports.compare import CompareWorkbookIn, ImportedRun, build_compare_xlsx, parse_results_xlsx
 from ..reports.sheets import ReportSheets, build_sheets, build_xlsx
@@ -105,6 +108,94 @@ async def get_image(iid: str) -> FileResponse:
     if p is None:
         raise HTTPException(404, "No such picture")
     return FileResponse(p, headers={"Cache-Control": "max-age=31536000, immutable"})
+
+
+# The ATP template (backend/reports/atp.py): one workbook for every report,
+# kept beside them. Declared before "/{pid}" so its paths are not read as a
+# report id.
+
+@router.get("/atp-template", response_model=Optional[atp.TemplateInfo])
+async def get_atp_template() -> Optional[atp.TemplateInfo]:
+    return atp.template_info()
+
+
+@router.put("/atp-template", response_model=atp.TemplateInfo)
+async def put_atp_template(request: Request, name: str = "") -> atp.TemplateInfo:
+    data = await request.body()
+    if len(data) > 40 * 1024 * 1024:
+        raise HTTPException(413, "The workbook is over 40 MB")
+    try:
+        return await asyncio.to_thread(atp.save_template, name, data)
+    except atp.BadTemplate as e:
+        raise HTTPException(422, str(e)) from None
+
+
+@router.delete("/atp-template")
+async def delete_atp_template() -> dict:
+    atp.delete_template()
+    return {"ok": True}
+
+
+@router.get("/atp-template/media/{name}")
+async def atp_media(name: str) -> Response:
+    data = atp.template_bytes()
+    found = atp_view.media(data, name) if data else None
+    if found is None:
+        raise HTTPException(404, "No such picture in the template")
+    body, kind = found
+    # Not cached for long: a new template brings new pictures under the same names.
+    return Response(content=body, media_type=kind, headers={"Cache-Control": "no-cache"})
+
+
+def _filled(pid: str) -> tuple[Product, atp.Filled]:
+    prod = _get(pid)
+    data = atp.template_bytes()
+    if data is None:
+        raise HTTPException(404, "No ATP template uploaded")
+    try:
+        return prod, atp.fill_template(prod, data)
+    except atp.BadTemplate as e:
+        raise HTTPException(422, str(e)) from None
+
+
+@router.get("/{pid}/atp", response_model=atp_view.AtpView)
+async def report_atp(pid: str, request: Request) -> Response:
+    """The report written into the ATP template, as the page draws it.
+
+    Gzipped here rather than by a middleware for the whole app: the grid's
+    JSON is a few MB of repeated formulas and styles (~150 kB gzipped), and
+    a global GZip would buffer the app's streaming responses too."""
+    def build() -> bytes:
+        prod, filled = _filled(pid)
+        info = atp.template_info()
+        lay = atp.parse_layout(filled.template)
+        view = atp_view.build_view(
+            filled, "/reports/atp-template/media", atp.details(prod),
+            [label for label in atp.DETAIL_LABELS if label in lay.detail_cells],
+        )
+        view.template = info.name if info else ""
+        return view.model_dump_json().encode()
+    body = await asyncio.to_thread(build)
+    if "gzip" in request.headers.get("accept-encoding", ""):
+        return Response(
+            content=gzip.compress(body, compresslevel=5), media_type="application/json",
+            headers={"Content-Encoding": "gzip", "Vary": "Accept-Encoding"},
+        )
+    return Response(content=body, media_type="application/json")
+
+
+@router.get("/{pid}/atp.xlsx")
+async def export_atp(pid: str) -> Response:
+    def build() -> tuple[str, bytes]:
+        prod, filled = _filled(pid)
+        return prod.name, atp.write_filled(filled)
+    name, data = await asyncio.to_thread(build)
+    ts = datetime.now().strftime("%Y-%m-%dT%H-%M-%S")
+    return Response(
+        content=data,
+        media_type=XLSX_MEDIA_TYPE,
+        headers={"Content-Disposition": f'attachment; filename="{_slug(name)}_ATP_{ts}.xlsx"'},
+    )
 
 
 @router.get("/{pid}", response_model=Product)

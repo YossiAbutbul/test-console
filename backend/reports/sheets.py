@@ -51,6 +51,10 @@ SHEET_NAMES: dict[str, str] = {
 
 #: The columns in front of every test's own, in this order.
 RUN_COLUMNS = ["MAC", "Unit", "Run", "Added"]
+#: After them, only on a sheet where some run says its temperature: a column
+#: on every sheet would change every existing sheet's fingerprint and drop
+#: the edits kept against it.
+TEMP_COLUMN = "Temp [°C]"
 #: Settings left out of the tables: the operator found Settle noise -- it is
 #: the same on nearly every run and says nothing about the unit.
 HIDDEN_SETTINGS = {"Settle"}
@@ -145,7 +149,9 @@ def build_sheets(prod: Product) -> ReportSheets:
             _merge(result_names, e.columns)
         # A setting or result named like a run column (or each other) would
         # make two columns one; the later one is told apart by what it is.
-        fixed = set(RUN_COLUMNS)
+        temp = any(e.temperature for e in runs)
+        run_cols = RUN_COLUMNS + ([TEMP_COLUMN] if temp else [])
+        fixed = set(run_cols)
         setting_cols = [f"{s} (setting)" if s in fixed else s for s in setting_names]
         fixed |= set(setting_cols)
         result_cols = [f"{c} (result)" if c in fixed else c for c in result_names]
@@ -154,6 +160,8 @@ def build_sheets(prod: Product) -> ReportSheets:
         for e in runs:
             settings = dict(e.settings)
             head: list[Cell] = [e.dut.mac or "", unit_label(e), number[e.id], _added(e)]
+            if temp:
+                head.append(as_number(e.temperature))
             mid: list[Cell] = [settings.get(s, "") for s in setting_names]
             at = {c: i for i, c in enumerate(e.columns)}
             for r in e.rows:
@@ -165,7 +173,7 @@ def build_sheets(prod: Product) -> ReportSheets:
             name=_sheet_name(SHEET_NAMES.get(test) or runs[0].title, taken),
             title=runs[0].title,
             entry_ids=[e.id for e in runs],
-            columns=RUN_COLUMNS + setting_cols + result_cols,
+            columns=run_cols + setting_cols + result_cols,
             rows=rows,
         ))
 
@@ -210,7 +218,7 @@ def _fingerprint(data: Any) -> str:
 TITLE_FONT = Font(bold=True, size=18, color=wbk.INK)
 FACT_FONT = Font(color=wbk.MUTED)
 #: Who and when, beside the readings: quieter, as in the app's tables.
-_CONTEXT = {"MAC", "Unit", "Run", "Added"}
+_CONTEXT = {"MAC", "Unit", "Run", "Added", TEMP_COLUMN}
 _WIDE = {"MAC": 16, "Added": 20, "Unit": 14, "Test": 20}
 
 

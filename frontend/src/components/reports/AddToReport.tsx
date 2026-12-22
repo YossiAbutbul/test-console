@@ -34,6 +34,8 @@ import { STORAGE_KEYS } from '../../store/keys'
 import { comparison } from '../../store/comparisonStore'
 import { KeySpinner, MiniAction, ModalShell, TEXT } from '../../ui'
 import { fingerprint, nextRunDut, normMac, type RunDut } from './runDut'
+import { TemperatureField } from './TemperatureField'
+import { parseTemperature } from './temperature'
 
 const NEW = '__new__'
 
@@ -162,6 +164,10 @@ function AddDialog({ draft, more, addDraft, onClose, measuredOn, onAdded }: {
   const nick = useNicknames()
   const [activeId, setActiveId] = usePersistedState<string>(STORAGE_KEYS.activeReport, '')
   const [operator, setOperator] = usePersistedState<string>(STORAGE_KEYS.reportOperator, '')
+  // Kept between runs: a day in the chamber is a day at one temperature.
+  const [temperature, setTemperature] = usePersistedState<string>(STORAGE_KEYS.reportTemperature, '25')
+  const tempC = parseTemperature(temperature)
+  const tempBad = temperature.trim() !== '' && tempC == null
   const [note, setNote] = useState('')
   const [newName, setNewName] = useState('')
   const [picked, setPicked] = useState<string | null>(null)
@@ -200,6 +206,7 @@ function AddDialog({ draft, more, addDraft, onClose, measuredOn, onAdded }: {
           ...d,
           note: note.trim(),
           operator: operator.trim(),
+          temperature: tempC == null ? '' : String(tempC),
           dut: { mac, name: deviceName, nickname },
         })
       }
@@ -220,7 +227,7 @@ function AddDialog({ draft, more, addDraft, onClose, measuredOn, onAdded }: {
     },
   })
 
-  const canAdd = !add.isPending && !list.isLoading && (!creating || newName.trim() !== '')
+  const canAdd = !add.isPending && !list.isLoading && !tempBad && (!creating || newName.trim() !== '')
 
   return (
     <ModalShell
@@ -288,6 +295,10 @@ function AddDialog({ draft, more, addDraft, onClose, measuredOn, onAdded }: {
               slotProps={{ htmlInput: { style: { fontFamily: 'monospace' }, spellCheck: false } }} />
           </Box>
         </Stack>
+
+        <Box sx={{ width: '50%', pr: 1 }}>
+          <TemperatureField value={temperature} onChange={setTemperature} />
+        </Box>
 
         <LabeledField label="Note" hint="optional" multiline minRows={2} value={note}
           placeholder="What this run was for, rework, conditions"
