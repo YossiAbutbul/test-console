@@ -16,6 +16,11 @@
  * storage, so a reload keeps it). Disconnecting afterwards, or connecting
  * another unit, leaves the run's MAC as it was. The MAC can still be typed or
  * corrected in the dialog.
+ *
+ * Several entries at once -- a Test Sequence's steps -- each keep their own
+ * unit and temperature: the backend says which DUT each step was measured on,
+ * and one step may have been run again on another unit or at another
+ * temperature since. The dialog lists them, and its fields above fill all.
  */
 import { useEffect, useState } from 'react'
 import { Box, Button, MenuItem, Stack, Typography } from '@mui/material'
@@ -34,6 +39,7 @@ import { STORAGE_KEYS } from '../../store/keys'
 import { comparison } from '../../store/comparisonStore'
 import { KeySpinner, MiniAction, ModalShell, TEXT } from '../../ui'
 import { fingerprint, nextRunDut, normMac, type RunDut } from './runDut'
+import { EntryUnits, type EntryUnit } from './EntryUnits'
 import { TemperatureField } from './TemperatureField'
 import { parseTemperature } from './temperature'
 
@@ -110,11 +116,11 @@ export function AddToReport({ build, more, addBuild = true, disabled, onAdded, c
     const d = build()
     const entries = addBuild ? [d, ...(more?.() ?? [])] : more?.() ?? []
     if (entries.length === 0) return
-    const mac = normMac(remembered?.mac ?? liveMac) || null
-    const name = remembered?.name ?? liveName
     const page = d.title.split(' · ')[0]
     comparison.add(entries.map((e) => {
       const t = tally(e)
+      const mac = normMac(e.dut?.mac ?? remembered?.mac ?? liveMac) || null
+      const name = e.dut?.mac ? e.dut.name ?? null : remembered?.name ?? liveName
       return {
         ...e, settings: e.settings ?? [], note: '', operator: '',
         dut: { mac, name, nickname: mac ? nick.get(mac) ?? null : null },
@@ -166,8 +172,6 @@ function AddDialog({ draft, more, addDraft, onClose, measuredOn, onAdded }: {
   const [operator, setOperator] = usePersistedState<string>(STORAGE_KEYS.reportOperator, '')
   // Kept between runs: a day in the chamber is a day at one temperature.
   const [temperature, setTemperature] = usePersistedState<string>(STORAGE_KEYS.reportTemperature, '25')
-  const tempC = parseTemperature(temperature)
-  const tempBad = temperature.trim() !== '' && tempC == null
   const [note, setNote] = useState('')
   const [newName, setNewName] = useState('')
   const [picked, setPicked] = useState<string | null>(null)
@@ -181,15 +185,35 @@ function AddDialog({ draft, more, addDraft, onClose, measuredOn, onAdded }: {
 
   const liveMac = ble?.connected ? ble.address ?? null : null
   // The unit that measured the run, else the one connected now; editable.
-  const [macText, setMacText] = useState(measuredOn?.mac ?? liveMac ?? '')
-  const mac = normMac(macText) || null
-  const nickname = mac ? nick.get(mac) ?? null : null
-  const deviceName = mac && mac === measuredOn?.mac ? measuredOn.name
-    : mac && mac === normMac(liveMac) ? ble?.name ?? null : null
-  const source = !mac ? null
-    : mac === measuredOn?.mac ? 'measured on this unit'
-      : mac === normMac(liveMac) ? 'the DUT connected now' : 'typed'
-  const entries = addDraft ? [draft, ...more] : more
+  const [entries] = useState(() => (addDraft ? [draft, ...more] : more))
+  const [units, setUnits] = useState<EntryUnit[]>(() => entries.map((e) => ({
+    mac: normMac(e.dut?.mac ?? measuredOn?.mac ?? liveMac), temperature,
+  })))
+  // The fields above the list: what every entry has, or blank where they
+  // differ. Typing there writes to all of them.
+  const same = (k: keyof EntryUnit) => (units.every((u) => u[k] === units[0]?.[k]) ? units[0]?.[k] ?? '' : null)
+  const macText = same('mac')
+  const tempText = same('temperature')
+  const setAll = (p: Partial<EntryUnit>) => setUnits((us) => us.map((u) => ({ ...u, ...p })))
+  const setOne = (i: number, p: Partial<EntryUnit>) => setUnits((us) => us.map((u, j) => (j === i ? { ...u, ...p } : u)))
+  const tempBad = units.some((u) => u.temperature.trim() !== '' && parseTemperature(u.temperature) == null)
+  /** What is known of the unit an entry names: its device name and where the
+   *  MAC came from. */
+  const unitOf = (text: string, e: ReportEntryDraft | undefined) => {
+    const mac = normMac(text) || null
+    const own = normMac(e?.dut?.mac)
+    return {
+      mac,
+      nickname: mac ? nick.get(mac) ?? null : null,
+      name: !mac ? null : mac === own ? e?.dut?.name ?? null
+        : mac === measuredOn?.mac ? measuredOn.name
+          : mac === normMac(liveMac) ? ble?.name ?? null : null,
+      source: !mac ? null
+        : mac === own || mac === measuredOn?.mac ? 'measured on this unit'
+          : mac === normMac(liveMac) ? 'the DUT connected now' : 'typed',
+    }
+  }
+  const shared = unitOf(macText ?? '', entries[0])
   // Points and verdicts across what goes in: one entry's own, or, for a
   // batch named apart from its entries, theirs together.
   const t = addDraft ? tally(draft) : more.map(tally).reduce(
@@ -201,13 +225,15 @@ function AddDialog({ draft, more, addDraft, onClose, measuredOn, onAdded }: {
     mutationFn: async () => {
       const pid = creating ? (await reportsApi.create(newName.trim())).id : target
       // One after another, so the report holds them in the order given.
-      for (const d of entries) {
+      for (const [i, d] of entries.entries()) {
+        const u = unitOf(units[i].mac, d)
+        const tempC = parseTemperature(units[i].temperature)
         await reportsApi.addEntry(pid, {
           ...d,
           note: note.trim(),
           operator: operator.trim(),
           temperature: tempC == null ? '' : String(tempC),
-          dut: { mac, name: deviceName, nickname },
+          dut: { mac: u.mac, name: u.name, nickname: u.nickname },
         })
       }
       return { pid, name: creating ? newName.trim() : products.find((p) => p.id === pid)?.name ?? '' }
@@ -227,6 +253,7 @@ function AddDialog({ draft, more, addDraft, onClose, measuredOn, onAdded }: {
     },
   })
 
+  const batch = entries.length > 1
   const canAdd = !add.isPending && !list.isLoading && !tempBad && (!creating || newName.trim() !== '')
 
   return (
@@ -289,16 +316,30 @@ function AddDialog({ draft, more, addDraft, onClose, measuredOn, onAdded }: {
             <LabeledField label="Operator" value={operator} onChange={(e) => setOperator(e.target.value)} />
           </Box>
           <Box sx={{ flex: 1, minWidth: 0 }}>
-            <LabeledField label="DUT MAC" value={macText} placeholder="e.g. 80E127FAA9F9"
-              hint={nickname ? `${nickname}${source ? ` · ${source}` : ''}` : source ?? 'no DUT known for this run'}
-              onChange={(e) => setMacText(e.target.value)}
+            <LabeledField label={batch ? 'DUT MAC, all tests' : 'DUT MAC'} value={macText ?? ''}
+              placeholder={macText == null ? 'differs by test' : 'e.g. 80E127FAA9F9'}
+              hint={macText == null ? 'see each test below'
+                : shared.nickname ? `${shared.nickname}${shared.source ? ` · ${shared.source}` : ''}`
+                  : shared.source ?? 'no DUT known for this run'}
+              onChange={(e) => setAll({ mac: e.target.value })}
               slotProps={{ htmlInput: { style: { fontFamily: 'monospace' }, spellCheck: false } }} />
           </Box>
         </Stack>
 
         <Box sx={{ width: '50%', pr: 1 }}>
-          <TemperatureField value={temperature} onChange={setTemperature} />
+          <TemperatureField
+            title={batch ? 'Temperature, all tests' : undefined}
+            placeholder={tempText == null ? 'differs by test' : undefined}
+            value={tempText ?? ''}
+            onChange={(v) => { setTemperature(v); setAll({ temperature: v }) }}
+          />
         </Box>
+
+        {batch && (
+          <EntryUnits
+            titles={entries.map((e) => e.title)} units={units} onChange={setOne}
+          />
+        )}
 
         <LabeledField label="Note" hint="optional" multiline minRows={2} value={note}
           placeholder="What this run was for, rework, conditions"

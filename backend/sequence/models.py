@@ -18,7 +18,7 @@ from ..sweep.models import RunState, SpectrumSettings
 
 TestId = Literal[
     "power", "modulated", "lte-cw", "lte-modulated", "ble-cw", "ble-modulated", "freq-accuracy", "lte-freq-accuracy",
-    "lora-obw", "power-sweep", "supply-cw", "lte-supply-cw", "ble-supply-cw",
+    "lora-obw", "lte-obw", "ble-obw", "power-sweep", "supply-cw", "lte-supply-cw", "ble-supply-cw",
 ]
 SetupId = Literal["main", "ble"]
 
@@ -109,20 +109,15 @@ class FreqSettings(BaseModel):
     stage_limits_ppm: list[Optional[float]] = Field(default_factory=list)
 
 
-class ObwPoint(BaseModel):
-    """A LoRa occupied-bandwidth point: the modulated signal, the analyzer
-    settings its LoRa bandwidth calls for, and the limits it is judged by.
+class ObwCaptureFields(BaseModel):
+    """What every occupied-bandwidth point carries beside its signal: the
+    analyzer settings the signal's width calls for, and the limits it is
+    judged by.
 
     The page resolves the limit profile (FCC, ETSI, custom) into these, so a
     point carries what it is judged against and the backend applies no
     standard of its own (frontend/src/tests/loraObw/limits.ts)."""
 
-    freq_mhz: float = Field(gt=0)
-    power_dbm: int
-    #: LoRa bandwidth code, 0/1/2 = 125/250/500 kHz, as the modulated command.
-    bandwidth: int = Field(ge=0, le=2)
-    #: Spreading factor.
-    datarate: int = Field(ge=6, le=12)
     span_hz: float = Field(gt=0, le=100_000_000)
     rbw_hz: float = Field(gt=0)
     vbw_hz: float = Field(gt=0)
@@ -138,6 +133,27 @@ class ObwPoint(BaseModel):
     edge_hi_mhz: Optional[float] = None
     #: What the limits are, for the results table: "FCC 15.247 · 20 dB ≤ 500 kHz".
     limit_label: str = ""
+
+
+class ObwPoint(ObwCaptureFields):
+    """A LoRa occupied-bandwidth point."""
+
+    freq_mhz: float = Field(gt=0)
+    power_dbm: int
+    #: LoRa bandwidth code, 0/1/2 = 125/250/500 kHz, as the modulated command.
+    bandwidth: int = Field(ge=0, le=2)
+    #: Spreading factor.
+    datarate: int = Field(ge=6, le=12)
+
+
+class LteObwPoint(ObwCaptureFields, LteModPoint):
+    """An LTE occupied-bandwidth point: the LTE Modulated signal. Its power is
+    not judged, so `margin_db` stays None."""
+
+
+class BleObwPoint(ObwCaptureFields, BlePoint):
+    """A BLE occupied-bandwidth point: BLE Modulated's packets (the step's
+    `ble_packets`). Its power is not judged."""
 
 
 class ObwSettings(BaseModel):
@@ -207,7 +223,7 @@ class SupplySettings(BaseModel):
 
 
 Point = Union[
-    LoraCwPoint, LoraModPoint, LteCwPoint, LteModPoint, BlePoint, FreqPoint, ObwPoint, ModeSweepPoint, SupplyCwPoint,
+    LoraCwPoint, LoraModPoint, LteCwPoint, LteModPoint, BlePoint, FreqPoint, ObwPoint, LteObwPoint, BleObwPoint, ModeSweepPoint, SupplyCwPoint,
     LteSupplyPoint, BleSupplyPoint,
 ]
 
@@ -217,6 +233,13 @@ class PowerSource(BaseModel):
 
     source: Literal["sensor", "spectrum"] = "sensor"
     spectrum: SpectrumSettings = Field(default_factory=SpectrumSettings)
+
+
+class DutId(BaseModel):
+    """The unit a step was measured on, for the reports."""
+
+    mac: str
+    name: Optional[str] = None
 
 
 class StepIn(BaseModel):
@@ -231,7 +254,7 @@ class StepIn(BaseModel):
     #: BLE only: a fixed tone length in whole seconds, or None for auto.
     #: BLE Modulated uses it for the packets' duration.
     tone_s: Optional[int] = Field(default=None, ge=1, le=255)
-    #: BLE Modulated only: the packets' payload and PHY.
+    #: BLE Modulated and BLE occupied bandwidth: the packets' payload and PHY.
     ble_packets: Optional[BlePackets] = None
     #: Frequency accuracy only: the zoom stages and their tolerances.
     freq: Optional[FreqSettings] = None
@@ -255,6 +278,12 @@ class StepIn(BaseModel):
     done_rows: list[dict[str, Any]] = Field(default_factory=list)
     #: Continue: the time the stopped run spent on the step, ms.
     done_ms: int = Field(default=0, ge=0)
+    #: Rerun: the points (by index) to measure again, their rows in
+    #: `done_rows` replaced in place and every other row left as it is. The
+    #: rows line up with the points: `done_rows[i]` is point i's.
+    rerun: Optional[list[int]] = None
+    #: Continue: the unit a step carried over was measured on.
+    dut: Optional[DutId] = None
 
 
 class PathLossPoint(BaseModel):
@@ -282,6 +311,10 @@ class SequenceIn(BaseModel):
     #: step uses its setup's table and a step whose setup has none is refused
     #: (api/sequence.py); the Test Sequence page sends it.
     setups: Optional[dict[SetupId, PathLoss]] = None
+    #: A rerun of part of the sequence (one test, or points of it): the page
+    #: keeps the other steps' results. Echoed in the status, so a page that
+    #: finds the run going after a reload does not clear them.
+    partial: bool = False
 
     def loss_for(self, setup: SetupId) -> PathLoss:
         """The table a step on `setup` is corrected by."""
@@ -302,6 +335,13 @@ class StepOutcome(BaseModel):
     planned: int = 0
     errors: int = 0
     ms: int = 0
+    #: Rerun: rows replaced so far. `measured` does not move when a row is
+    #: replaced, so this is what tells the page to read the rows again.
+    replaced: int = 0
+    #: The unit on the link as the step started. Kept here, not read by the
+    #: page as the results land: a BLE test takes the DUT off the link, and
+    #: the page may not be open at all.
+    dut: Optional[DutId] = None
     #: Why the step ended the run, for `error`.
     message: Optional[str] = None
 
@@ -349,6 +389,8 @@ class SequenceStatus(BaseModel):
     #: How it ended: stopped by the operator, declined at a re-cable, or a
     #: step that could not go on. None while running or after a clean finish.
     ended: Optional[Literal["stopped", "declined", "error"]] = None
+    #: As the run was started (SequenceIn.partial).
+    partial: bool = False
 
 
 class RecableAnswer(BaseModel):

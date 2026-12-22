@@ -9,9 +9,10 @@
  * touched.
  */
 import { useState } from 'react'
-import { Box, MenuItem, Stack, Tab, Tooltip } from '@mui/material'
+import { Box, ListItemText, Menu, MenuItem, Stack, Tab, Tooltip } from '@mui/material'
 import { DenseTabs, MiniAction } from '../../ui'
 import CopyIcon from '@mui/icons-material/ContentCopyRounded'
+import ReplayIcon from '@mui/icons-material/ReplayRounded'
 import DeleteIcon from '@mui/icons-material/DeleteOutlineRounded'
 import { LabeledField } from '../../components/LabeledField'
 import { setStepSetting, type FullRunStep } from '../../store/fullRunStore'
@@ -25,6 +26,8 @@ import { AutomationPanel as LoraCwPanel } from '../power/AutomationPanel'
 import { SupplyCwPanel } from '../supplyCw/SupplyCwPanel'
 import { VoltageSweepPanel } from '../supplyCw/VoltageSweepPanel'
 import { bleSupplyTest, lteSupplyTest } from '../supplyCw/radioSupplyTests'
+import { RadioObwPanel } from '../radioObw/RadioObwPanel'
+import { bleObwTest, lteObwTest } from '../radioObw/radioObwTests'
 import { BandsModal } from '../lte/BandsModal'
 import type { ChannelUnit } from '../lte/channel'
 import type { BleLink } from '../ble/useBleLink'
@@ -54,9 +57,54 @@ interface Props {
   running: boolean
   /** It is the step in flight. */
   live: boolean
+  /** Measuring it again from its results: the whole test, the points that
+   *  failed, or one point. `why` / `pointsWhy` say what is in the way. */
+  rerun?: StepRerun
   /** The tab this step was last left on; it reopens there. */
   tab: StepView
   onTab: (v: StepView) => void
+}
+
+export interface StepRerun {
+  why: string | null
+  pointsWhy: string | null
+  /** The points that missed their limits or failed to measure, by index. */
+  failed: number[]
+  /** All of the test, or the points given. */
+  run: (points?: number[]) => void
+}
+
+/** One key with its choices in a menu: two keys side by side did not fit
+ *  beside the tabs on a laptop screen with both side panels open. */
+function RerunKey({ rerun }: { rerun: StepRerun }) {
+  const [at, setAt] = useState<HTMLElement | null>(null)
+  const n = rerun.failed.length
+  const pick = (points?: number[]) => { setAt(null); rerun.run(points) }
+  return (
+    <>
+      <Tooltip title={rerun.why ?? 'Measure this test again; the other steps keep their results'}>
+        <Box component="span" sx={{ flexShrink: 0 }}>
+          <MiniAction
+            startIcon={<ReplayIcon />} disabled={rerun.why != null} aria-haspopup="menu"
+            onClick={(e) => setAt(e.currentTarget)}
+          >
+            Rerun
+          </MiniAction>
+        </Box>
+      </Tooltip>
+      <Menu anchorEl={at} open={at != null} onClose={() => setAt(null)}>
+        <MenuItem disabled={rerun.pointsWhy != null || n === 0} onClick={() => pick(rerun.failed)}>
+          <ListItemText
+            primary={n === 0 ? 'Failed points' : `${n} failed point${n === 1 ? '' : 's'}`}
+            secondary={rerun.pointsWhy ?? (n === 0 ? 'No point failed' : 'The other rows stay')}
+          />
+        </MenuItem>
+        <MenuItem onClick={() => pick()}>
+          <ListItemText primary="Whole test" secondary="Every point, from the start" />
+        </MenuItem>
+      </Menu>
+    </>
+  )
 }
 
 export type StepView = 'results' | 'sweep' | 'measure' | 'step'
@@ -69,7 +117,7 @@ const TAB_W = 100
 const BODY_MIN_H = 56
 
 export function StepDetail({
-  step, link, modem, onSettings, onPatch, onDuplicate, onRemove, results, running, live, tab, onTab,
+  step, link, modem, onSettings, onPatch, onDuplicate, onRemove, results, running, live, rerun, tab, onTab,
 }: Props) {
   const test = suiteTest(step.testId)!
   // Each step reopens on the tab it was left on -- Results only where there
@@ -122,13 +170,16 @@ export function StepDetail({
           ))}
         </DenseTabs>
         <Box ref={setKeys} sx={{ display: 'flex', alignItems: 'center' }} />
+        {/* The Results tab's keys, in the same place as the Sweep tab's.
+            Disabled, not gone, while they cannot be pressed. */}
+        {view === 'results' && rerun && <RerunKey rerun={rerun} />}
       </Stack>
 
       {/* Every tab's body starts at the same place and is at least the same
           height, so switching tabs does not move the step's edges. */}
       <Box sx={{ minHeight: BODY_MIN_H, display: 'flex', flexDirection: 'column' }}>
         {view === 'results' ? (
-          <StepResults test={test} rows={results ?? []} live={live} />
+          <StepResults test={test} rows={results ?? []} live={live} rerun={rerun} />
         ) : view === 'step' ? (
           <Box sx={{ display: 'grid', gap: 1.5, gridTemplateColumns: 'minmax(140px, 1fr) minmax(150px, 0.8fr) minmax(160px, 1.4fr) auto' }}>
             <LabeledField
@@ -255,6 +306,35 @@ function Panel({ step, view, link, modem, onChange }: {
       return <FreqStepEditor step={step} view={view} onChange={onChange} />
     case 'lora-obw':
       return <ObwStepEditor step={step} view={view} onChange={onChange} />
+    // The radio's own Modulated editor over the limits and capture.
+    case 'lte-obw':
+      return (
+        <>
+          <RadioObwPanel
+            test={lteObwTest} store={store} editor editorView={view}
+            renderEditor={(st) => (
+              <LteModulatedPanel
+                modem={modem} unit={(unit as ChannelUnit) ?? 'mhz'} bands={bands}
+                onUnitChange={changeUnit} onEditBands={() => setBandsOpen(true)}
+                store={st} editor signalOnly
+              />
+            )}
+          />
+          <BandsModal open={bandsOpen} onClose={() => setBandsOpen(false)} bands={bands} onSave={saveBands} />
+        </>
+      )
+    case 'ble-obw':
+      return (
+        <RadioObwPanel
+          test={bleObwTest} store={store} editor editorView={view}
+          renderEditor={(st) => (
+            <BleAutomationPanel
+              variant="modulated" signalOnly link={link} unit={(unit as BleChannelUnit) ?? 'channel'}
+              onUnitChange={changeUnit} store={st} editor
+            />
+          )}
+        />
+      )
     case 'power-sweep':
       return <ModeSweepStepEditor step={step} view={view} onChange={onChange} />
     default:

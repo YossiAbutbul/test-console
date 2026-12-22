@@ -21,13 +21,27 @@ turns that heading into the version and date.
   that found no row, and why. Report details (HW / PCBA / FW version) are
   typed on the page. Filled today: Tx power & current (BLE / LTE / LoRa CW
   and voltage sweeps), LoRa and LTE frequency accuracy ("at start" only),
-  LoRa occupied bandwidth. Spurious emissions are left for manual entry.
+  LoRa, LTE and BLE occupied bandwidth. Spurious emissions are left for manual entry.
 - Temperature on "Add to report": -20 / +25 / +70 °C or a custom value,
   remembered between runs. Shown as a "Temp [°C]" column on a test's sheet
   once any of its runs has one.
+- Rerun in the Test Sequence. On a step's Results tab, measure one point
+  again (the key beside its number), every failed point, or the whole test;
+  right-click a step for the same. Only those rows change: the rest of the
+  table and the other steps keep their results. Stop during a rerun keeps
+  the readings that were there.
+- Occupied BW for LTE and BLE, each as a page and as a Test Sequence step:
+  the Modulated test's signal under a max hold, with the x % power and x dB
+  bandwidths judged against limits. They open on the ATP template's
+  channels and limits (BLE at least 500 kHz, LTE at most 1.2 MHz, 99 %).
+- Each test in a Test Sequence keeps the MAC of the unit it ran on and has
+  its own temperature in "Add to report", editable test by test or for all
+  at once.
 
 ### Fixed
 
+- Add to report after a Test Sequence lost the DUT's MAC when a step was
+  switched off or skipped.
 - The wheel scrolls the report grids by pixels, as a page does. It moved
   one row per notch and dropped notches, so scrolling back up a long sheet
   looked like it did not work.

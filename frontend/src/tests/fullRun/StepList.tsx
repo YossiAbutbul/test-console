@@ -22,6 +22,7 @@ import {
 import { alpha, keyframes } from '@mui/material/styles'
 import CableIcon from '@mui/icons-material/CableRounded'
 import CopyIcon from '@mui/icons-material/ContentCopyRounded'
+import ReplayIcon from '@mui/icons-material/ReplayRounded'
 import DeleteIcon from '@mui/icons-material/DeleteOutlineRounded'
 import DragIcon from '@mui/icons-material/DragIndicatorRounded'
 import ChevronIcon from '@mui/icons-material/ChevronRightRounded'
@@ -82,6 +83,8 @@ export interface StepView {
   estimateMs: number
   /** Why the step cannot run as set, or null. */
   problem: string | null
+  /** Why it cannot be run by itself now, or null. */
+  rerunWhy: string | null
   /** Its last result, if it has run. */
   outcome: StepOutcome | null
   /** Points done / planned, while it is the step in flight. */
@@ -117,6 +120,8 @@ interface Props {
   onInsert: (testId: string, index: number) => void
   onToggle: (uid: string, enabled: boolean) => void
   onDuplicate: (uid: string) => void
+  /** Run this step alone; the others keep their results. */
+  onRerun: (uid: string) => void
   onRemove: (uid: string) => void
   /** Shown, and a drop target, while there are no steps. */
   empty?: ReactNode
@@ -140,11 +145,12 @@ interface Drag {
 }
 
 export function StepList({
-  steps, running, open, onOpen, detail, arrived, onMove, onInsert, onToggle, onDuplicate, onRemove, empty, zone, onDropOver,
+  steps, running, open, onOpen, detail, arrived, onMove, onInsert, onToggle, onDuplicate, onRerun, onRemove, empty, zone, onDropOver,
 }: Props) {
   const palette = useAppPalette()
   // The right-click menu: the step it is for, and where it was opened.
   const [menu, setMenu] = useState<{ uid: string; x: number; y: number } | null>(null)
+  const menuStep = steps.find((s) => s.uid === menu?.uid)
   const [drag, setDrag] = useState<Drag | null>(null)
   // The frame the order changes in: transitions off, so the rows that had
   // stepped aside land in their new places without sliding a second time,
@@ -723,7 +729,8 @@ export function StepList({
       })}
 
       {/* A step's right-click menu, opened at the pointer, as a Mac list's
-          is. The same two actions are in the open step's Name & test tab. */}
+          is. Duplicate and Remove are in the open step's Name & test tab too,
+          and Rerun in its Results. */}
       <Menu
         anchorReference="anchorPosition"
         anchorPosition={menu ? { top: menu.y, left: menu.x } : undefined}
@@ -731,6 +738,17 @@ export function StepList({
         onClose={() => setMenu(null)}
         slotProps={{ paper: { sx: { minWidth: 160, borderRadius: '10px' } } }}
       >
+        {/* The reason sits on the item's wrapper: a disabled item takes no
+            hover of its own. */}
+        <Box title={menuStep?.rerunWhy ?? undefined}>
+          <MenuItem
+            disabled={!menuStep || menuStep.rerunWhy != null}
+            onClick={() => { if (menu) onRerun(menu.uid); setMenu(null) }}
+          >
+            <ListItemIcon><ReplayIcon sx={{ fontSize: 17 }} /></ListItemIcon>
+            <ListItemText>{menuStep?.outcome ? 'Rerun this test' : 'Run only this test'}</ListItemText>
+          </MenuItem>
+        </Box>
         <MenuItem onClick={() => { if (menu) onDuplicate(menu.uid); setMenu(null) }}>
           <ListItemIcon><CopyIcon sx={{ fontSize: 17 }} /></ListItemIcon>
           <ListItemText>Duplicate</ListItemText>

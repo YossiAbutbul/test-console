@@ -14,7 +14,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any, Optional, Protocol
 
-from .models import PowerSource
+from .models import DutId, PowerSource
 
 
 @dataclass
@@ -51,6 +51,10 @@ class Reading:
 
 
 class Rig(Protocol):
+    def dut(self) -> Optional[DutId]:
+        """The unit under test: on the link now, or the last that was."""
+        ...
+
     # LoRa
     async def lora_power(self, freq_hz: int, power_dbm: int, pa_mode: int) -> TxResult: ...
     async def lora_modulated(
@@ -73,7 +77,10 @@ class Rig(Protocol):
         ...
     async def lte_modulated(
         self, earfcn: int, power_dbm: float, bandwidth: int, mcs: int, rb_count: int, start: bool,
-    ) -> TxResult: ...
+        hold: bool = False,
+    ) -> TxResult:
+        """`hold`: as lte_cw's, for an occupied-bandwidth max hold."""
+        ...
 
     # BLE -- the radio under test is the one carrying the commands
     async def ble_tone(self, channel: int, duration_s: int) -> BleWrite: ...

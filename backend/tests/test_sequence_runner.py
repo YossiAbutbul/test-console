@@ -20,7 +20,7 @@ from typing import Any, Callable, Optional
 
 import pytest
 
-from backend.sequence.models import SequenceIn
+from backend.sequence.models import DutId, SequenceIn
 from backend.sequence.rig import BlePowerSet, BleWrite, Reading, TxResult
 from backend.sequence.runner import SequenceRunner
 from backend.sweep.models import RunState
@@ -76,6 +76,12 @@ class FakeRig:
     #: Each power read: (freq_hz, expected_dbm, current).
     reads: list[tuple] = field(default_factory=list)
 
+    #: The unit on the link.
+    unit: Optional[DutId] = None
+
+    def dut(self) -> Optional[DutId]:
+        return self.unit
+
     async def _tx(self, line: str) -> TxResult:
         self.trace.append(line)
         if self.on_tx:
@@ -110,9 +116,9 @@ class FakeRig:
         self.trace.append(line)
         return TxResult(True, 0)
 
-    async def lte_modulated(self, earfcn, power_dbm, bandwidth, mcs, rb_count, start):
+    async def lte_modulated(self, earfcn, power_dbm, bandwidth, mcs, rb_count, start, hold=False):
         line = "/device/lte/modulated " + _body(
-            timeout=5, start=start, earfcn=earfcn, time_ms=20000, tx_power_dbm=_n(power_dbm),
+            timeout=5, start=start, earfcn=earfcn, time_ms=600000 if hold else 20000, tx_power_dbm=_n(power_dbm),
             bandwidth=bandwidth, mcs=mcs, rb_count=rb_count, rb_start=0, nb_index=0)
         if start:
             return await self._tx(line)

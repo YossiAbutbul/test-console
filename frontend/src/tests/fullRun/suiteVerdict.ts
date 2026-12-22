@@ -8,6 +8,7 @@
  * missed its limits is a result and the run carries on, while one that cannot
  * go on ends it; Stop leaves every later step "not run".
  */
+import type { SequenceDut } from '../../api/sequence'
 import type { SetupId } from '../engine/sweepTest'
 
 export type StepVerdict = 'pass' | 'fail' | 'na' | 'error' | 'stopped' | 'not-run'
@@ -54,12 +55,22 @@ export function recablePoints(steps: SuiteStep[], bench: SetupId | null): number
   return out
 }
 
+/** Continue: what the stopped run left of a step, by uid. A step not in it
+ *  runs from its first point. */
+export type ContinueFrom = Record<string, { startAt: number; rows: unknown[]; ms: number; dut?: SequenceDut | null }>
+
+/** The points worth measuring again: those that missed their limits and those
+ *  whose measurement failed. */
+export function failedPoints(rows: ReadonlyArray<{ verdict?: unknown; error?: unknown }>): number[] {
+  return rows.flatMap((r, i) => (r.verdict === 'fail' || r.error ? [i] : []))
+}
+
 /** A step as Continue reads it: its points, the last run's result for it,
  *  and whether that result is of the step as it stands now. */
 export interface ContinueStep {
   uid: string
   planned: number
-  result?: { outcome: StepOutcome; rows: unknown[] } | null
+  result?: { outcome: StepOutcome; rows: unknown[]; dut?: SequenceDut | null } | null
   /** The result was measured with the settings the step has now. */
   same: boolean
 }
@@ -74,21 +85,21 @@ export interface ContinueStep {
  * would not start) is not finished: its rows stop short of its points.
  */
 export function continuePlan(steps: ContinueStep[]): {
-  from: Record<string, { startAt: number; rows: unknown[]; ms: number }>
+  from: ContinueFrom
   /** The step it continues at, among those given, and its point. */
   index: number
   point: number
 } | null {
-  const from: Record<string, { startAt: number; rows: unknown[]; ms: number }> = {}
+  const from: ContinueFrom = {}
   for (let i = 0; i < steps.length; i++) {
     const s = steps[i]
     const r = s.same ? s.result : null
     const n = r?.rows.length ?? 0
     if (r && n >= s.planned && s.planned > 0) {
-      from[s.uid] = { startAt: s.planned, rows: r.rows, ms: r.outcome.ms }
+      from[s.uid] = { startAt: s.planned, rows: r.rows, ms: r.outcome.ms, dut: r.dut }
       continue
     }
-    if (r && n > 0) from[s.uid] = { startAt: n, rows: r.rows, ms: r.outcome.ms }
+    if (r && n > 0) from[s.uid] = { startAt: n, rows: r.rows, ms: r.outcome.ms, dut: r.dut }
     // Nothing kept at all is a fresh run: Run, not Continue.
     return Object.keys(from).length ? { from, index: i, point: n } : null
   }

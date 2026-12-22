@@ -59,6 +59,8 @@ export const STORAGE_KEYS = {
   pathLossGuidePos: 'path-loss-guide-pos-v1',
   powerSweepPage: 'power-sweep-page-snapshot-v1',
   obwPage: 'lora-obw-page-snapshot-v1',
+  lteObwPage: 'lte-obw-page-snapshot-v1',
+  bleObwPage: 'ble-obw-page-snapshot-v1',
   // The Full Run's plan, bench setups and last run (store/fullRunStore.ts).
   fullRun: 'full-run-v1',
   // The runs on the Compare Units page (store/comparisonStore.ts).

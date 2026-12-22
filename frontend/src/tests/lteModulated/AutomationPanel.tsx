@@ -65,6 +65,8 @@ type SweepRow = LteModulatedRow
 const COLS = '20px minmax(112px, 1.2fr) minmax(104px, 1fr) 100px 72px 72px'
   + ' 104px 76px 32px'
 const MIN_TABLE_W = 756
+// Without Tolerance (`signalOnly`).
+const SIGNAL_COLS = '20px minmax(112px, 1.2fr) minmax(104px, 1fr) 100px 72px 72px 76px 32px'
 
 /**
  * Results table columns: shares of a table at least 760 px wide. Each
@@ -168,6 +170,9 @@ interface Props {
   store?: SweepSettingsStore<LteModulatedRaw>
   /** Only the settings: no results, nothing to run from here. */
   editor?: boolean
+  /** Only what the signal is, no power tolerance: Occupied BW judges its
+   *  width, not its level. */
+  signalOnly?: boolean
   /** As an editor, which half to show: the sweep or what measures it. */
   editorView?: 'sweep' | 'measure'
 }
@@ -176,6 +181,7 @@ const PAGE_STORE: SweepSettingsStore<LteModulatedRaw> = { snap, persist: persist
 
 export function AutomationPanel({
   modem, unit: rigUnit, bands: rigBands, onUnitChange, onEditBands, onControlsChange, store = PAGE_STORE, editor = false, editorView = 'sweep',
+  signalOnly = false,
 }: Props) {
   const { status: bleStatus } = useConnection()
   // The unit and bands the rows are written in. They follow the rig-wide
@@ -259,6 +265,7 @@ export function AutomationPanel({
   })
   const { results, running } = run
   const isEarfcn = unit === 'earfcn'
+  const cols = signalOnly ? SIGNAL_COLS : COLS
 
   // The range-spec syntax under the table. Built once for both the footer
   // line and its tooltip, which shows it whole when the line is cut short.
@@ -298,7 +305,7 @@ export function AutomationPanel({
           <SettleField value={settleMs} onChange={setSettleMs} disabled={running} />
         </>}
         onAdd={addRow}
-        cols={COLS}
+        cols={cols}
         minTableW={MIN_TABLE_W}
         heads={<>
           <ColHead
@@ -311,7 +318,7 @@ export function AutomationPanel({
           {/* No range in the heading: the ceiling is the bandwidth's own
               resource-block count, so it differs row by row. */}
           <ColHead label="RB" />
-          <ColHead label="Tolerance" hint="± dB" />
+          {!signalOnly && <ColHead label="Tolerance" hint="± dB" />}
         </>}
         bodyRef={addFocus.bodyRef}
         syntaxHint={syntaxHint}
@@ -349,7 +356,7 @@ export function AutomationPanel({
           const first = good[0] ?? null
           return (
             <SweepRowShell
-              key={i} index={i} cols={COLS} points={steps}
+              key={i} index={i} cols={cols} points={steps}
               onRemove={() => removeRow(i)} disabled={running}
               readout={
                 // Shows whichever unit is *not* being typed, so the row
@@ -476,7 +483,7 @@ export function AutomationPanel({
               {/* No "±" in front of the field: the column heading
                   already says "± dB", and printing it again on every
                   row read as a second, different sign. */}
-              <TextField
+              {!signalOnly && <TextField
                 size="small" type="number"
                 sx={{ ...CELL_SX, minWidth: 0 }}
                 value={r.marginDb}
@@ -494,7 +501,7 @@ export function AutomationPanel({
                     />
                   ),
                 }}
-              />
+              />}
             </SweepRowShell>
           )
         })}

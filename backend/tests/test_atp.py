@@ -342,3 +342,23 @@ def test_temperature_is_a_column_only_where_a_run_has_one(store):
     cols = sheets["ble-cw-automation"].columns
     assert cols[:5] == ["MAC", "Unit", "Run", "Added", TEMP_COLUMN]
     assert sheets["ble-cw-automation"].rows[0][4] == -20
+
+
+def test_bandwidths_land_in_each_sheets_own_unit():
+    """The Cat-M sheet is in MHz and the BLE one in kHz; the app's runs are
+    all in kHz."""
+    wb = openpyxl.load_workbook(io.BytesIO(make_template()))
+    for radio, unit, channel in (("BLE", "kHz", "2446 MHz (ch 22)"), ("Cat-M", "MHz", "Band 2 - 1880 MHz")):
+        ws = wb.create_sheet(f"3 Bandwidth - {radio}")
+        ws["B15"] = f"Occupied bandwidth ({unit})"
+        ws["B16"], ws["C16"] = "Temperature", "Channel"
+        ws["E16"] = '=IF(Overview!$C$14="","Unit 1",Overview!$C$14)'
+        ws["B17"], ws["C17"] = "+25 °C", channel
+    buf = io.BytesIO()
+    wb.save(buf)
+    f = atp.fill_template(product(
+        entry(1, "ble-occupied-bandwidth", ["Channel", "Freq [MHz]", "Power param", "OBW [kHz]"], [[22, 2446, 31, 1030.5]]),
+        entry(2, "lte-occupied-bandwidth", ["EARFCN", "Freq [MHz]", "Set [dBm]", "OBW [kHz]"], [[18900, 1880, 23, 1094.2]]),
+    ), buf.getvalue())
+    assert f.fill.cells["3 Bandwidth - BLE"]["E17"] == 1030.5
+    assert f.fill.cells["3 Bandwidth - Cat-M"]["E17"] == 1.0942

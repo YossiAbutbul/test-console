@@ -16,12 +16,14 @@
  * LoRa CW result looked and filtered differently here and on its page.
  */
 import { useLayoutEffect, useRef, useState } from 'react'
-import { Box, Table, TableBody, TableCell, TableHead, TableRow } from '@mui/material'
+import { Box, IconButton, Table, TableBody, TableCell, TableHead, TableRow } from '@mui/material'
+import ReplayIcon from '@mui/icons-material/ReplayRounded'
 import { tallyVerdicts } from '../../lib/verdict'
 import { FAIL_ROW_SX, HeadCell, NUM_CELL_SX, VerdictTally, type VerdictFilter } from '../../ui'
 import type { JudgedRow } from '../engine/sweepTest'
 import type { AnySweepTest } from '../engine/sweepTest'
 import { columnsOf } from './resultColumns'
+import type { StepRerun } from './StepDetail'
 
 interface Props {
   test: AnySweepTest
@@ -29,8 +31,12 @@ interface Props {
   /** The step is the one in flight: its table is still filling. Its tally
    *  counts up as the rows land; nothing else here changes. */
   live: boolean
+  /** Measure one point again, its row replaced in place. */
+  rerun?: Pick<StepRerun, 'pointsWhy' | 'run'>
 }
 
+/** The rerun key's column. */
+const RERUN_W = 32
 /** Rows in view before the table scrolls. */
 const ROWS_IN_VIEW = 4
 /** A row's height before one has been measured (a step with no points yet). */
@@ -38,7 +44,7 @@ const ROW_H_FALLBACK = 33
 /** The heading's, likewise. */
 const HEAD_H_FALLBACK = 37
 
-export function StepResults({ test, rows }: Props) {
+export function StepResults({ test, rows, rerun }: Props) {
   const t = tallyVerdicts(rows)
   const [filter, setFilter] = useState<VerdictFilter>(t.fail > 0 ? 'fail' : 'all')
   // A filter whose rows are gone -- a new run -- falls back to everything,
@@ -82,7 +88,7 @@ export function StepResults({ test, rows }: Props) {
     const ch = c.key === 'status' ? Math.min(longest, 32) : longest
     return `calc(${ch}ch + 24px)`
   })
-  const tableW = `calc(${['44px', ...widths].join(' + ')})`
+  const tableW = `calc(${['44px', ...(rerun ? [`${RERUN_W}px`] : []), ...widths].join(' + ')})`
 
   return (
     <Box>
@@ -106,11 +112,13 @@ export function StepResults({ test, rows }: Props) {
         <Table size="small" stickyHeader sx={{ tableLayout: 'fixed', width: tableW, minWidth: '100%' }}>
           <colgroup>
             <col style={{ width: 44 }} />
+            {rerun && <col style={{ width: RERUN_W }} />}
             {widths.map((w, i) => <col key={i} style={{ width: w }} />)}
           </colgroup>
           <TableHead>
             <TableRow>
               <HeadCell label="#" numeric />
+              {rerun && <HeadCell label="" />}
               {cols.map((c) => <HeadCell key={c.key} label={c.name} unit={c.unit} numeric={c.numeric} />)}
             </TableRow>
           </TableHead>
@@ -120,6 +128,20 @@ export function StepResults({ test, rows }: Props) {
             {shown.map(({ cells, row, i }) => (
               <TableRow key={i} sx={row.verdict === 'fail' ? FAIL_ROW_SX : undefined}>
                 <TableCell sx={NUM_CELL_SX}>{i + 1}</TableCell>
+                {/* Beside the number, not at the far end: a wide table
+                    scrolls sideways and would take it out of sight. A plain
+                    title, not a Tooltip each: a sweep has hundreds of rows. */}
+                {rerun && (
+                  <TableCell sx={{ p: 0, textAlign: 'center' }} title={rerun.pointsWhy ?? 'Measure this point again'}>
+                    <IconButton
+                      size="small" aria-label={`Rerun point ${i + 1}`}
+                      disabled={rerun.pointsWhy != null} onClick={() => rerun.run([i])}
+                      sx={{ p: 0.25, my: '-2px' }}
+                    >
+                      <ReplayIcon sx={{ fontSize: 16 }} />
+                    </IconButton>
+                  </TableCell>
+                )}
                 {cols.map((c) => (
                   <TableCell
                     key={c.key}

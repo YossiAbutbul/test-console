@@ -23,6 +23,8 @@ export interface FakeSequenceOptions {
   /** One point's row. Judged as the backend would from `verdict`. */
   measure?: (step: SequenceStepIn, point: Record<string, unknown>, index: number) => Row
   stepwise?: boolean
+  /** The unit on the link, as the backend reports it on each step. */
+  dut?: () => { mac: string; name?: string | null } | null
 }
 
 /** LoRa CW's row at 14 dBm, judged against the point's power and margin. */
@@ -78,21 +80,25 @@ export function fakeSequence(opts: FakeSequenceOptions = {}) {
         r.cabled = true
       }
       const out = r.status.steps[r.step]
+      if (out.verdict === 'not-run') out.dut = opts.dut?.() ?? step.dut ?? null
       out.verdict = 'running'
-      const rows = r.rows.get(step.uid) ?? []
+      const rows = r.rows.get(step.uid) ?? structuredClone((step.done_rows ?? []) as Row[])
       r.rows.set(step.uid, rows)
-      const p = step.points[r.point]
+      // A rerun goes over its own points, each replacing its row.
+      const todo = step.rerun ?? step.points.map((_, i) => i)
+      const at = todo[r.point]
+      const p = step.points[at]
       if (p) {
-        r.status.current = { uid: step.uid, index: r.step, done: r.point, total: step.points.length }
-        const row = measure(step, p, r.point)
-        rows.push(row)
+        r.status.current = { uid: step.uid, index: r.step, done: r.point, total: todo.length }
+        const row = measure(step, p, at)
+        if (step.rerun) { rows[at] = row; out.replaced = (out.replaced ?? 0) + 1 } else rows.push(row)
         out.measured = rows.length
         out.passed = rows.filter((x) => x.verdict === 'pass').length
         out.failed = rows.filter((x) => x.verdict === 'fail').length
         out.errors = rows.filter((x) => !!x.error).length
         r.point++
       }
-      if (r.point >= step.points.length) {
+      if (r.point >= todo.length) {
         out.verdict = out.failed ? 'fail' : out.errors ? 'error' : out.passed ? 'pass' : 'na'
         r.step++
         r.point = 0
@@ -120,7 +126,7 @@ export function fakeSequence(opts: FakeSequenceOptions = {}) {
             uid: s.uid, verdict: 'not-run', passed: 0, failed: 0, measured: 0,
             planned: s.points.length, errors: 0, ms: 0, message: null,
           })),
-          started_at: ++started, finished_at: null, error: null, ended: null,
+          started_at: ++started, finished_at: null, error: null, ended: null, partial: !!seq.partial,
         },
       }
       if (!opts.stepwise) advance(false)

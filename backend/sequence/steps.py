@@ -13,6 +13,7 @@ into the next one.
 from __future__ import annotations
 
 import asyncio
+import math
 from dataclasses import dataclass, field
 from typing import Any, Awaitable, Callable, Optional
 
@@ -27,9 +28,9 @@ from ..obw.calc import compute_obw
 from ..obw.verdict import Unmeasured, judge as judge_obw
 from .models import (
     BlePoint, FreqPoint, FreqSettings, LoraCwPoint, LoraModPoint, LteCwPoint, LteModPoint, ModeSweepPoint,
-    ModeSweepSettings, ObwPoint, ObwSettings, PathLoss, StepIn, SupplyCwPoint, SupplySettings, LteSupplyPoint, BleSupplyPoint,
+    ModeSweepSettings, ObwPoint, LteObwPoint, BleObwPoint, ObwSettings, PathLoss, StepIn, SupplyCwPoint, SupplySettings, LteSupplyPoint, BleSupplyPoint,
 )
-from .rig import Rig
+from .rig import Rig, TxResult
 
 Row = dict[str, Any]
 
@@ -90,10 +91,6 @@ class Executor:
 
     def __init__(self, ctx: StepCtx) -> None:
         self.ctx = ctx
-        #: The first point this run measures: past 0 when it continues a
-        #: stopped run, and whatever the points before it left set on the
-        #: DUT is not to be assumed.
-        self.start_at = 0
 
     @property
     def points(self) -> list[Any]:
@@ -240,26 +237,46 @@ MODEM_LORA = 1
 _OBW_ANALYZER_S = 40.0
 
 
-class LoraObw(_LoraBase):
-    """LoRa occupied bandwidth: key the modulated signal, let the analyzer
-    hold its spectrum, read the trace and work the bandwidth out from it
-    (obw/calc.py). The analyzer is set up before the DUT keys and handed back
-    to clear write at the end of the step (obw/capture.py)."""
+class _ObwSteps:
+    """Occupied bandwidth, whichever radio is on the air: key the modulated
+    signal, let the analyzer hold its spectrum, read the trace and work the
+    bandwidth out from it (obw/calc.py). The analyzer is set up before the DUT
+    keys and handed back to clear write at the end of the step
+    (obw/capture.py).
 
-    @property
-    def points(self) -> list[ObwPoint]:
-        return [ObwPoint(**p) for p in self.ctx.step.points]
+    Mixed in front of the radio's own executor, whose modem, link and power
+    handling (before, before_item, on_stop) it leaves as they are; `_key` and
+    `_unkey` are the radio's.
+    """
+
+    ctx: StepCtx
+    #: The hold counted on the clock, trace reads included, and ended early
+    #: rather than run past the transmission (BLE, whose end is fixed). Else
+    #: only the waits between reads count, so the hold is never shorter than
+    #: asked.
+    _hold_by_clock = False
 
     @property
     def settings(self) -> ObwSettings:
         return self.ctx.step.obw or ObwSettings()
 
-    def step_timeout_s(self) -> float:
-        return self.ctx.settle_s + self.settings.hold_s + LORA_OVERHEAD_S + _OBW_ANALYZER_S
+    def _signal(self, p: Any) -> Row:
+        """What the point keys, as its row's first fields."""
+        raise NotImplementedError
 
-    def blank_row(self, p: ObwPoint) -> Row:
+    def _ref_level(self, p: Any) -> float:
+        # Ranged to the power as it arrives after the cable, as a power read.
+        return ref_level_for(p.power_dbm - self.ctx.expected_loss(p.freq_mhz))
+
+    async def _key(self, p: Any) -> TxResult:
+        raise NotImplementedError
+
+    async def _unkey(self, p: Any, row: Row) -> None:
+        raise NotImplementedError
+
+    def blank_row(self, p: Any) -> Row:
         return {
-            "freq_mhz": p.freq_mhz, "set_power_dbm": p.power_dbm, "bandwidth": p.bandwidth, "datarate": p.datarate,
+            **self._signal(p),
             "span_hz": p.span_hz, "rbw_set_hz": p.rbw_hz, "vbw_hz": p.vbw_hz, "percent": p.percent, "x_db": p.x_db,
             "obw_min_hz": p.obw_min_hz, "obw_max_hz": p.obw_max_hz, "xdb_min_hz": p.xdb_min_hz,
             "xdb_max_hz": p.xdb_max_hz, "edge_lo_mhz": p.edge_lo_mhz, "edge_hi_mhz": p.edge_hi_mhz,
@@ -273,8 +290,9 @@ class LoraObw(_LoraBase):
 
     async def before(self) -> None:
         await self.ctx.rig.obw_begin()
+        await super().before()  # type: ignore[misc]
 
-    async def measure(self, p: ObwPoint) -> Row:
+    async def measure(self, p: Any) -> Row:
         """Analyzer set up -> TX on -> settle -> clear the hold -> hold ->
         read the trace -> TX off, then the bandwidth from the trace."""
         ctx = self.ctx
@@ -282,16 +300,15 @@ class LoraObw(_LoraBase):
         row = self.blank_row(p)
         if ctx.cancel.is_set():
             return row
-        freq_hz = round(p.freq_mhz * 1_000_000)
         # The last point's trace is not this one's.
         obw_live.clear()
+        cap = None
         try:
-            # Ranged to the power as it arrives after the cable, as a power read.
             await rig.obw_prepare(
-                freq_hz, p.span_hz, p.rbw_hz, p.vbw_hz,
-                ref_level_for(p.power_dbm - ctx.expected_loss(p.freq_mhz)), self.settings.detector,
+                round(p.freq_mhz * 1_000_000), p.span_hz, p.rbw_hz, p.vbw_hz, self._ref_level(p),
+                self.settings.detector,
             )
-            tx = await rig.lora_modulated(p.bandwidth, freq_hz, p.power_dbm, MODEM_LORA, p.datarate)
+            tx = await self._key(p)
             row["ok"] = tx.ok
             row["status"] = tx.status
             if not tx.ok:
@@ -305,17 +322,21 @@ class LoraObw(_LoraBase):
             # the page can watch the max hold fill in; the last read is the
             # point's result.
             hold = self.settings.hold_s
+            t0 = ctx.mono_ms()
             held = 0.0
             while True:
                 step = min(obw_live.LIVE_EVERY_S, hold - held)
                 await ctx.sleep(step)
-                held += step
+                held = min(hold, (ctx.mono_ms() - t0) / 1000) if self._hold_by_clock else held + step
                 if ctx.cancel.is_set():
                     return row
                 cap = await rig.obw_read()
                 if held >= hold - 1e-9:
                     break
                 obw_live.publish(ctx.step.uid, self._analysed(p, cap, ctx.expected_loss(p.freq_mhz)), held, hold)
+            self._after_read(row)
+            if row["error"]:
+                return row
         except Exception as e:
             row["ok"] = False
             # A cancelled request is the operator stopping, not a fault.
@@ -323,16 +344,21 @@ class LoraObw(_LoraBase):
             return row
         finally:
             # Keyed down before the arithmetic: the trace is all it needs.
-            try:
-                await rig.stop()
-            except Exception:
-                pass  # reported by the end-of-run stop
+            await self._unkey(p, row)
 
+        lost = row["error"]
         result = self._analysed(p, cap, ctx.loss(p.freq_mhz), row)
+        # A link lost after the reading is said, but took nothing from it.
+        if lost and not result["error"]:
+            result["error"] = lost
         obw_live.publish(ctx.step.uid, result, self.settings.hold_s, self.settings.hold_s)
         return result
 
-    def _analysed(self, p: ObwPoint, cap: Any, loss: float, row: Optional[Row] = None) -> Row:
+    def _after_read(self, row: Row) -> None:
+        """Whether the last read can stand, right after it: sets the row's
+        error when it cannot."""
+
+    def _analysed(self, p: Any, cap: Any, loss: float, row: Optional[Row] = None) -> Row:
         """The row for a captured trace: the bandwidths, the verdict, the notes.
         Used for each live read during the hold and for the final one."""
         row = dict(row) if row is not None else {**self.blank_row(p), "ok": True, "status": 0}
@@ -367,12 +393,34 @@ class LoraObw(_LoraBase):
         return row
 
     async def after(self) -> None:
-        await super().after()
+        await super().after()  # type: ignore[misc]
         obw_live.clear()
         try:
             await self.ctx.rig.obw_end()
         except Exception as e:
             self.ctx.note(f"could not hand the analyzer back: {message(e)}", "warn")
+
+
+class LoraObw(_ObwSteps, _LoraBase):
+    @property
+    def points(self) -> list[ObwPoint]:
+        return [ObwPoint(**p) for p in self.ctx.step.points]
+
+    def step_timeout_s(self) -> float:
+        return self.ctx.settle_s + self.settings.hold_s + LORA_OVERHEAD_S + _OBW_ANALYZER_S
+
+    def _signal(self, p: ObwPoint) -> Row:
+        return {"freq_mhz": p.freq_mhz, "set_power_dbm": p.power_dbm, "bandwidth": p.bandwidth, "datarate": p.datarate}
+
+    async def _key(self, p: ObwPoint) -> TxResult:
+        return await self.ctx.rig.lora_modulated(
+            p.bandwidth, round(p.freq_mhz * 1_000_000), p.power_dbm, MODEM_LORA, p.datarate)
+
+    async def _unkey(self, p: ObwPoint, row: Row) -> None:
+        try:
+            await self.ctx.rig.stop()
+        except Exception:
+            pass  # reported by the end-of-run stop
 
 
 #: Consecutive CW commands that raised before a Mode Sweep step gives up: the
@@ -601,6 +649,43 @@ class LteModulated(_LteBase):
         return await self.ctx.rig.lte_modulated(p.earfcn, p.power_dbm, p.bandwidth, p.mcs, p.rb_count, start)
 
 
+class LteObw(_ObwSteps, LteModulated):
+    """LTE occupied bandwidth: LTE Modulated's signal, held on the air for the
+    max hold rather than for one power read."""
+
+    @property
+    def points(self) -> list[LteObwPoint]:
+        return [LteObwPoint(**p) for p in self.ctx.step.points]
+
+    def step_timeout_s(self) -> float:
+        return self.ctx.settle_s + self.settings.hold_s + LTE_OVERHEAD_S + _OBW_ANALYZER_S
+
+    def _signal(self, p: LteObwPoint) -> Row:
+        return {
+            "earfcn": p.earfcn, "band": p.band, "freq_mhz": p.freq_mhz, "set_power_dbm": p.power_dbm,
+            "bandwidth": p.bandwidth, "mcs": p.mcs, "rb_count": p.rb_count,
+        }
+
+    async def _test(self, p: LteObwPoint, start: bool):
+        return await self.ctx.rig.lte_modulated(
+            p.earfcn, p.power_dbm, p.bandwidth, p.mcs, p.rb_count, start, hold=True)
+
+    async def _key(self, p: LteObwPoint) -> TxResult:
+        tx = await self._test(p, True)
+        if tx.ok:
+            self._live = p
+        return tx
+
+    async def _unkey(self, p: LteObwPoint, row: Row) -> None:
+        # Always, as every LTE point: the modem drops a START that arrives
+        # while another test runs.
+        try:
+            await self._test(p, False)
+            self._live = None
+        except Exception:
+            pass  # reported by the end-of-run abort
+
+
 # ---------------------------------------------------------------- BLE
 
 
@@ -614,7 +699,10 @@ class BleCw(Executor):
         self._slowest_window: Optional[float] = None
         #: The auto tone last used, so a change is noted once.
         self._last_auto: Optional[int] = None
-        self._plan = self.points
+        #: The tone power of the point before, or None before the first one
+        #: measured: of the step, of a continued run or of a rerun, where the
+        #: points before it in the plan say nothing of what the DUT is on.
+        self._prev_power: Optional[int] = None
 
     @property
     def points(self) -> list[BlePoint]:
@@ -637,7 +725,7 @@ class BleCw(Executor):
         # rather than failing every point after it in milliseconds.
         if self._lost:
             raise RuntimeError(self._lost)
-        prev = self._plan[i - 1].power if i > self.start_at else None
+        prev, self._prev_power = self._prev_power, p.power
         if prev == p.power:
             return
         # The first point (of the step, or of a continued run) asks the DUT
@@ -646,7 +734,7 @@ class BleCw(Executor):
         # and a reset is a reboot: it took the LTE modem down whenever a
         # sequence moved from LTE to BLE, though the DUT was already on the
         # power. The read-back is the DUT's own word, so nothing is assumed.
-        if i == self.start_at:
+        if prev is None:
             await self.ctx.ble.read_power()
         if self.ctx.ble.power == p.power:
             self.ctx.note(f"tone power {p.power}: the DUT is on it already, no reset")
@@ -747,6 +835,65 @@ class BleModulated(BleCw):
         return await self.ctx.ble.packets(
             p.channel, duration_s, pk.data_length, pk.payload_pattern, pk.phy_type,
         )
+
+
+#: The level a BLE point is ranged for: its power is a firmware parameter, not
+#: dBm, so the most a BLE DUT here is taken to put out.
+_BLE_OBW_EXPECTED_DBM = 10.0
+#: Packets on the air past the settle and the hold, for the last trace read.
+#: Mirrored by OBW_AIR_MARGIN_S in frontend/src/tests/radioObw/radioObwTests.ts.
+BLE_OBW_MARGIN_S = 8
+_BLE_AIR_MAX_S = 255
+
+
+class BleObw(_ObwSteps, BleModulated):
+    """BLE occupied bandwidth: BLE Modulated's packets, long enough for the
+    hold. They cannot be stopped once started, and when they end the DUT
+    advertises on 2402, 2426 and 2480 MHz, which a max hold would catch: the
+    hold runs on the clock and a trace read too late is not judged."""
+
+    _hold_by_clock = True
+
+    @property
+    def points(self) -> list[BleObwPoint]:
+        return [BleObwPoint(**p) for p in self.ctx.step.points]
+
+    def _air_s(self) -> int:
+        return min(_BLE_AIR_MAX_S, math.ceil(self.ctx.settle_s + self.settings.hold_s) + BLE_OBW_MARGIN_S)
+
+    def step_timeout_s(self) -> float:
+        return self._air_s() + _BLE_RELINK_S + _BLE_MEASURE_HEADROOM_S + _OBW_ANALYZER_S
+
+    def _signal(self, p: BleObwPoint) -> Row:
+        return {"channel": p.channel, "freq_mhz": p.freq_mhz, "power_param": p.power}
+
+    def _ref_level(self, p: BleObwPoint) -> float:
+        return ref_level_for(_BLE_OBW_EXPECTED_DBM - self.ctx.expected_loss(p.freq_mhz))
+
+    async def _key(self, p: BleObwPoint) -> TxResult:
+        r = await self._start(p, self._air_s())
+        # Unanswered is the expected shape: the link goes with the packets.
+        # A refusal raises (ble_link.py).
+        return TxResult(ok=True, status=r.status if r.acknowledged and r.status is not None else 0)
+
+    def _after_read(self, row: Row) -> None:
+        until = self.ctx.ble.until_ms
+        now = self.ctx.now_ms()
+        if until is not None and now > until:
+            row["ok"] = False
+            row["error"] = (f"the trace was read {(now - until) / 1000:.1f} s after the packets ended, so it may hold "
+                            "the DUT's advertising; shorten the hold")
+
+    async def _unkey(self, p: BleObwPoint, row: Row) -> None:
+        # A no-op with nothing on the air.
+        try:
+            await self.ctx.ble.finish_tone()
+        except Exception as e:
+            lost = f"DUT did not come back after the packets: {message(e)}"
+            self._lost = lost
+            row["ok"] = False
+            if not row["error"]:
+                row["error"] = lost
 
 
 # ---------------------------------------------------------------- Frequency accuracy
@@ -1013,6 +1160,8 @@ EXECUTORS: dict[str, type[Executor]] = {
     "freq-accuracy": LoraFreqAccuracy,
     "lte-freq-accuracy": LteFreqAccuracy,
     "lora-obw": LoraObw,
+    "lte-obw": LteObw,
+    "ble-obw": BleObw,
     "power-sweep": ModeSweep,
     "supply-cw": SupplyCw,
     "lte-supply-cw": LteSupplyCw,
@@ -1023,5 +1172,6 @@ PROTOCOL_OF: dict[str, str] = {
     "power": "LoRa", "modulated": "LoRa", "lte-cw": "LTE", "lte-modulated": "LTE", "ble-cw": "BLE",
     "ble-modulated": "BLE",
     "freq-accuracy": "LoRa", "lte-freq-accuracy": "LTE", "lora-obw": "LoRa", "power-sweep": "LoRa",
+    "lte-obw": "LTE", "ble-obw": "BLE",
     "supply-cw": "LoRa", "lte-supply-cw": "LTE", "ble-supply-cw": "BLE",
 }

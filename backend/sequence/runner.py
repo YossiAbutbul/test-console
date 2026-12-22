@@ -144,6 +144,7 @@ class SequenceRunner:
             finished_at=ctx.finished_at,
             error=ctx.error,
             ended=ctx.ended if ctx.state != RunState.RUNNING else None,
+            partial=ctx.seq.partial,
         )
 
     def running(self) -> bool:
@@ -260,7 +261,7 @@ class SequenceRunner:
                     break
                 # Measured in full by the run this one continues: its rows
                 # are carried over, and the bench is not moved for it.
-                if step.start_at >= len(step.points) > 0:
+                if step.rerun is None and step.start_at >= len(step.points) > 0:
                     self._carry(ctx, step, i)
                     continue
                 if step.setup != ctx.bench:
@@ -316,6 +317,7 @@ class SequenceRunner:
         out.errors = sum(1 for r in rows if r.get("error"))
         out.measured = len(rows)
         out.ms = step.done_ms
+        out.dut = step.dut
         out.verdict = _verdict(out.passed, out.failed, out.errors)
 
     async def _run_step(self, ctx: _Ctx, step: StepIn, index: int) -> None:
@@ -333,19 +335,33 @@ class SequenceRunner:
             ble=ctx.ble,
         )
         ex = EXECUTORS[step.test](sctx)
-        ex.start_at = min(step.start_at, len(step.points))
         ctx.executor = ex
         ctx.used.add(PROTOCOL_OF[step.test])
         points = ex.points
         # Continue: the rows the stopped run measured come first, and the
         # points they cover are not measured again.
         start = min(step.start_at, len(points))
+        # Rerun: only these points, each replacing its own row; the row it
+        # had stays until the new one is measured, so Stop loses nothing.
+        rerun = None if step.rerun is None else sorted(set(step.rerun))
+        todo = list(range(start, len(points))) if rerun is None else rerun
         rows: list[Row] = [dict(r) for r in step.done_rows]
         ctx.rows[step.uid] = rows
-        ctx.current = Current(uid=step.uid, index=index, done=start, total=len(points))
+
+        def progress(k: int) -> Current:
+            """`k` of the points to do are done; a rerun counts only its own."""
+            if rerun is None:
+                return Current(uid=step.uid, index=index, done=start + k, total=len(points))
+            return Current(uid=step.uid, index=index, done=k, total=len(todo))
+
+        ctx.current = progress(0)
+        out.dut = ctx.rig.dut() or step.dut
         timeout = ex.step_timeout_s()
         t0 = clock.mono_ms() - step.done_ms
-        if start:
+        if rerun is not None:
+            which = ", ".join(str(i + 1) for i in rerun)
+            self._note(ctx, f"{prefix}: rerunning point{'' if len(rerun) == 1 else 's'} {which} of {len(points)}")
+        elif start:
             self._note(ctx, f"{prefix}: continuing at point {start + 1} of {len(points)}")
         else:
             self._note(ctx, f"{prefix}: started, {len(points)} points")
@@ -358,16 +374,17 @@ class SequenceRunner:
             out.errors = sum(1 for r in rows if r.get("error"))
             out.measured = len(rows)
 
+        tally()
+        remeasured = 0
         try:
             if step.supply_v is not None:
                 await self._set_step_supply(sctx, step.supply_v)
             await ex.before()
-            for i, p in enumerate(points):
-                if i < start:
-                    continue
+            for k, i in enumerate(todo):
+                p = points[i]
                 if ctx.cancel.is_set():
                     break
-                ctx.current = Current(uid=step.uid, index=index, done=i, total=len(points))
+                ctx.current = progress(k)
                 # Deliberately untimed: it may wait on a reboot.
                 await ex.before_item(p, i)
                 if ctx.cancel.is_set():
@@ -383,7 +400,12 @@ class SequenceRunner:
                 # rather than the point the operator interrupted.
                 if ctx.cancel.is_set():
                     break
-                rows.append(row)
+                if rerun is None:
+                    rows.append(row)
+                else:
+                    rows[i] = row
+                    out.replaced += 1
+                remeasured += 1
                 tally()
         except Exception as e:
             out.message = f"step {index + 1} ({step.label}): {message(e)}"
@@ -397,7 +419,15 @@ class SequenceRunner:
 
         tally()
         out.ms = round(clock.mono_ms() - t0)
-        if out.message:
+        if rerun is not None:
+            # The step's verdict is its table's, whatever became of the rerun:
+            # a modem that would not start took no reading away. Why it ended
+            # is the run's error.
+            out.verdict = "stopped" if out.measured < out.planned else _verdict(out.passed, out.failed, out.errors)
+            short = remeasured < len(todo)
+            self._note(ctx, f"{prefix}: {remeasured}/{len(todo)} points measured again",
+                       "warn" if short or out.errors else "info")
+        elif out.message:
             out.verdict = "error"
         elif ctx.cancel.is_set() and out.measured < out.planned:
             out.verdict = "stopped"

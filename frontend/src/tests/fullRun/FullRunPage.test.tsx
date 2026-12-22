@@ -585,4 +585,117 @@ describe('Full Run page', () => {
     fireEvent.click(await screen.findByRole('checkbox', { name: 'Measure current' }))
     await waitFor(() => expect(fullRunSnapshot.steps?.[1].settings.measureCurrent).toBe(false))
   }, 20000)
+
+  const three = (uid: string): FullRunStep => ({
+    uid, testId: 'power',
+    settings: { rows: [{ freq: '902.3,915,927.5', power: '14', paMode: 1, marginDb: '1' }], settleMs: 400 },
+  })
+  /** 915 MHz reads low until `fixed`. */
+  const lowAt915 = (state: { fixed: boolean }) => (_s: unknown, p: Record<string, unknown>) => {
+    const bad = p.freq_mhz === 915 && !state.fixed
+    return { freq_mhz: p.freq_mhz, set_power_dbm: p.power_dbm, measured_dbm: bad ? 9 : 14, verdict: bad ? 'fail' : 'pass', ok: true, error: null }
+  }
+  const idle = () => waitFor(() => expect((runButton() as HTMLButtonElement).disabled).toBe(false), { timeout: 8000 })
+
+  it('reruns one failed point in place, leaving the other rows and steps alone', async () => {
+    fullRunSnapshot.steps = [three('a'), loraCw('b', '14')]
+    fullRunSnapshot.bench = 'main'
+    const state = { fixed: false }
+    const seq = fakeSequence({ measure: lowAt915(state) })
+    installFakeBackend(seq.routes)
+    renderPage()
+    await idle()
+    await pressRun()
+    await waitFor(() => expect(fullRunSnapshot.results?.b?.outcome.verdict).toBeTruthy(), { timeout: 8000 })
+    await idle()
+    expect(fullRunSnapshot.results?.a?.outcome.verdict).toBe('fail')
+    const b = structuredClone(fullRunSnapshot.results?.b)
+
+    state.fixed = true
+    fireEvent.click(screen.getByRole('button', { name: 'Edit step 1' }))
+    fireEvent.click(await screen.findByRole('tab', { name: 'Results' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Rerun point 2' }))
+    await waitFor(() => expect(seq.bodies).toHaveLength(2), { timeout: 8000 })
+    expect(seq.bodies[1]).toMatchObject({ partial: true })
+    expect(seq.bodies[1].steps.map((x) => [x.uid, x.rerun, x.done_rows?.length])).toEqual([['a', [1], 3]])
+    await waitFor(() => expect(fullRunSnapshot.results?.a?.outcome.verdict).toBe('pass'), { timeout: 8000 })
+    expect((fullRunSnapshot.results?.a?.rows as Array<{ freq_mhz: number; measured_dbm: number }>)
+      .map((r) => [r.freq_mhz, r.measured_dbm])).toEqual([[902.3, 14], [915, 14], [927.5, 14]])
+    expect(fullRunSnapshot.results?.b).toEqual(b)
+  }, 20000)
+
+  it('reruns the failed points, or the whole test, from the Results tab', async () => {
+    fullRunSnapshot.steps = [three('a'), loraCw('b', '14')]
+    fullRunSnapshot.bench = 'main'
+    const seq = fakeSequence({ measure: lowAt915({ fixed: false }) })
+    installFakeBackend(seq.routes)
+    renderPage()
+    await idle()
+    await pressRun()
+    await waitFor(() => expect(fullRunSnapshot.results?.b?.outcome.verdict).toBeTruthy(), { timeout: 8000 })
+    await idle()
+    fireEvent.click(screen.getByRole('button', { name: 'Edit step 1' }))
+    fireEvent.click(await screen.findByRole('tab', { name: 'Results' }))
+    const key = (t: string) => [...document.querySelectorAll('button')].find((x) => x.textContent === t) as HTMLButtonElement
+    fireEvent.click(key('Rerun'))
+    fireEvent.click(await screen.findByRole('menuitem', { name: /1 failed point/ }))
+    await waitFor(() => expect(seq.bodies).toHaveLength(2), { timeout: 8000 })
+    expect(seq.bodies[1].steps[0].rerun).toEqual([1])
+    await waitFor(() => expect(key('Rerun')?.disabled).toBe(false), { timeout: 8000 })
+    fireEvent.click(key('Rerun'))
+    fireEvent.click(await screen.findByRole('menuitem', { name: /Whole test/ }))
+    await waitFor(() => expect(seq.bodies).toHaveLength(3), { timeout: 8000 })
+    expect(seq.bodies[2].steps.map((x) => x.uid)).toEqual(['a'])
+    expect(seq.bodies[2].steps[0].rerun ?? null).toBeNull()
+    await idle()
+    expect(Object.keys(fullRunSnapshot.results ?? {}).sort()).toEqual(['a', 'b'])
+  }, 20000)
+
+  it("files each test with the unit it ran on, after a step is switched off and the DUT is gone", async () => {
+    fullRunSnapshot.steps = [loraCw('a', '14'), { ...loraCw('b', '14'), enabled: false }, loraCw('c', '14')]
+    fullRunSnapshot.bench = 'main'
+    let n = 0
+    // Two units, one a step: the bench was changed over between them.
+    const seq = fakeSequence({ dut: () => ({ mac: n++ === 0 ? 'AA0000000001' : 'AA0000000002', name: 'DUT' }) })
+    const backend = installFakeBackend({
+      ...seq.routes,
+      'GET /reports': () => [{ id: 'p1', name: 'Sonata', entry_count: 0 }],
+      'POST /reports/p1/entries': () => ({}),
+    })
+    renderPage()
+    await idle()
+    await pressRun()
+    await waitFor(() => expect(fullRunSnapshot.results?.c?.outcome.verdict).toBeTruthy(), { timeout: 8000 })
+    await idle()
+    fireEvent.click(await screen.findByRole('button', { name: /Add to report/ }))
+    const mac1 = await screen.findByLabelText('DUT MAC, test 1') as HTMLInputElement
+    expect(mac1.value).toBe('AA0000000001')
+    expect((screen.getByLabelText('DUT MAC, test 2') as HTMLInputElement).value).toBe('AA0000000002')
+    fireEvent.change(screen.getByLabelText('Temperature, test 2'), { target: { value: '-20' } })
+    const add = screen.getByRole('button', { name: 'Add' }) as HTMLButtonElement
+    await waitFor(() => expect(add.disabled).toBe(false))
+    fireEvent.click(add)
+    await waitFor(() => expect(backend.to('POST', '/reports/p1/entries')).toHaveLength(2))
+    expect(backend.to('POST', '/reports/p1/entries').map((c) => {
+      const e = c.body as { temperature: string; dut: { mac: string } }
+      return [e.dut.mac, e.temperature]
+    })).toEqual([['AA0000000001', '25'], ['AA0000000002', '-20']])
+  }, 20000)
+
+  it('offers Occupied BW under every radio, and edits an LTE and a BLE one in place', async () => {
+    fullRunSnapshot.steps = [
+      { uid: 'l', testId: 'lte-obw', settings: { rows: [{ earfcn: '1880', power: '23', bandwidth: 2, mcs: 5, rbCount: 6, marginDb: '' }], unit: 'mhz', bands: [2] } },
+      { uid: 'c', testId: 'ble-obw', settings: { rows: [{ channel: '22', power: '31', minDbm: '', maxDbm: '' }], unit: 'channel' } },
+    ]
+    installFakeBackend()
+    renderPage()
+    for (const [n, field, key] of [[1, 'OBW max', 'obwMaxKhz'], [2, 'OBW min', 'obwMinKhz']] as const) {
+      fireEvent.click(screen.getByRole('button', { name: `Edit step ${n}` }))
+      fireEvent.click(await screen.findByRole('tab', { name: 'Sweep' }))
+      expect(await screen.findByDisplayValue(n === 1 ? '1880' : '22')).toBeTruthy()
+      fireEvent.click(screen.getByRole('tab', { name: 'Measure' }))
+      fireEvent.change(await screen.findByLabelText(new RegExp(`^${field}`)), { target: { value: '777' } })
+      await waitFor(() => expect((fullRunSnapshot.steps?.[n - 1].settings.obw as Record<string, string>)?.[key]).toBe('777'))
+    }
+  }, 20000)
 })

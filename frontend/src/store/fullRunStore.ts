@@ -60,6 +60,9 @@ export interface StepResult {
    * settings are written. Absent on results saved before it existed.
    */
   planKey?: string
+  /** The unit it was measured on, as the backend had it on the link when the
+   *  step started: each test's own, for the report. */
+  dut?: { mac: string; name?: string | null } | null
 }
 
 export interface FullRunSnapshot {

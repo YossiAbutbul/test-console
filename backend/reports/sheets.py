@@ -41,6 +41,8 @@ SHEET_NAMES: dict[str, str] = {
     "ble-cw-automation": "BLE CW",
     "ble-modulated-automation": "BLE Modulated",
     "lora-occupied-bandwidth": "LoRa Occupied BW",
+    "lte-occupied-bandwidth": "LTE Occupied BW",
+    "ble-occupied-bandwidth": "BLE Occupied BW",
     "lora-voltage-sweep": "LoRa Voltage Sweep",
     "lte-voltage-sweep": "LTE Voltage Sweep",
     "ble-voltage-sweep": "BLE Voltage Sweep",

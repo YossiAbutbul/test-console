@@ -27,7 +27,7 @@ Each test page composes some subset of: send DUT command → wait → measure
 on the connected instruments → record, export, add to a product report.
 
 **Every multi-point run lives in the backend.** Mode Sweep, Load Pull,
-Frequency Accuracy, the five sweep pages, LoRa Occupied BW and the Test
+Frequency Accuracy, the five sweep pages, Occupied BW and the Test
 Sequence all run their loop server-side; the page plans, starts, polls and
 re-attaches. A closed or reloaded tab no longer ends a run mid-point with the
 DUT keyed. Only one run holds the rig at a time (`backend/api/runs.py`).
@@ -61,7 +61,7 @@ backend/
   loadpull/              Load Pull: models, runner (trombone × freq × power ×
                          attenuator, behind a `Rig`), export
   freqacc/zoom.py        Frequency accuracy: zoom in on a CW tone stage by stage
-  obw/                   LoRa Occupied BW, worked out from the analyzer trace
+  obw/                   Occupied BW, worked out from the analyzer trace
     calc.py                pure: x % power BW and x dB BW from a trace
     capture.py             analyzer setup, max hold, trace read
     verdict.py             judge a result against the limits a point carries
@@ -185,6 +185,8 @@ frontend/
         useBackendRun.ts      the same, for Mode Sweep's /test/status
       power/ modulated/     LoRa CW, LoRa Modulated (Manual + Automation)
       loraObw/              LoRa Occupied BW (automation only)
+      radioObw/             LTE and BLE Occupied BW: makeObwTest wraps a radio's
+                            Modulated SweepTest, as _ObwSteps does its executor
       supplyCw/             Voltage Sweep, LoRa / LTE / BLE: CW at nominal ± a swing;
                             makeSupplyTest wraps a radio's CW SweepTest, and the
                             backend's _SupplySteps wraps its executor
@@ -297,7 +299,8 @@ requirements.txt          Python deps. rf-instruments + dmx-j-sa come from
   one-step sequence whose step uid starts with `run:` (`PAGE_RUN_PREFIX`), and
   `runner.name()` then reports the page's label rather than "Test Sequence".
   Step types: `power`, `modulated`, `lte-cw`, `lte-modulated`, `ble-cw`,
-  `freq-accuracy`, `lte-freq-accuracy`, `lora-obw` (`sequence/models.py`).
+  `freq-accuracy`, `lte-freq-accuracy`, `lora-obw`, `lte-obw`,
+  `ble-obw` (`sequence/models.py`).
   The page still plans — its `SweepTest` turns settings into points — and the
   backend executes them. Rows are plain dicts with the field names the
   page's tables already use, so tables, CSV and reports read them unchanged.
@@ -422,7 +425,7 @@ Every test reports itself the same way:
 
 | | loop runs in | page side |
 |---|---|---|
-| LoRa CW / Modulated, LTE CW / Modulated, BLE CW, LoRa Occupied BW, Voltage Sweep (LoRa, LTE, BLE) | backend (`sequence/`, one-step) | `useAutomationRun` + its `SweepTest` |
+| LoRa CW / Modulated, LTE CW / Modulated, BLE CW, Occupied BW (LoRa, LTE, BLE), Voltage Sweep (LoRa, LTE, BLE) | backend (`sequence/`, one-step) | `useAutomationRun` + its `SweepTest` |
 | Test Sequence | backend (`sequence/`) | `fullRun/useFullRun.ts` |
 | Load Pull | backend (`loadpull/`) | `loadPull/useLoadPullRun.ts` |
 | Frequency Accuracy | backend (`api/freq_accuracy.py`) | `freqAccuracy/useFreqRun.ts` |

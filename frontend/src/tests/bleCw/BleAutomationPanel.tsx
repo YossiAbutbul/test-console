@@ -53,6 +53,8 @@ type SweepRow = BleAutomationRow
 /** One grid template for the header and every row. */
 const COLS = '20px minmax(140px, 1fr) minmax(120px, 1fr) 88px 88px 76px 32px'
 const MIN_TABLE_W = 600
+// Without Min and Max (`signalOnly`).
+const SIGNAL_COLS = '20px minmax(140px, 1fr) minmax(120px, 1fr) 76px 32px'
 
 /** Results table columns, `#` first; the table is at least 624 px wide. */
 const RESULT_MIN_W = 624
@@ -136,13 +138,16 @@ interface Props {
   variant?: BleSweepVariant
   /** Only the settings: no results, nothing to run from here. */
   editor?: boolean
+  /** Only what the signal is, no power limits and no duration: Occupied BW
+   *  judges its width, and sizes the transmission from its hold. */
+  signalOnly?: boolean
   /** As an editor, which half to show: the sweep or what measures it. */
   editorView?: 'sweep' | 'measure'
 }
 
 export function BleAutomationPanel({
   link, unit, onUnitChange, blocked, onControlsChange, store: storeProp, editor = false, editorView = 'sweep',
-  variant = 'cw',
+  variant = 'cw', signalOnly = false,
 }: Props) {
   const v = VARIANTS[variant]
   const isMod = variant === 'modulated'
@@ -239,6 +244,7 @@ export function BleAutomationPanel({
   })
   const { results, running } = run
   const isChannelUnit = unit === 'channel'
+  const cols = signalOnly ? SIGNAL_COLS : COLS
 
   const syntaxHint = (
     <>
@@ -274,7 +280,7 @@ export function BleAutomationPanel({
           />
           {/* Run-wide: both are about timing, not about the channel. */}
           <SettleField value={settleMs} onChange={setSettleMs} disabled={running} />
-          <HeaderField label={v.duration} unit="s">
+          {!signalOnly && <HeaderField label={v.duration} unit="s">
             <TextField
               size="small"
               type="number"
@@ -296,7 +302,7 @@ export function BleAutomationPanel({
               }}
               sx={{ width: 76, '& .MuiInputBase-root': { height: CONTROL_H.sm } }}
             />
-          </HeaderField>
+          </HeaderField>}
           {/* Modulated: what every point's packets carry. Run-wide, as the
               duration is; the rows choose channel and power. */}
           {isMod && ([
@@ -329,13 +335,13 @@ export function BleAutomationPanel({
           ))}
         </>}
         onAdd={addRow}
-        cols={COLS}
+        cols={cols}
         minTableW={MIN_TABLE_W}
         heads={<>
           <ColHead label={isChannelUnit ? 'Channel' : 'Frequency'} hint={isChannelUnit ? '0 to 39' : 'MHz'} />
           <ColHead label="Power" hint="param" />
-          <ColHead label="Min" hint="dBm" />
-          <ColHead label="Max" hint="dBm" />
+          {!signalOnly && <ColHead label="Min" hint="dBm" />}
+          {!signalOnly && <ColHead label="Max" hint="dBm" />}
         </>}
         bodyRef={addFocus.bodyRef}
         syntaxHint={syntaxHint}
@@ -375,7 +381,7 @@ export function BleAutomationPanel({
           })
           return (
             <SweepRowShell
-              key={i} index={i} cols={COLS} points={steps}
+              key={i} index={i} cols={cols} points={steps}
               onRemove={() => removeRow(i)} disabled={running}
               readout={
                 // The unit not being typed, so the row states what it
@@ -395,8 +401,8 @@ export function BleAutomationPanel({
               <TextField {...fieldProps('power', issues.power, '31 or 6-31:5')} />
               {/* One message for the pair: a limit is only wrong
                   against the other one. */}
-              <TextField type="number" {...fieldProps('minDbm', issues.limits, 'none')} />
-              <TextField type="number" {...fieldProps('maxDbm', issues.limits, 'none')} />
+              {!signalOnly && <TextField type="number" {...fieldProps('minDbm', issues.limits, 'none')} />}
+              {!signalOnly && <TextField type="number" {...fieldProps('maxDbm', issues.limits, 'none')} />}
             </SweepRowShell>
           )
         })}

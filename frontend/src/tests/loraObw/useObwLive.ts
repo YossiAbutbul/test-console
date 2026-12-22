@@ -5,26 +5,26 @@
  */
 import { useQuery } from '@tanstack/react-query'
 import { http } from '../../api/client'
-import type { ObwResultRow } from '../../store/obwPageStore'
+import type { ObwMeasured, ObwResultRow } from '../../store/obwPageStore'
 
-export interface ObwLive {
+export interface ObwLive<R extends ObwMeasured = ObwResultRow> {
   uid: string
   seq: number
   held_s: number
   hold_s: number
-  row: ObwResultRow
+  row: R
 }
 
 /** Twice a second: the backend reads the trace every 0.5 s of the hold. */
 const LIVE_POLL_MS = 500
 
-export function useObwLive(running: boolean, uid: string): ObwLive | null {
+export function useObwLive<R extends ObwMeasured = ObwResultRow>(running: boolean, uid: string): ObwLive<R> | null {
   const data = useQuery({
     queryKey: ['sequence', 'obw-live'],
-    queryFn: () => http<Partial<ObwLive>>('/sequence/obw-live'),
+    queryFn: () => http<Partial<ObwLive<R>>>('/sequence/obw-live'),
     enabled: running,
     refetchInterval: running ? LIVE_POLL_MS : false,
     refetchIntervalInBackground: true,
   }).data
-  return running && data?.uid === uid && data.row ? (data as ObwLive) : null
+  return running && data?.uid === uid && data.row ? (data as ObwLive<R>) : null
 }

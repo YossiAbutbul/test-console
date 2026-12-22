@@ -368,6 +368,8 @@ TARGETS: dict[str, tuple[int, str]] = {
     "frequency-accuracy": (2, "LoRa"),
     "lte-frequency-accuracy": (2, "Cat-M"),
     "lora-occupied-bandwidth": (3, "LoRa"),
+    "lte-occupied-bandwidth": (3, "Cat-M"),
+    "ble-occupied-bandwidth": (3, "BLE"),
 }
 
 _FREQ_COLS = ("Freq [MHz]", "Frequency [MHz]")
@@ -432,7 +434,7 @@ def _setting_volts(e: Entry) -> Optional[float]:
     return None
 
 
-def _readings(e: Entry, kind: int) -> list[tuple[dict[str, Optional[float]], dict[str, float], str]]:
+def _readings(e: Entry, kind: int, radio: str) -> list[tuple[dict[str, Optional[float]], dict[str, float], str]]:
     """Each row of a run as (keys, values, problem): keys to find its template
     row, values by quantity, and why it cannot be placed ("" if it can)."""
     cols = e.columns
@@ -457,7 +459,8 @@ def _readings(e: Entry, kind: int) -> list[tuple[dict[str, Optional[float]], dic
         elif kind == 3:
             bw = _f(at(_col(cols, ("OBW [kHz]",))))
             if bw is not None:
-                vals["value"] = round(bw, 2)
+                # The Cat-M sheet is in MHz, as its limit is; the others in kHz.
+                vals["value"] = round(bw / 1000, 4) if radio == "Cat-M" else round(bw, 2)
         problem = "" if vals else "no reading in the row"
         if not problem and keys["freq"] is None:
             problem = "no frequency"
@@ -513,7 +516,7 @@ def build_fill(prod: Product, layout: Layout) -> Fill:
         run_volt = _setting_volts(e)
         why: Counter[str] = Counter()
         assumed_volt = False
-        for keys, vals, problem in _readings(e, kind):
+        for keys, vals, problem in _readings(e, kind, radio):
             if problem:
                 why[problem] += 1
                 continue

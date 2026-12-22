@@ -16,7 +16,7 @@ import { POLL_IDLE_MS, POLL_RUNNING_MS } from '../../lib/useRunStatus'
 import { usePublishLiveOutput } from '../../context/liveOutput'
 import type { InstrumentId } from '../../context/InstrumentsContext'
 import {
-  sequenceApi, type SequenceStatus, type SequenceStepIn, type SequenceStepOutcome,
+  sequenceApi, type SequenceDut, type SequenceStatus, type SequenceStepIn, type SequenceStepOutcome,
 } from '../../api/sequence'
 import type { FullRunStep, StepResult } from '../../store/fullRunStore'
 import type { PathLossTable } from '../../lib/pathLoss'
@@ -27,7 +27,7 @@ import { useInstrumentPreflight } from '../engine/useInstrumentPreflight'
 import { powerSourceOfResolved, wireStep, writePowerSource, type SetupId } from '../engine/sweepTest'
 import { suiteTest } from './catalog'
 import { DEFAULT_SETUPS, knownSetup, unwirePathLoss, wirePathLoss } from './setups'
-import { stepVerdict, type StepOutcome } from './suiteVerdict'
+import { stepVerdict, type ContinueFrom, type StepOutcome } from './suiteVerdict'
 
 export const FULL_RUN_ID = 'full-run'
 
@@ -48,9 +48,13 @@ export interface RecablePrompt {
   answer: (ok: boolean) => void
 }
 
-/** Continue: what the stopped run left of a step, by uid. A step not in
- *  it runs from its first point. */
-export type ContinueFrom = Record<string, { startAt: number; rows: unknown[]; ms: number }>
+/** One test run by itself, the other steps' results kept: all of it, or only
+ *  `points` (by index), each replacing its row in `kept`. */
+export interface Rerun {
+  uid: string
+  points?: number[]
+  kept?: { rows: unknown[]; ms: number; dut?: SequenceDut | null }
+}
 
 /** Where the step in flight is. */
 export interface LiveStep {
@@ -72,8 +76,9 @@ interface Options {
   /** A step's result, as it lands -- and its rows while it is running. */
   onResult: (uid: string, r: StepResult) => void
   /** Called as a run starts (or is picked back up), to clear the last run's
-   *  results; `continued` when it continues them, which it keeps. */
-  onStart: (continued?: boolean) => void
+   *  results; `continued` when it continues them, which it keeps, and
+   *  `partial` when it is one test's rerun, which leaves the others' alone. */
+  onStart: (how?: { continued?: boolean; partial?: boolean }) => void
   /** A step's settings were written here (its power source, chosen as Run
    *  was pressed): for the page to save and show them. */
   onSettingsEdited?: () => void
@@ -144,6 +149,9 @@ export function useFullRun({ steps, bench, setupLoss, onBench, onResult, onStart
     /** The run's start, which tells one run from the next. */
     startedAt: number | null
     rows: Map<string, unknown[]>
+    /** Rows replaced by a rerun, as of the last fetch: when the backend's
+     *  count moves on, the table is read again from the top. */
+    replaced: Map<string, number>
     fetching: Set<string>
     published: Map<string, string>
     noteSeq: number
@@ -151,7 +159,7 @@ export function useFullRun({ steps, bench, setupLoss, onBench, onResult, onStart
   const prevState = useRef<string | null>(null)
 
   const watchRun = (startedAt: number | null, noteSeq: number) => {
-    watch.current = { startedAt, rows: new Map(), fetching: new Set(), published: new Map(), noteSeq }
+    watch.current = { startedAt, rows: new Map(), replaced: new Map(), fetching: new Set(), published: new Map(), noteSeq }
   }
 
   const poll = useCallback(async () => {
@@ -190,7 +198,7 @@ export function useFullRun({ steps, bench, setupLoss, onBench, onResult, onStart
       // it is now, without replaying the notes that tab already logged.
       watchRun(status.started_at, status.notes.at(-1)?.seq ?? 0)
       rememberRunStart(FULL_RUN_ID, status.started_at)
-      L.onStart()
+      L.onStart({ partial: status.partial })
       reporter.started(status.steps.length)
     } else if (watch.current && from === 'running' && watch.current.startedAt !== status.started_at) {
       lost()
@@ -219,21 +227,24 @@ export function useFullRun({ steps, bench, setupLoss, onBench, onResult, onStart
 
     for (const o of status.steps) {
       if (o.verdict === 'not-run') continue
-      const have = w.rows.get(o.uid) ?? []
+      const replaced = o.replaced ?? 0
+      const stale = replaced !== (w.replaced.get(o.uid) ?? 0)
+      const have = stale ? [] : w.rows.get(o.uid) ?? []
       const publish = (rows: unknown[]) => {
-        const key = `${o.verdict}:${o.measured}:${o.ms}:${rows.length}`
+        const key = `${o.verdict}:${o.measured}:${o.ms}:${rows.length}:${replaced}`
         if (w.published.get(o.uid) === key) return
         w.published.set(o.uid, key)
-        latest.current.onResult(o.uid, { outcome: outcomeOf(o), rows })
+        latest.current.onResult(o.uid, { outcome: outcomeOf(o), rows, dut: o.dut ?? null })
       }
-      if (o.measured <= have.length) { publish(have); continue }
+      if (!stale && o.measured <= have.length) { publish(have); continue }
       if (w.fetching.has(o.uid)) continue
       w.fetching.add(o.uid)
       sequenceApi.rows(o.uid, have.length)
         .then((more) => {
           if (watch.current !== w) return
-          const rows = [...(w.rows.get(o.uid) ?? []), ...more]
+          const rows = [...have, ...more]
           w.rows.set(o.uid, rows)
+          w.replaced.set(o.uid, replaced)
           publish(rows)
         })
         .catch(() => { /* the next poll tries again */ })
@@ -264,13 +275,15 @@ export function useFullRun({ steps, bench, setupLoss, onBench, onResult, onStart
   // eslint-disable-next-line react-hooks/set-state-in-effect -- follows the backend's state, not a render input
   useEffect(() => { if (!running) setStopAsked(false) }, [running])
 
-  const startNow = useCallback(async (from?: ContinueFrom) => {
+  const startNow = useCallback(async ({ from, only }: { from?: ContinueFrom; only?: Rerun } = {}) => {
     const L = latest.current
     const out: SequenceStepIn[] = []
     // Steps switched off stay in the plan but are not run, and do not count
     // towards a re-cable: the bench moves only for what actually runs.
-    for (const s of L.steps.filter((x) => x.enabled !== false)) {
-      const n = out.length + 1
+    // A rerun is of one step, switched on or not: asking for it is enough.
+    const chosen = L.steps.filter((x) => (only ? x.uid === only.uid : x.enabled !== false))
+    for (const s of chosen) {
+      const n = L.steps.indexOf(s) + 1
       const t = suiteTest(s.testId)
       if (!t) {
         reporter.note(`step ${n}: unknown test "${s.testId}"`, 'error')
@@ -291,7 +304,9 @@ export function useFullRun({ steps, bench, setupLoss, onBench, onResult, onStart
       const kept = from?.[s.uid]
       out.push({
         uid: s.uid, ...wireStep(t, r, s.name?.trim() || t.label),
-        ...(kept ? { start_at: kept.startAt, done_rows: kept.rows, done_ms: kept.ms } : {}),
+        ...(kept ? { start_at: kept.startAt, done_rows: kept.rows, done_ms: kept.ms, dut: kept.dut } : {}),
+        ...(only?.points && only.kept
+          ? { rerun: only.points, done_rows: only.kept.rows, done_ms: only.kept.ms, dut: only.kept.dut } : {}),
       })
     }
     if (out.length === 0) return
@@ -300,7 +315,7 @@ export function useFullRun({ steps, bench, setupLoss, onBench, onResult, onStart
     // steps with points left: a step carried over reads nothing.
     const instruments = new Set<InstrumentId>()
     const left = new Set(out.filter((o) => (o.start_at ?? 0) < o.points.length).map((o) => o.uid))
-    for (const s of L.steps.filter((x) => x.enabled !== false && left.has(x.uid))) {
+    for (const s of chosen.filter((x) => left.has(x.uid))) {
       const t = suiteTest(s.testId)
       if (t) for (const id of t.instruments(t.resolve(s.settings))) instruments.add(id)
     }
@@ -312,6 +327,7 @@ export function useFullRun({ steps, bench, setupLoss, onBench, onResult, onStart
     try {
       st = await sequenceApi.start({
         steps: out,
+        ...(only ? { partial: true } : {}),
         bench: L.bench,
         // The app's table, which the backend ignores once `setups` is given;
         // sent because the field is the one-table runs' (useAutomationRun).
@@ -333,7 +349,8 @@ export function useFullRun({ steps, bench, setupLoss, onBench, onResult, onStart
     }
     watchRun(st.started_at, 0)
     rememberRunStart(FULL_RUN_ID, st.started_at)
-    L.onStart(!!from)
+    if (only?.points && only.kept) watch.current?.rows.set(only.uid, only.kept.rows)
+    L.onStart({ continued: !!from, partial: !!only })
     reporter.started(out.length)
     if (from) {
       const i = out.findIndex((o) => (o.start_at ?? 0) < o.points.length)
@@ -400,7 +417,21 @@ export function useFullRun({ steps, bench, setupLoss, onBench, onResult, onStart
     startingRef.current = true
     setStarting(true)
     try {
-      await startNow(from)
+      await startNow({ from })
+    } finally { startingRef.current = false; setStarting(false) }
+  }, [startNow])
+
+  /**
+   * One test again, or points of it, from the sequence as it stands: only its
+   * place in the results changes. The power source is not asked, as for
+   * Continue: a point measured again belongs beside the ones it was read with.
+   */
+  const rerun = useCallback(async (only: Rerun) => {
+    if (startingRef.current) return
+    startingRef.current = true
+    setStarting(true)
+    try {
+      await startNow({ only })
     } finally { startingRef.current = false; setStarting(false) }
   }, [startNow])
 
@@ -439,9 +470,14 @@ export function useFullRun({ steps, bench, setupLoss, onBench, onResult, onStart
     starting,
     stopping: running && stopAsked,
     live,
+    /** Steps in the run in hand: one for a rerun, whatever the sequence holds. */
+    liveSteps: running ? runCount : 0,
+    /** The run in hand is one test's rerun. */
+    partial: running && !!status?.partial,
     prompt,
     start,
     resume,
+    rerun,
     stop,
     link,
     modem,

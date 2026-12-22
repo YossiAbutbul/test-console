@@ -16,7 +16,7 @@ import {
 } from 'recharts'
 import { fmt } from '../../lib/format'
 import { MONO, TEXT, VerdictMark, useTraceChart } from '../../ui'
-import type { ObwResultRow } from '../../store/obwPageStore'
+import type { ObwMeasured, ObwResultRow } from '../../store/obwPageStore'
 import { BW_KHZ } from './limits'
 
 /**
@@ -33,17 +33,21 @@ const SCREEN_ASPECT = '2 / 1'
 
 const off = (hz: number | null, center: number) => (hz == null ? null : (hz - center) / 1000)
 
-function obwSummary(r: ObwResultRow): string {
+const loraSignal = (r: ObwResultRow) => `${BW_KHZ[r.bandwidth] ?? r.bandwidth} kHz · SF${r.datarate}`
+
+function obwSummary(r: ObwMeasured, signal?: string): string {
   const parts = [
-    `${r.freq_mhz.toFixed(3)} MHz`, `${BW_KHZ[r.bandwidth] ?? r.bandwidth} kHz`, `SF${r.datarate}`,
+    `${r.freq_mhz.toFixed(3)} MHz`, signal ?? loraSignal(r as ObwResultRow),
     `${r.percent} % OBW ${fmt(r.obw_hz == null ? null : r.obw_hz / 1000, 1)} kHz`,
     `${r.x_db} dB BW ${fmt(r.xdb_hz == null ? null : r.xdb_hz / 1000, 1)} kHz`,
   ]
   return parts.join(' · ')
 }
 
-export function ObwTraceChart({ row, live }: {
-  row: ObwResultRow | null
+export function ObwTraceChart({ row, signal, live }: {
+  row: ObwMeasured | null
+  /** What the row keyed ("5 MHz · MCS 5 · 6 RB"); absent, a LoRa row's. */
+  signal?: string
   /** Set while a point holds: the label in place of the verdict, which
    *  is not settled until the hold ends. */
   live?: string
@@ -115,9 +119,9 @@ export function ObwTraceChart({ row, live }: {
           it does not move when a row is picked. */}
       <Stack direction="row" spacing={1} alignItems="center" sx={{ height: 24, minWidth: 0 }}>
         <Typography noWrap sx={{ ...TEXT.micro, fontFamily: MONO, color: 'text.secondary', minWidth: 0, flexGrow: 1 }}
-          title={row ? `${obwSummary(row)}${row.limit_label ? ` · ${row.limit_label}` : ''}` : undefined}
+          title={row ? `${obwSummary(row, signal)}${row.limit_label ? ` · ${row.limit_label}` : ''}` : undefined}
         >
-          {row ? obwSummary(row) : ''}
+          {row ? obwSummary(row, signal) : ''}
         </Typography>
         {live
           ? <Typography noWrap sx={{ ...TEXT.micro, fontFamily: MONO, color: 'secondary.main', flexShrink: 0 }}>{live}</Typography>
@@ -178,7 +182,8 @@ export function ObwTraceChart({ row, live }: {
               {view.lim.map((l, i) => (
                 <ReferenceLine
                   key={`l${i}`} x={l.x} stroke={limitColor} strokeDasharray="6 3" strokeOpacity={0.8}
-                  label={l.label ? { value: l.label, position: 'insideTopLeft', fontSize: 12, fill: limitColor } : undefined}
+                  // At the bottom: at the top it ran into the bandwidth's own label.
+                  label={l.label ? { value: l.label, position: 'insideBottomLeft', fontSize: 12, fill: limitColor } : undefined}
                 />
               ))}
             </ComposedChart>

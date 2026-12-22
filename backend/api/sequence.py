@@ -26,8 +26,9 @@ from ..sequence import runner
 from ..sequence.runner import PAGE_RUN_PREFIX
 from ..sequence.models import (
     BlePoint, FreqPoint, FreqStage, LoraCwPoint, LoraModPoint, LteCwPoint, LteModPoint, ModeSweepPoint, ObwPoint,
+    LteObwPoint, BleObwPoint,
     PowerSource, RecableAnswer, SupplyCwPoint, LteSupplyPoint, BleSupplyPoint,
-    SequenceIn, SequenceStatus,
+    DutId, SequenceIn, SequenceStatus,
 )
 from ..sequence.rig import BlePowerSet, BleWrite, Reading, TxResult
 from ..sweep.models import MIN_SETTLE_MS
@@ -49,7 +50,7 @@ _CMD_TIMEOUT_S = 5.0
 #: Per-point LTE test duration: only a backstop, since every point aborts its
 #: test once measured (LteAutomationPanel CW_TIME_MS / TX_TIME_MS).
 _LTE_TIME_MS = 20_000
-#: A frequency zoom's: far longer, a 10 Hz RBW sweep alone runs tens of
+#: A frequency zoom's, or an OBW max hold's: far longer, a 10 Hz RBW sweep alone runs tens of
 #: seconds (LTE_CW_TIME_MS in api/freq_accuracy.py).
 _LTE_HOLD_MS = 600_000
 _BLE_TONE_TIMEOUT_S = 3.0
@@ -59,7 +60,7 @@ _POINT_MODELS = {
     "power": LoraCwPoint, "modulated": LoraModPoint, "lte-cw": LteCwPoint,
     "lte-modulated": LteModPoint, "ble-cw": BlePoint, "ble-modulated": BlePoint,
     "freq-accuracy": FreqPoint, "lte-freq-accuracy": FreqPoint,
-    "lora-obw": ObwPoint,
+    "lora-obw": ObwPoint, "lte-obw": LteObwPoint, "ble-obw": BleObwPoint,
     "power-sweep": ModeSweepPoint,
     "supply-cw": SupplyCwPoint,
     "lte-supply-cw": LteSupplyPoint,
@@ -99,6 +100,11 @@ class LiveRig:
             fresh = await manager.wait_for_device(dev)
             return await send(fresh or self._device())
 
+    def dut(self) -> Optional[DutId]:
+        """The unit on the link, or the last one while it is off it."""
+        d = manager.last_dut()
+        return None if d is None else DutId(mac=d[0], name=d[1])
+
     # LoRa
     async def lora_power(self, freq_hz: int, power_dbm: int, pa_mode: int) -> TxResult:
         return _tx(await self._send(lambda d: d.lora_power(
@@ -133,11 +139,11 @@ class LiveRig:
         return _tx(await (self._send(send) if start else send(self._device())))
 
     async def lte_modulated(self, earfcn: int, power_dbm: float, bandwidth: int, mcs: int, rb_count: int,
-                            start: bool) -> TxResult:
+                            start: bool, hold: bool = False) -> TxResult:
         cmd = LteTstrfCmd.START_TX_TEST if start else LteTstrfCmd.ABORT_TEST
 
         def send(d: Device):
-            return d.lte_modulated(earfcn=earfcn, time_ms=_LTE_TIME_MS, tx_power=round(power_dbm * TX_POWER_SCALE),
+            return d.lte_modulated(earfcn=earfcn, time_ms=_LTE_HOLD_MS if hold else _LTE_TIME_MS, tx_power=round(power_dbm * TX_POWER_SCALE),
                                    bandwidth=LteBandwidth(bandwidth), mcs=mcs, rb_count=rb_count,
                                    rb_start=0, nb_index=0, tstrf_cmd=cmd, timeout=_CMD_TIMEOUT_S)
         return _tx(await (self._send(send) if start else send(self._device())))
@@ -300,11 +306,18 @@ def _check_points(seq: SequenceIn) -> None:
             raise HTTPException(422, f"step {i + 1} ({step.label}): {e.errors()[0].get('msg', e)}") from e
         if not step.points:
             raise HTTPException(422, f"step {i + 1} ({step.label}) has no points")
+        if step.rerun is not None and (
+            not step.rerun or min(step.rerun) < 0
+            or max(step.rerun) >= min(len(step.points), len(step.done_rows))
+        ):
+            # A row to replace for every point: one never measured is
+            # Continue's to run, not a rerun's.
+            raise HTTPException(422, f"step {i + 1} ({step.label}): rerun of a point that has no result")
         if step.test in ("freq-accuracy", "lte-freq-accuracy"):
             _check_freq(i, step)
-        if step.test == "ble-modulated" and step.ble_packets is None:
+        if step.test in ("ble-modulated", "ble-obw") and step.ble_packets is None:
             raise HTTPException(422, f"step {i + 1} ({step.label}): no packet settings")
-        if step.test == "lora-obw" and step.obw is None:
+        if step.test in ("lora-obw", "lte-obw", "ble-obw") and step.obw is None:
             raise HTTPException(422, f"step {i + 1} ({step.label}): no OBW capture settings")
         if step.test == "power-sweep" and step.settle_ms < MIN_SETTLE_MS:
             # As SweepConfig.settle_ms: below the floor a low-power point reads

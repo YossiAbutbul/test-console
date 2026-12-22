@@ -15,8 +15,11 @@ const label = (o: string) => `${Number(o) > 0 ? '+' : ''}${o} °C`
  * SupplyVoltageField: a free-text Autocomplete whose last item, Custom…,
  * clears the field for typing.
  */
-export function TemperatureField({ value, onChange }: {
+export function TemperatureField({ value, title = 'Temperature', placeholder = '°C', onChange }: {
   value: string
+  /** Its label, when it stands for more than one run. */
+  title?: string
+  placeholder?: string
   onChange: (next: string) => void
 }) {
   const input = useRef<HTMLInputElement>(null)
@@ -25,7 +28,7 @@ export function TemperatureField({ value, onChange }: {
     // LabeledField's label row (it wraps a plain TextField only).
     <Stack spacing={0.5} sx={{ width: '100%' }}>
       <Box sx={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', minWidth: 0 }}>
-        <Typography component="span" sx={{ fontSize: 13, fontWeight: 500, color: 'text.primary' }}>Temperature</Typography>
+        <Typography component="span" sx={{ fontSize: 13, fontWeight: 500, color: 'text.primary' }}>{title}</Typography>
         <Typography component="span" sx={{ ml: 1, fontSize: 12, color: bad ? 'error.main' : 'text.secondary' }}>
           {bad ? 'a number of °C, -100 to 200' : 'optional'}
         </Typography>
@@ -62,7 +65,7 @@ export function TemperatureField({ value, onChange }: {
               {...params}
               inputRef={input}
               error={bad}
-              placeholder="°C"
+              placeholder={placeholder}
               InputProps={{
                 ...params.InputProps,
                 endAdornment: (

@@ -20,6 +20,10 @@ export interface ReportEntryDraft {
   settings?: Array<[string, string]>
   columns: string[]
   rows: ReportCell[][]
+  /** The unit this table was measured on, when its page knows (a Test
+   *  Sequence step: the backend records it). Absent, it is worked out as the
+   *  dialog does (components/reports/AddToReport.tsx). */
+  dut?: ReportDut
 }
 
 export interface ReportEntryIn extends ReportEntryDraft {

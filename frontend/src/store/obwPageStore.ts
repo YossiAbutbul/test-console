@@ -61,13 +61,10 @@ export interface ObwCaptureSettings {
   holdS: string
 }
 
-/** A measured point, with the field names the backend writes
- *  (backend/sequence/steps.py LoraObw.blank_row). */
-export interface ObwResultRow {
+/** What every radio's OBW point holds beside its signal, with the field names
+ *  the backend writes (backend/sequence/steps.py _ObwSteps.blank_row). */
+export interface ObwMeasured {
   freq_mhz: number
-  set_power_dbm: number
-  bandwidth: number
-  datarate: number
   span_hz: number
   rbw_set_hz: number
   vbw_hz: number
@@ -103,6 +100,13 @@ export interface ObwResultRow {
   ok: boolean
   status: number | null
   error: string | null
+}
+
+/** A measured LoRa point. */
+export interface ObwResultRow extends ObwMeasured {
+  set_power_dbm: number
+  bandwidth: number
+  datarate: number
 }
 
 export interface ObwPageSnapshot {

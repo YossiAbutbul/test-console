@@ -66,6 +66,7 @@ class BLEManager:
         self._reconnect_task: Optional[asyncio.Task] = None
         self._intentional = False
         self._last_address: Optional[str] = None
+        self._last_name: Optional[str] = None
 
     async def _heartbeat_loop(self) -> None:
         """Keep the BLE link alive while nothing else is talking to the DUT.
@@ -210,6 +211,7 @@ class BLEManager:
 
             self._client = client
             self._connected_device = device
+            self._last_name = device.name
             log.info("Connected to %s (%s)", device.address, device.name)
 
             transport = Transport(client)
@@ -378,6 +380,14 @@ class BLEManager:
             self._transport = None
             self._device = None
             self._transport_error = None
+
+    def last_dut(self) -> Optional[tuple[str, Optional[str]]]:
+        """(address, name) of the DUT on the link, or of the last one: a BLE
+        test takes the DUT off the link, and what is measured meanwhile is
+        still that unit's."""
+        if self._last_address is None:
+            return None
+        return self._last_address, self._last_name
 
     def status(self) -> ConnectionStatus:
         return self._status()

@@ -25,6 +25,8 @@ import { useDutGated } from '../../ui/gate'
 import { PageHeader } from '../../components/PageHeader'
 import { AddToReport } from '../../components/reports/AddToReport'
 import type { ReportEntryDraft } from '../../api/reports'
+import { normMac } from '../../components/reports/runDut'
+import { useConnection } from '../../context/ConnectionContext'
 import { useNotify } from '../../context/NotifyContext'
 import { usePathLoss } from '../../context/PathLossContext'
 import type { PathLossTable } from '../../lib/pathLoss'
@@ -46,7 +48,7 @@ import type { JudgedRow } from '../engine/sweepTest'
 import { LIBRARY_MIME, PROTOCOLS, protocolColor, shortLabel, suiteTest } from './catalog'
 import { RecablePrompt } from './RecablePrompt'
 import { sequenceFromFile, sequenceToFile } from './sequenceFile'
-import { continuePlan, recablePoints } from './suiteVerdict'
+import { continuePlan, failedPoints, recablePoints } from './suiteVerdict'
 import { DEFAULT_SETUPS, SETUP_IDS, knownSetup, setupLoss, type SetupLoss } from './setups'
 import { SetupsSheet } from './SetupsSheet'
 import { StepDetail, type StepView as StepTabView } from './StepDetail'
@@ -173,15 +175,20 @@ export function FullRunPage() {
     onResult: (uid, r) => setResults((all) => ({ ...all, [uid]: { ...r, planKey: planKeyOf(uid) } })),
     // A continued run keeps the results it continues: the backend sends
     // them back, carried over, and they are not to blink out meanwhile.
-    onStart: (continued) => {
-      setOpen(null)
-      if (!continued) setResults({})
+    // One test's rerun leaves every other result alone, and its step open:
+    // it was most likely pressed there, to watch it.
+    onStart: ({ continued, partial } = {}) => {
+      if (!partial) setOpen(null)
+      if (!continued && !partial) setResults({})
       markRunStart()
     },
     // A power source chosen as Run was pressed, written into its step.
     onSettingsEdited: () => { persistFullRun(); setEdits((n) => n + 1) },
   })
   const { running } = run
+  const rigBusy = useActiveRun() != null
+  const dutGated = useDutGated()
+  const { status: ble } = useConnection()
 
   // What each step resolves to now: its plan, cost and problems.
   const resolved = steps.map((s) => {
@@ -215,6 +222,44 @@ export function FullRunPage() {
   const usedSetups = SETUP_IDS.filter((id) => active.some((x) => x.test.setup === id))
   const uncalibrated = usedSetups.filter((id) => losses[id].source === 'none')
 
+  /** Why a step cannot be run by itself now, or null. */
+  const rerunWhy = (x: (typeof resolved)[number]): string | null =>
+    running || run.starting ? 'A run is going'
+      : x.problem ? `Fix the step first: ${x.problem}`
+        : losses[x.test.setup].source === 'none' ? `The ${setups[x.test.setup].name} setup has no path loss`
+          : rigBusy ? 'Another run holds the rig'
+            : dutGated ? 'Connect the DUT first'
+              : null
+  /** Why single points of it cannot be measured again: a table is of one
+   *  unit at one set of settings, so a new point must be of the same. */
+  const rerunPointsWhy = (x: (typeof resolved)[number]): string | null => {
+    const why = rerunWhy(x)
+    if (why) return why
+    const res = results[x.step.uid]
+    if (!res) return 'Not run yet'
+    if (res.planKey !== planKeyOf(x.step.uid)) return 'The settings have changed since: rerun the whole test'
+    const now = ble?.connected ? normMac(ble.address) : ''
+    if (now && res.dut?.mac && normMac(res.dut.mac) !== now) {
+      return `Measured on another unit (${normMac(res.dut.mac)}): rerun the whole test`
+    }
+    return null
+  }
+  const rerun = (uid: string, points?: number[]) => {
+    const res = results[uid]
+    void run.rerun(points && res
+      ? { uid, points, kept: { rows: res.rows, ms: res.outcome.ms, dut: res.dut } }
+      : { uid })
+  }
+
+  /** What a step would do, as a string to compare: its settings resolved,
+   *  so a field filled in or a value tidied is the same plan. */
+  function planKeyOf(uid: string): string {
+    // The step objects are edited in place, so this render's list is current.
+    const st = steps.find((x) => x.uid === uid)
+    const t = st && suiteTest(st.testId)
+    return t && st ? `${st.testId}:${JSON.stringify(t.resolve(st.settings))}` : ''
+  }
+
   const views: StepView[] = resolved.map((x, idx) => {
     // The setup the bench is on when this step comes up: the last step
     // before it that runs, or the bench as the run starts.
@@ -236,6 +281,7 @@ export function FullRunPage() {
       points: x.plan.length,
       estimateMs: x.estimateMs,
       problem: x.problem,
+      rerunWhy: rerunWhy(x),
       outcome: liveHere ? null : res?.outcome ?? null,
       live: liveHere && run.live ? { done: run.live.done, total: run.live.total } : null,
       // A heading over each protocol's group. It names a re-cable only
@@ -248,15 +294,6 @@ export function FullRunPage() {
         : null,
     }
   })
-
-  /** What a step would do, as a string to compare: its settings resolved,
-   *  so a field filled in or a value tidied is the same plan. */
-  const planKeyOf = (uid: string): string => {
-    // The step objects are edited in place, so this render's list is current.
-    const st = steps.find((x) => x.uid === uid)
-    const t = st && suiteTest(st.testId)
-    return t && st ? `${st.testId}:${JSON.stringify(t.resolve(st.settings))}` : ''
-  }
 
   // ---- sequence edits
   // One step of undo for the edits that throw an order or a step away:
@@ -328,6 +365,7 @@ export function FullRunPage() {
     return next
   })
   const openStep = steps.find((s) => s.uid === open) ?? null
+  const openResolved = resolved.find((x) => x.step.uid === open)
   const onSettingsChange = () => {
     persistFullRun()
     setEdits((n) => n + 1)
@@ -363,7 +401,7 @@ export function FullRunPage() {
     // Under its own test's id, so it lands on that test's tab beside the
     // runs from the test's page. Titled by step, so two copies of one test
     // stay apart there, and say where they came from.
-    return [{ ...d, title: `${x.fullTitle} · ${x.summary} (Test Sequence step ${i + 1})` }]
+    return [{ ...d, title: `${x.fullTitle} · ${x.summary} (Test Sequence step ${i + 1})`, ...(res.dut ? { dut: res.dut } : {}) }]
   })
   // How many steps use each test, for the library's count beside it.
   const libraryCounts: Record<string, number> = {}
@@ -408,11 +446,19 @@ export function FullRunPage() {
       ? usedSetups.map((id) => `${setups[id].name}: ${losses[id].source === 'app' ? "app's table" : 'own table'}`).join(' · ')
       : 'No step yet'
 
+  // One test's rerun is planned as that test's share by points: a rerun of
+  // two of its ten is a fifth of it.
+  const liveAt = resolved.findIndex((x) => x.step.uid === run.live?.uid)
+  const liveStep = resolved[liveAt]
+  const runMs = run.partial
+    ? liveStep && run.live ? liveStep.estimateMs * run.live.total / Math.max(1, liveStep.plan.length) : 0
+    : totalMs
   // The planned time of what the run has finished: the steps before the one
   // in hand, and that one's share by points.
   const doneMs = (() => {
     const lv = run.live
     if (!lv) return 0
+    if (run.partial) return lv.total > 0 ? Math.round(runMs * Math.min(1, lv.done / lv.total)) : 0
     const prev = active.slice(0, lv.index).reduce((a, x) => a + x.estimateMs, 0)
     const cur = active[lv.index]?.estimateMs ?? 0
     return Math.round(prev + (lv.total > 0 ? cur * Math.min(1, lv.done / lv.total) : 0))
@@ -424,8 +470,6 @@ export function FullRunPage() {
   const continued = continuePlan(active.map((x) => ({
     uid: x.step.uid, planned: x.plan.length, result: results[x.step.uid], same: results[x.step.uid]?.planKey === planKeyOf(x.step.uid),
   })))
-  const rigBusy = useActiveRun() != null
-  const dutGated = useDutGated()
   const continueWhy = running ? 'A run is going'
     : !continued ? (ranAny ? 'The last run finished every step, or its steps have changed since' : 'Nothing to continue')
       : !canRun ? 'Fix the sequence first'
@@ -436,7 +480,7 @@ export function FullRunPage() {
     ? `step ${continued.index + 1}${continued.point ? `, point ${continued.point + 1} of ${active[continued.index]?.plan.length ?? 0}` : ''}`
     : ''
   const [continueAsk, setContinueAsk] = useState(false)
-  const progress = run.live ? `${run.live.index + 1}/${active.length}` : ''
+  const progress = run.live ? `${run.live.index + 1}/${run.liveSteps}` : ''
 
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', flexGrow: 1, minHeight: 0 }}>
@@ -479,7 +523,7 @@ export function FullRunPage() {
             summary={running
               ? (
                 <>
-                  Step {(run.live?.index ?? 0) + 1} of {active.length} ·{' '}
+                  {run.partial ? `Rerun of step ${liveAt + 1}` : `Step ${(run.live?.index ?? 0) + 1} of ${run.liveSteps}`} ·{' '}
                   <RunTiming
                     running={running}
                     // Weighted by each step's estimate, not counted in steps:
@@ -488,8 +532,8 @@ export function FullRunPage() {
                     // its points done, or a long step held the countdown
                     // still until it ended.
                     completed={doneMs}
-                    total={totalMs}
-                    plannedTotalMs={totalMs}
+                    total={runMs}
+                    plannedTotalMs={runMs}
                     // The backend's start, so a reloaded page keeps counting
                     // from it rather than from the reload.
                     startedAt={run.startedAt}
@@ -698,6 +742,12 @@ export function FullRunPage() {
                         results={(results[openStep.uid]?.rows as JudgedRow[] | undefined) ?? null}
                         running={running}
                         live={running && run.live?.uid === openStep.uid}
+                        rerun={openResolved && {
+                          why: rerunWhy(openResolved),
+                          pointsWhy: rerunPointsWhy(openResolved),
+                          failed: failedPoints((results[openStep.uid]?.rows ?? []) as JudgedRow[]),
+                          run: (points) => rerun(openStep.uid, points),
+                        }}
                         tab={stepTabs[openStep.uid] ?? 'sweep'}
                         onTab={(v) => setStepTabs((all) => ({ ...all, [openStep.uid]: v }))}
                       />
@@ -707,6 +757,7 @@ export function FullRunPage() {
                     onInsert={insert}
                     onToggle={(uid, enabled) => patch(uid, { enabled })}
                     onDuplicate={duplicate}
+                    onRerun={(uid) => rerun(uid)}
                     onRemove={remove}
                     zone={zone}
                   onDropOver={setDropOver}

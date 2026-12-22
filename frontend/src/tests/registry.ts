@@ -11,6 +11,7 @@ import { freqAccuracyModule } from './freqAccuracy/module'
 import { lteFreqAccuracyModule } from './freqAccuracy/lteModule'
 import { modulatedModule } from './modulated/module'
 import { loraObwModule } from './loraObw/module'
+import { bleObwModule, lteObwModule } from './radioObw/modules'
 import { loadPullModule } from './loadPull/module'
 import { lteLoadPullModule } from './loadPull/lteModule'
 import { tromboneModule } from './trombone/module'
@@ -33,10 +34,12 @@ export const testRegistry: TestModule[] = [
   freqAccuracyModule,
   lteCwModule,
   lteModulatedModule,
+  lteObwModule,
   lteFreqAccuracyModule,
   lteLoadPullModule,
   bleCwModule,
   bleModulatedModule,
+  bleObwModule,
   powerSweepModule,
   supplyCwModule,
   lteSupplyCwModule,

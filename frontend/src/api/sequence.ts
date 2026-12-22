@@ -12,7 +12,7 @@ import { http } from './client'
 
 export type SequenceTestId =
   | 'power' | 'modulated' | 'lte-cw' | 'lte-modulated' | 'ble-cw' | 'ble-modulated' | 'freq-accuracy' | 'lte-freq-accuracy'
-  | 'lora-obw' | 'power-sweep' | 'supply-cw' | 'lte-supply-cw' | 'ble-supply-cw'
+  | 'lora-obw' | 'lte-obw' | 'ble-obw' | 'power-sweep' | 'supply-cw' | 'lte-supply-cw' | 'ble-supply-cw'
 
 /** What reads power, as PowerSource on the backend. */
 export interface SequencePower {
@@ -61,6 +61,17 @@ export interface SequenceStepIn extends WiredStep {
   start_at?: number
   done_rows?: unknown[]
   done_ms?: number
+  /** Rerun: the points, by index, to measure again; each replaces its own
+   *  row of `done_rows` and the others stay as they are. */
+  rerun?: number[]
+  /** Continue / rerun: the unit `done_rows` were measured on. */
+  dut?: SequenceDut | null
+}
+
+/** The unit a step was measured on (DutId in models.py). */
+export interface SequenceDut {
+  mac: string
+  name?: string | null
 }
 
 /** A path loss table as the backend takes it (PathLoss in models.py). */
@@ -77,6 +88,9 @@ export interface SequenceIn {
   /** Each bench setup's own table; given, a step is corrected by its setup's
    *  and one whose setup is missing is refused (422). */
   setups?: Partial<Record<SetupId, WiredPathLoss>>
+  /** One test run by itself, or points of it: the other steps' results are
+   *  kept. Echoed in the status. */
+  partial?: boolean
 }
 
 export type SequenceStepVerdict = 'pass' | 'fail' | 'na' | 'error' | 'stopped' | 'not-run' | 'running'
@@ -91,6 +105,9 @@ export interface SequenceStepOutcome {
   errors: number
   ms: number
   message: string | null
+  /** Rerun: rows replaced so far, which `measured` does not show. */
+  replaced?: number
+  dut?: SequenceDut | null
 }
 
 export interface SequencePrompt {
@@ -119,6 +136,7 @@ export interface SequenceStatus {
   finished_at: number | null
   error: string | null
   ended: 'stopped' | 'declined' | 'error' | null
+  partial?: boolean
 }
 
 const post = <T>(path: string, body?: unknown) => http<T>(path, {
