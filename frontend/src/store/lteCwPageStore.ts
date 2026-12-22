@@ -28,6 +28,7 @@ export interface LteAutomationRow {
 }
 
 export interface LteAutomationResultRow {
+  spectrum?: RowSpectrum | null
   earfcn: number
   band: number | null
   /** Uplink frequency for `earfcn`. Points are only planned for EARFCNs we can
@@ -94,6 +95,7 @@ export interface LteCwPageSnapshot {
   }
 }
 
+import type { RowSpectrum } from '../types/models'
 import type { PowerSourceState } from '../lib/powerSource'
 import type { SupplyVoltageState } from '../lib/supplyVoltage'
 import { makePageStore } from './makePageStore'

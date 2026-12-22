@@ -32,6 +32,7 @@ import DeleteIcon from '@mui/icons-material/DeleteRounded'
 import RemoveRunIcon from '@mui/icons-material/PlaylistRemoveRounded'
 import UndoIcon from '@mui/icons-material/UndoRounded'
 import GridIcon from '@mui/icons-material/GridOnRounded'
+import SpectrumIcon from '@mui/icons-material/GraphicEqRounded'
 import CompareIcon from '@mui/icons-material/StackedLineChartRounded'
 import { ExcelIcon } from '../../ui/ExcelIcon'
 import { Workbook } from '@fortune-sheet/react'
@@ -48,15 +49,18 @@ import { usePersistedState } from '../../store/persistent'
 import { STORAGE_KEYS } from '../../store/keys'
 import { ACTION_W, KeySpinner, MiniAction, ModalShell, PageBody, PRESS_SX, TEXT, actionSx } from '../../ui'
 import type { TestPageProps } from '../types'
+import { differing, measured, runsByTest } from './runLabel'
+import { useSheetTab } from './sheetTab'
 import { SHEET_FONT_PT, toWorkbook } from './sheetView'
 import { EXCEL_SX } from './sheetChrome'
 import { CompareDialog } from './CompareDialog'
+import { SpectrumDialog } from './SpectrumDialog'
 import { AtpGrid, AtpStrip, DetailsDialog, PlacementDialog, TemplateDialog } from './AtpPanel'
 import TemplateIcon from '@mui/icons-material/ArticleRounded'
 import { comparableTests } from './compareRuns'
 import { useSheetWheel } from './sheetWheel'
 
-type Dialog = null | 'new' | 'rename' | 'delete' | 'runs' | 'compare' | 'reset' | 'atp-template' | 'atp-placement'
+type Dialog = null | 'new' | 'rename' | 'delete' | 'runs' | 'compare' | 'spectrum' | 'reset' | 'atp-template' | 'atp-placement'
   | 'atp-details' | { removeRun: ReportEntry }
 
 /** The app's own sheets (sheets.py), or the report in the lab's ATP
@@ -95,6 +99,11 @@ export function ReportsPage({ protocol, group }: TestPageProps) {
   const units = new Set(entries.map((e) => e.dut.mac).filter(Boolean)).size
   const comparable = useMemo(() => comparableTests(prod?.entries ?? []).length > 0, [prod])
   const rs = sheets.data
+  const testTypes = new Set(entries.map((e) => e.test)).size
+  // The template as last filled is of other runs than the report's now.
+  const atpStale = !!atp.data
+    && atp.data.placements.map((p) => p.entry_id).sort().join() !== entries.map((e) => e.id).sort().join()
+  const [openTab, setOpenTab] = useState('')
 
   const [dialog, setDialog] = useState<Dialog>(null)
   const [menu, setMenu] = useState<HTMLElement | null>(null)
@@ -130,7 +139,12 @@ export function ReportsPage({ protocol, group }: TestPageProps) {
   const removeRun = useMutation({
     mutationFn: (e: ReportEntry) => reportsApi.removeEntry(selectedId, e.id),
     // Back to the list, for the next one.
-    onSuccess: (p) => { refresh(p.id); setDialog(p.entries.length ? 'runs' : null) },
+    onSuccess: (p) => {
+      // The report without it now, not when it has been fetched again.
+      qc.setQueryData(['report', p.id], p)
+      refresh(p.id)
+      setDialog(p.entries.length ? 'runs' : null)
+    },
     onError: (e: Error) => error(`Could not remove the run: ${e.message}`),
   })
   // The grid's pending save, run before an export so the file has the last
@@ -207,7 +221,7 @@ export function ReportsPage({ protocol, group }: TestPageProps) {
                   <Typography noWrap sx={{ ...TEXT.hint, color: 'text.secondary', lineHeight: 1.3 }}>
                     {entries.length} run{entries.length === 1 ? '' : 's'}
                     {' · '}{units} unit{units === 1 ? '' : 's'}
-                    {' · '}{rs?.sheets.length ?? 0} test type{rs?.sheets.length === 1 ? '' : 's'}
+                    {' · '}{testTypes} test type{testTypes === 1 ? '' : 's'}
                     {edited ? ' · edited' : ''}
                   </Typography>
                 </Box>
@@ -218,6 +232,14 @@ export function ReportsPage({ protocol, group }: TestPageProps) {
                   <MiniAction startIcon={<CompareIcon />} disabled={!prod || !comparable}
                     onClick={() => setDialog('compare')}>
                     Compare runs
+                  </MiniAction>
+                </span>
+              </Tooltip>
+              <Tooltip title="Spectra of points measured with the spectrum analyzer, averaged over the units">
+                <span>
+                  <MiniAction startIcon={<SpectrumIcon />} disabled={!prod || entries.length === 0}
+                    onClick={() => setDialog('spectrum')}>
+                    Average spectrum
                   </MiniAction>
                 </span>
               </Tooltip>
@@ -253,7 +275,7 @@ export function ReportsPage({ protocol, group }: TestPageProps) {
               ) : (
                 // A new grid for new data: a run added or removed, new details,
                 // another template.
-                <AtpGrid key={`${prod.id}:${atp.dataUpdatedAt}`} view={atp.data} />
+                <AtpGrid key={`${prod.id}:${atp.dataUpdatedAt}`} view={atp.data} tab={openTab} onTab={setOpenTab} stale={atpStale} />
               )
             ) : atpInfo.isPending ? (
               <Typography sx={{ ...TEXT.label, color: 'text.secondary' }}>Loading…</Typography>
@@ -268,7 +290,7 @@ export function ReportsPage({ protocol, group }: TestPageProps) {
                 // The data, not updated_at: saving an edit changes neither,
                 // so the grid is not rebuilt under the cursor while typing.
                 key={`${prod.id}:${Object.values(rs.bases ?? {}).join(',')}:${resets}`}
-                pid={prod.id} rs={rs} flushRef={flushEdits}
+                pid={prod.id} rs={rs} tab={openTab} onTab={setOpenTab} flushRef={flushEdits}
                 onSaved={(next) => qc.setQueryData(['report', prod.id, 'sheets'], next)}
                 onSaveError={(m) => error(`Your edits could not be saved: ${m}`)}
               />
@@ -331,8 +353,11 @@ export function ReportsPage({ protocol, group }: TestPageProps) {
       <CompareDialog
         open={dialog === 'compare'} entries={entries} reportName={prod?.name ?? ''} onClose={() => setDialog(null)}
       />
+      <SpectrumDialog
+        open={dialog === 'spectrum'} pid={selectedId} reportName={prod?.name ?? ''} onClose={() => setDialog(null)}
+      />
       <RunsDialog
-        open={dialog === 'runs'} entries={entries} sheets={rs} onClose={() => setDialog(null)}
+        open={dialog === 'runs'} entries={entries} onClose={() => setDialog(null)}
         onRemove={(e) => setDialog({ removeRun: e })}
       />
       <Confirm
@@ -353,8 +378,16 @@ export function ReportsPage({ protocol, group }: TestPageProps) {
         open={!!removing} title="Remove this run?" pending={removeRun.isPending}
         onClose={() => setDialog('runs')} onConfirm={() => removing && removeRun.mutate(removing)}
       >
-        Run {removing ? entries.indexOf(removing) + 1 : ''}, {removing?.title} on {removing?.dut.mac || 'no MAC'},
-        is removed from this report. This cannot be undone; the test's own exports are not affected.
+        {removing && (
+          <>
+            <b>{removing.title}</b>, run {entries.indexOf(removing) + 1}<br />
+            {[removing.dut.mac || 'no MAC', removing.dut.nickname].filter(Boolean).join(' · ')}<br />
+            {measured(removing) && <>{measured(removing)}<br /></>}
+            Added {removing.added_at.replace('T', ' ')}<br /><br />
+          </>
+        )}
+        Its readings and spectra leave this report, and graph averages are worked out without it.
+        This cannot be undone; the test's own exports are not affected.
       </Confirm>
     </Box>
   )
@@ -388,16 +421,18 @@ const SAVE_AFTER_MS = 800
  *  when it mounts, so a new version of the report's data (a run added or
  *  removed, another report opened) mounts a fresh one (the caller's key).
  *  Edits are saved as they are made, a moment after typing pauses. */
-function SheetGrid({ pid, rs, flushRef, onSaved, onSaveError }: {
+function SheetGrid({ pid, rs, tab, onTab, flushRef, onSaved, onSaveError }: {
   pid: string
   rs: ReportSheets
+  tab: string
+  onTab: (name: string) => void
   flushRef: MutableRefObject<(() => Promise<void>) | null>
   onSaved: (next: ReportSheets) => void
   onSaveError: (message: string) => void
 }) {
   // Once per mount: a save updates the cached sheets, and handing the grid
   // new data then would reset it.
-  const [data] = useState(() => toWorkbook(rs))
+  const { data, hooks } = useSheetTab(() => toWorkbook(rs), tab, onTab)
   const [bases] = useState(() => rs.bases ?? {})
   // What each sheet was last saved (or opened) as, so only a real change is
   // sent: opening a report and clicking around saves nothing.
@@ -476,6 +511,7 @@ function SheetGrid({ pid, rs, flushRef, onSaved, onSaveError }: {
     }}>
       <Workbook
         data={data}
+        hooks={hooks}
         onChange={onChange}
         // Works like Excel: select, copy, sort, filter, type a formula,
         // format, resize. Kept with the report and exported as edited; a
@@ -500,40 +536,35 @@ function SheetGrid({ pid, rs, flushRef, onSaved, onSaveError }: {
   )
 }
 
-/** Every run in the report, by test sheet as the tabs show them, to remove
- *  one. A run is what one "Add to report" put in: its rows leave its sheet
- *  and its line leaves the Summary. */
-function RunsDialog({ open, entries, sheets, onClose, onRemove }: {
+/** Every run in the report, by test, to remove one, with what tells it from
+ *  the others (runLabel.ts). A run is what one "Add to report" put in: its
+ *  rows leave its sheet, its line the Summary, its spectra the graphs. */
+function RunsDialog({ open, entries, onClose, onRemove }: {
   open: boolean
   entries: ReportEntry[]
-  sheets: ReportSheets | undefined
   onClose: () => void
   onRemove: (e: ReportEntry) => void
 }) {
   const number = new Map(entries.map((e, i) => [e.id, i + 1]))
-  const byId = new Map(entries.map((e) => [e.id, e]))
-  // The sheets' grouping; before it has loaded, one list in report order.
-  const groups = sheets?.sheets.length
-    ? sheets.sheets.map((s) => ({ name: s.name, runs: s.entry_ids.flatMap((id) => byId.get(id) ?? []) }))
-    : [{ name: '', runs: entries }]
+  const groups = runsByTest(entries)
   return (
     <ModalShell open={open} onClose={onClose} title="Remove test results" maxWidth="sm"
       footer={{ primary: <Button variant="outlined" color="inherit" onClick={onClose}>Done</Button> }}>
       <Stack spacing={2}>
-        {groups.filter((g) => g.runs.length).map((g) => (
-          <Box key={g.name}>
-            {g.name && (
-              <Typography sx={{ ...TEXT.label, fontWeight: 600, mb: 0.5 }}>
-                {g.name}
-                <Box component="span" sx={{ ...TEXT.hint, color: 'text.secondary', ml: 1 }}>
-                  {g.runs.length} run{g.runs.length === 1 ? '' : 's'}
-                </Box>
-              </Typography>
-            )}
+        {groups.map((g) => (
+          <Box key={g.test}>
+            <Typography sx={{ ...TEXT.label, fontWeight: 600, mb: 0.5 }}>
+              {g.title}
+              <Box component="span" sx={{ ...TEXT.hint, color: 'text.secondary', ml: 1 }}>
+                {g.runs.length} run{g.runs.length === 1 ? '' : 's'}
+              </Box>
+            </Typography>
             <Stack divider={<Divider />} sx={{ border: 1, borderColor: 'divider', borderRadius: '8px', px: 1.5 }}>
               {g.runs.map((e) => {
                 const r = entryResult(e.summary)
                 const n = number.get(e.id)
+                const what = measured(e)
+                const other = [differing(e, g.runs), e.note.trim()].filter(Boolean).join(' · ')
                 return (
                   <Stack key={e.id} direction="row" alignItems="center" spacing={1.5} sx={{ py: 0.75 }}>
                     <Typography sx={{ ...TEXT.label, width: 28, color: 'text.secondary', fontVariantNumeric: 'tabular-nums' }}>
@@ -548,13 +579,17 @@ function RunsDialog({ open, entries, sheets, onClose, onRemove }: {
                           </Box>
                         )}
                       </Typography>
+                      {what && <Typography noWrap title={what} sx={TEXT.hint}>{what}</Typography>}
+                      {other && (
+                        <Typography noWrap title={other} sx={{ ...TEXT.hint, color: 'text.secondary' }}>{other}</Typography>
+                      )}
                       <Typography noWrap sx={{ ...TEXT.hint, color: 'text.secondary' }}>
-                        {[e.added_at.replace('T', ' '), `${e.summary.points} point${e.summary.points === 1 ? '' : 's'}`, r]
+                        {[`Added ${e.added_at.replace('T', ' ')}`, `${e.summary.points} point${e.summary.points === 1 ? '' : 's'}`, r]
                           .filter(Boolean).join(' · ')}
                       </Typography>
                     </Box>
                     <Tooltip title="Remove this run's results from the report">
-                      <IconButton size="small" aria-label={`Remove run ${n}`} onClick={() => onRemove(e)}>
+                      <IconButton size="small" aria-label={`Remove run ${n}, ${e.title}`} onClick={() => onRemove(e)}>
                         <DeleteIcon sx={{ fontSize: 18 }} />
                       </IconButton>
                     </Tooltip>

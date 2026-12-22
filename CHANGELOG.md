@@ -37,9 +37,32 @@ turns that heading into the version and date.
 - Each test in a Test Sequence keeps the MAC of the unit it ran on and has
   its own temperature in "Add to report", editable test by test or for all
   at once.
+- Average spectrum in product reports. "Add to report" keeps the spectrum of
+  each point measured with the spectrum analyzer, as values: occupied
+  bandwidth, CW, modulated, Voltage Sweep, Mode Sweep (in a Test Sequence),
+  Load Pull, and Frequency Accuracy's first stage. Points read by the power
+  sensor keep none. The report then has a "Spectrum graphs" tab after the
+  results, a section per test with a graph per point: every unit's trace and
+  their average in dBm, as the analyzer draws it -- on the page, and as Excel
+  charts in both Export ATP and Export Excel, with the values on a
+  "Spectrum data" sheet. A marker on each graph is at the tested frequency
+  and gives the power measured there, averaged over the units (an occupied
+  bandwidth's channel power). The Average spectrum key shows them larger, with
+  each unit's figures. Averaged in power, over one reading per unit (its
+  latest), and only traces of the same signal, capture settings and
+  temperature. A test with over 150 points (a full Mode Sweep, a Load Pull)
+  has its spectra in the dialog only, not as graphs in the workbook.
+  Results measured before this have no spectrum.
+- Product Reports: "Remove test results" says what each run is -- its test,
+  unit, frequencies, power, temperature, note, and the settings it differs
+  from the test's other runs by. With an ATP template in use it was a MAC and
+  a time.
 
 ### Fixed
 
+- Product Reports: with an ATP template, a removed run's readings and graphs
+  stayed on screen for the seconds the template took to fill again, then the
+  grid jumped to its first sheet. They go at once, and the open sheet stays.
 - Add to report after a Test Sequence lost the DUT's MAC when a step was
   switched off or skipped.
 - The wheel scrolls the report grids by pixels, as a page does. It moved

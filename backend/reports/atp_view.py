@@ -327,7 +327,12 @@ def media(template: bytes, name: str) -> Optional[tuple[bytes, str]]:
 
 # --- sheets ----------------------------------------------------------------
 
-def build_view(f: Filled, media_url: str, details: dict[str, str], detail_labels: list[str]) -> AtpView:
+def build_view(
+    f: Filled, media_url: str, details: dict[str, str], detail_labels: list[str],
+    charts: Optional[dict[str, list[dict[str, Any]]]] = None,
+) -> AtpView:
+    """`charts`: further pictures by sheet, as `pictures` gives them but with
+    their own `src` (spectrum_charts.py add_to_atp_view)."""
     wb = f.workbook
     theme = _theme_colors(wb)
     pics = pictures(f.template)
@@ -335,7 +340,7 @@ def build_view(f: Filled, media_url: str, details: dict[str, str], detail_labels
     for i, ws in enumerate(wb.worksheets):
         if ws.sheet_state != "visible":
             continue
-        sheets.append(_sheet(ws, i, f, theme, pics.get(ws.title, []), media_url))
+        sheets.append(_sheet(ws, i, f, theme, pics.get(ws.title, []) + (charts or {}).get(ws.title, []), media_url))
     return AtpView(
         template="", sheets=sheets, placements=f.fill.placements, units=f.fill.units,
         overflow=f.fill.overflow, details=details, detail_labels=detail_labels,
@@ -356,6 +361,33 @@ def _widths(ws: Any) -> tuple[dict[int, float], float, set[int]]:
             if dim.width:
                 px[c] = round(dim.width * _PX_PER_CHAR + _PAD_PX)
     return px, default_px, hidden
+
+
+class Geometry:
+    """Where a worksheet's cells are, in pixels, as the page's grid lays them
+    out: FortuneSheet draws a 1 px line after every row and column, on top of
+    its size. Left out, pictures sat a pixel higher per row above them."""
+
+    LINE_PX = 1
+
+    def __init__(self, ws: Any) -> None:
+        self.col_px, self.default_col_px, self.col_hidden = _widths(ws)
+        self.default_row_px = round((ws.sheet_format.defaultRowHeight or 15) * _PX_PER_PT)
+        self.row_px: dict[int, float] = {}
+        self.row_hidden: set[int] = set()
+        for r, dim in ws.row_dimensions.items():
+            if dim.hidden:
+                self.row_hidden.add(r)
+            if dim.ht:
+                self.row_px[r] = round(dim.ht * _PX_PER_PT)
+
+    def x(self, col0: int) -> float:
+        """The left edge of a column (0-based)."""
+        return sum(self.col_px.get(c, self.default_col_px) + self.LINE_PX for c in range(1, col0 + 1) if c not in self.col_hidden)
+
+    def y(self, row0: int) -> float:
+        """The top edge of a row (0-based)."""
+        return sum(self.row_px.get(r, self.default_row_px) + self.LINE_PX for r in range(1, row0 + 1) if r not in self.row_hidden)
 
 
 def _sheet(ws: Any, order: int, f: Filled, theme: list[str], pics: list[dict[str, Any]], media_url: str) -> dict[str, Any]:
@@ -412,36 +444,25 @@ def _sheet(ws: Any, order: int, f: Filled, theme: list[str], pics: list[dict[str
             celldata.append({"r": r - 1, "c": c - 1, "v": out})
             max_r, max_c = max(max_r, r), max(max_c, c)
 
-    col_px, default_col_px, col_hidden = _widths(ws)
-    default_row_pt = ws.sheet_format.defaultRowHeight or 15
-    row_px: dict[int, float] = {}
-    row_hidden: set[int] = set()
-    for r, dim in ws.row_dimensions.items():
-        if dim.hidden:
-            row_hidden.add(r)
-        if dim.ht:
-            row_px[r] = round(dim.ht * _PX_PER_PT)
+    geo = Geometry(ws)
+    col_px, col_hidden, row_px, row_hidden = geo.col_px, geo.col_hidden, geo.row_px, geo.row_hidden
     max_r = max([max_r, *row_px.keys()] or [0])
     max_c = max([max_c, *col_px.keys()] or [0])
-
-    def x_of(col0: int) -> float:
-        return sum(col_px.get(c, default_col_px) for c in range(1, col0 + 1) if c not in col_hidden)
-
-    def y_of(row0: int) -> float:
-        return sum(row_px.get(r, round(default_row_pt * _PX_PER_PT)) for r in range(1, row0 + 1) if r not in row_hidden)
 
     images = []
     for n, p in enumerate(pics):
         c0, r0, dx, dy = p["from"]
-        left, top = x_of(c0) + dx, y_of(r0) + dy
+        left, top = geo.x(c0) + dx, geo.y(r0) + dy
         if "to" in p:
             c1, r1, ex, ey = p["to"]
-            width, height = x_of(c1) + ex - left, y_of(r1) + ey - top
+            width, height = geo.x(c1) + ex - left, geo.y(r1) + ey - top
         else:
             width, height = p["size"]
-        name = posixpath.basename(p["media"])
+            # Room under the last row for a picture that hangs below it.
+            max_r = max(max_r, r0 + round(height / geo.default_row_px))
+        src = p.get("src") or f"{media_url}/{posixpath.basename(p['media'])}"
         images.append({
-            "id": f"{sid}-img{n}", "src": f"{media_url}/{name}",
+            "id": f"{sid}-img{n}", "src": src,
             "left": round(left), "top": round(top), "width": round(width), "height": round(height),
         })
 
@@ -477,8 +498,8 @@ def _sheet(ws: Any, order: int, f: Filled, theme: list[str], pics: list[dict[str
         "config": config,
         "row": max(max_r + 20, 60),
         "column": max(max_c + 4, 20),
-        "defaultRowHeight": round(default_row_pt * _PX_PER_PT),
-        "defaultColWidth": default_col_px,
+        "defaultRowHeight": geo.default_row_px,
+        "defaultColWidth": geo.default_col_px,
         "showGridLines": 1 if ws.sheet_view.showGridLines is not False else 0,
         "images": images,
         "hyperlink": hyperlink,

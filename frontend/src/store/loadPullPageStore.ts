@@ -3,12 +3,14 @@
  * Mirrors `powerPageStore.ts` — see it for the full pattern rationale.
  */
 
+import type { RowSpectrum } from '../types/models'
 import type { PowerSourceState } from '../lib/powerSource'
 import type { FreqRange } from '../tests/loadPull/tromboneRanges'
 import { makePageStore } from './makePageStore'
 import { STORAGE_KEYS } from './keys'
 
 export interface LoadPullResultRow {
+  spectrum?: RowSpectrum | null
   pos_pulses: number
   pos_mm: number
   /**

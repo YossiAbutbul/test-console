@@ -14,6 +14,7 @@ import type { RadioObwFields } from '../../store/radioObwStores'
 import type { JudgedRow, SweepTest } from '../engine/sweepTest'
 import { OBW_COLUMNS, obwCells } from '../loraObw/csv'
 import { DEFAULT_LIMITS, limitsProblem, resolveLimits, type PointLimits } from '../loraObw/limits'
+import { obwSpectra } from '../loraObw/spectra'
 import { HOLD_MAX_S, HOLD_MIN_S, captureHz, holdOf } from '../loraObw/sweepTest'
 
 export type RadioObwRaw<Raw> = Raw & { obw?: Partial<RadioObwFields> }
@@ -165,6 +166,11 @@ export function makeObwTest<Raw extends object, R extends { settleMs: number }, 
         ...(o.reportRows?.(s.radio) ?? []),
       ],
       columns: header, rows: body(rows),
+      spectra: obwSpectra(
+        rows,
+        (r) => ['set_power_dbm' in r ? `${r.set_power_dbm} dBm` : '', o.signalText(r)].filter(Boolean).join(' · '),
+        `Peak · max hold ${hold(s)} s`,
+      ),
     }),
     csv: (rows) => ({ header, body: body(rows) }),
     summary: (s, plan) => radio.summary(s.radio, plan),

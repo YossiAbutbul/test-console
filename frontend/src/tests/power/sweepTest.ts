@@ -18,8 +18,9 @@ import {
   powerPageSnapshot, type AutomationResultRow, type AutomationSweepRow, type PowerPageSnapshot,
 } from '../../store/powerPageStore'
 import { STEP_OVERHEAD_TIMEOUT_MS } from '../engine/automationLayout'
+import { rowSpectra } from '../engine/spectra'
 import { valuesText, type SweepTest } from '../engine/sweepTest'
-import { CSV_HEADER, toCsvBody } from './csv'
+import { CSV_HEADER, PA_MODE_LABEL, toCsvBody } from './csv'
 
 type ResultRow = AutomationResultRow
 type SweepRow = AutomationSweepRow
@@ -118,6 +119,10 @@ export const blankRow = (item: PlanPoint): ResultRow => ({
   error: null,
 })
 
+/** A CW point's signal in words, for its spectrum in a report. */
+export const cwSignal = (r: { set_power_dbm: number; pa_mode: number }) =>
+  `${r.set_power_dbm} dBm · PA ${PA_MODE_LABEL[r.pa_mode] ?? r.pa_mode}`
+
 export const loraCwTest: SweepTest<LoraCwRaw, LoraCwSettings, PlanPoint, ResultRow> = {
   id: 'power',
   label: 'LoRa CW',
@@ -160,6 +165,10 @@ export const loraCwTest: SweepTest<LoraCwRaw, LoraCwSettings, PlanPoint, ResultR
     test: 'tx-cw-automation', title: 'LoRa CW automation',
     settings: [['Settle', `${s.settleMs} ms`], ...supplyReportRows(s.supply)],
     columns: [...CSV_HEADER], rows: toCsvBody(rows),
+    spectra: rowSpectra(rows, (r) => ({
+      freqMhz: r.freq_mhz, measured: r.measured_dbm, verdict: r.verdict,
+      signal: cwSignal(r),
+    })),
   }),
   csv: (rows) => ({ header: [...CSV_HEADER], body: toCsvBody(rows) }),
   summary: (_s, plan) => {

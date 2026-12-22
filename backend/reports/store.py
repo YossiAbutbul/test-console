@@ -55,6 +55,13 @@ class ReportStore:
             raise NotFound(pid)
         return Product.model_validate_json(p.read_text(encoding="utf-8"))
 
+    def stamp(self, pid: str) -> int:
+        """Changes whenever the report is written."""
+        try:
+            return self._path(pid).stat().st_mtime_ns
+        except OSError:
+            raise NotFound(pid) from None
+
     def _write(self, prod: Product) -> None:
         p = self._path(prod.id)
         tmp = p.with_suffix(".json.tmp")

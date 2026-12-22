@@ -24,7 +24,9 @@ import { PageHeader } from '../../components/PageHeader'
 import { usePersistedState } from '../../store/persistent'
 import { DEFAULT_SETTLE_MS, MIN_SETTLE_MS, clampSettleMs } from '../../lib/settle'
 import { STORAGE_KEYS } from '../../store/keys'
-import type { FreqAccuracyStatus, FreqPointStatus } from '../../api/freqAccuracy'
+import { freqAccuracy, type FreqAccuracyStatus, type FreqPointStatus } from '../../api/freqAccuracy'
+import { useLog } from '../../context/LogContext'
+import { keepFreqSpectra } from '../../store/freqSpectraStore'
 import { useInstrumentPreflight } from '../engine/useInstrumentPreflight'
 import type { TestPageProps } from '../types'
 import { DenseTabs, LatchingKey, PageBody, RunControls } from '../../ui'
@@ -79,10 +81,11 @@ const DEFAULTS: Record<RadioId, Saved> = {
   },
 }
 
-function toResult(p: FreqPointStatus, limitPpm: number | null, stageLimits: (number | null)[]): AutoResult {
+function toResult(p: FreqPointStatus, limitPpm: number | null, stageLimits: (number | null)[], spectrumId: string): AutoResult {
   const last = p.stages[p.stages.length - 1]
   return {
     freqMhz: p.freq_hz / 1e6,
+    spectrumId,
     earfcn: p.earfcn ?? null,
     power: p.power_dbm,
     paMode: p.pa_mode,
@@ -101,15 +104,17 @@ function toResult(p: FreqPointStatus, limitPpm: number | null, stageLimits: (num
  *  tolerance of the row it came from (`limits`, by point index). */
 function landed(st: FreqAccuracyStatus, limits: RunLimits): AutoResult[] {
   return st.points
-    .map((p, i) => ({ p, lim: limits.points[i] ?? null }))
+    .map((p, i) => ({ p, lim: limits.points[i] ?? null, id: `${limits.runId}:${i}` }))
     .filter(({ p }) => p.state === 'done' || p.state === 'error')
-    .map(({ p, lim }) => toResult(p, lim, limits.stages))
+    .map(({ p, lim, id }) => toResult(p, lim, limits.stages, id))
 }
 
 /** The tolerances a run was started with: each point's, and each stage's. */
 interface RunLimits {
   points: (number | null)[]
   stages: (number | null)[]
+  /** Tells this run's spectra from the last one's. */
+  runId: number
 }
 
 export function FreqAccuracyPage(props: TestPageProps) {
@@ -121,6 +126,7 @@ export function LteFreqAccuracyPage(props: TestPageProps) {
 }
 
 function FreqAccuracy({ protocol, group, radioId }: TestPageProps & { radioId: RadioId }) {
+  const { log } = useLog()
   const lte = radioId === 'LTE'
   const defaults = DEFAULTS[radioId]
   const [savedRaw, setSaved] = usePersistedState<Partial<Saved>>(
@@ -155,13 +161,20 @@ function FreqAccuracy({ protocol, group, radioId }: TestPageProps & { radioId: R
 
   // Each point's tolerance as planned when the run started: the rows may be
   // edited while it runs, and a point is judged by what it was run with.
-  const [runLimits, setRunLimits] = useState<RunLimits>({ points: [], stages: [] })
+  const [runLimits, setRunLimits] = useState<RunLimits>({ points: [], stages: [], runId: 0 })
   const stageTolRaw = stageTols(measure.stageTolPpm, measure.stages.length)
 
   const run = useFreqRun((st: FreqAccuracyStatus, origin: RunOrigin) => {
     // Kept between visits, as the CW page's automation results are. Only the
     // automation run's: a manual reading is a one-off and lives on screen.
-    if (origin === 'automation') set({ results: landed(st, runLimits) })
+    if (origin !== 'automation') return
+    set({ results: landed(st, runLimits) })
+    freqAccuracy.spectra()
+      .then((all) => keepFreqSpectra(radioId, Object.fromEntries(
+        all.flatMap((s, i) => (s ? [[`${runLimits.runId}:${i}`, s]] : [])),
+      )))
+      // The results stand without them; a report of this run has no graphs.
+      .catch((e: Error) => log('Spectrum', `Could not keep the run's spectra for a report: ${e.message}`, 'warn'))
   })
   const preflight = useInstrumentPreflight(['spectrum'])
   const { status, running } = run
@@ -213,7 +226,7 @@ function FreqAccuracy({ protocol, group, radioId }: TestPageProps & { radioId: R
         }))
     if (tab === 'automation') {
       set({ results: [] })
-      setRunLimits({ points: plan.map((p) => p.limitPpm), stages: stageTolRaw.map(limitOf) })
+      setRunLimits({ points: plan.map((p) => p.limitPpm), stages: stageTolRaw.map(limitOf), runId: Date.now() })
     }
     await run.start({
       points,

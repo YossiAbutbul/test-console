@@ -23,9 +23,11 @@ import {
   supplyCwPageSnapshot, type SupplyCwPageSnapshot, type SupplyCwResultRow, type SupplyCwSupply,
 } from '../../store/supplyCwPageStore'
 import { STEP_OVERHEAD_TIMEOUT_MS } from '../engine/automationLayout'
+import { rowSpectra } from '../engine/spectra'
 import { valuesText, type SweepTest } from '../engine/sweepTest'
 import { CSV_HEADER, parsePowerCsv, toCsvBody } from '../power/csv'
 import {
+  cwSignal,
   DEFAULT_ROWS, blankRow as cwBlankRow, marginValid, normaliseRow, rowPoints, type PlanPoint as CwPoint,
 } from '../power/sweepTest'
 
@@ -167,6 +169,10 @@ export const supplyCwTest: SweepTest<SupplyCwRaw, SupplyCwSettings, SupplyPoint,
       ['Settle', `${s.settleMs} ms`],
     ],
     columns: [...CSV_HEADER_SUPPLY], rows: toSupplyCsvBody(rows),
+    spectra: rowSpectra(rows, (r) => ({
+      freqMhz: r.freq_mhz, measured: r.measured_dbm, verdict: r.verdict,
+      signal: `${cwSignal(r)} · supply ${num(r.supply_v, 2)} V`,
+    })),
   }),
   csv: (rows) => ({ header: [...CSV_HEADER_SUPPLY], body: toSupplyCsvBody(rows) }),
   summary: (s, plan) => {

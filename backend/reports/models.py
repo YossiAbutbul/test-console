@@ -26,6 +26,31 @@ class EntryDut(BaseModel):
     nickname: Optional[str] = None
 
 
+class Spectrum(BaseModel):
+    """The analyzer's trace of one point, as values: what a report averages
+    over its units (spectra.py)."""
+
+    #: The point's signal in words, the same for every unit measured at it
+    #: ("1732.5 MHz · 20 dBm · 5 MHz · MCS 5 · 6 RB").
+    point: str = Field(..., max_length=200)
+    freq_mhz: float
+    #: How it was captured (detector, hold, span, filters). Traces are
+    #: averaged only with others captured alike.
+    capture: str = Field(default="", max_length=200)
+    start_hz: float
+    stop_hz: float
+    #: The levels as the analyzer read them, evenly spaced from start to stop.
+    dbm: list[float] = Field(..., min_length=2, max_length=20_000)
+    #: Path loss, to add for the level at the unit.
+    loss_db: float = 0.0
+    percent: float = 99.0
+    obw_hz: Optional[float] = None
+    #: The power measured at the point, path loss added, when it is not the
+    #: trace's peak: an occupied bandwidth's channel power.
+    power_dbm: Optional[float] = None
+    verdict: Optional[str] = Field(default=None, max_length=20)
+
+
 class EntryIn(BaseModel):
     #: Which test, as a slug ("tx-cw-automation", "frequency-accuracy", ...).
     test: str = Field(..., min_length=1, max_length=80)
@@ -43,6 +68,8 @@ class EntryIn(BaseModel):
     settings: list[tuple[str, str]] = Field(default_factory=list, max_length=100)
     columns: list[str] = Field(..., min_length=1, max_length=60)
     rows: list[list[Cell]] = Field(default_factory=list, max_length=20_000)
+    #: The points' spectra, from a run measured with the analyzer.
+    spectra: list[Spectrum] = Field(default_factory=list, max_length=20_000)
 
 
 class EntrySummary(BaseModel):

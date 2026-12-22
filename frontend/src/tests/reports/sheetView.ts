@@ -9,7 +9,7 @@
  * gridlines. So the page and the .xlsx read alike.
  */
 import type { Cell, CellWithRowAndCol, Sheet } from '@fortune-sheet/core'
-import type { ReportCell, ReportSheets } from '../../api/reports'
+import type { ReportCell, ReportGraphs, ReportSheets } from '../../api/reports'
 
 /** backend/workbook.py: HEADER_BG, BAND_FILL, INK, MUTED, BAD_*, GOOD_*. */
 export const HEADER_BG = '#2B3A4A'
@@ -162,6 +162,54 @@ function sheetOf(name: string, order: number, t: Table, celldata: CellWithRowAnd
   }
 }
 
+/** A graph's size and the gap to the next, as the workbook has them
+ *  (backend/reports/spectrum_charts.py CHART_*, GAP). */
+const CHART_W = 560
+const CHART_H = 320
+const CHART_GAP = 14
+/** The grid's row height (ReportsPage `defaultRowHeight`), and the line
+ *  FortuneSheet draws after every row and column on top of its size. */
+const ROW_PX = 20
+const LINE_PX = 1
+/** Row heights by the kind of line in them: the Summary title's, and a table
+ *  header's. */
+const LINE_H: Record<string, number | undefined> = { title: 32, head: 22 }
+
+/** The average-spectrum graphs' sheet: laid out by the backend, so the page
+ *  and the workbook agree on what is where. */
+function graphsSheet(g: ReportGraphs, order: number): Sheet {
+  const rowlen: Record<string, number> = {}
+  const celldata: CellWithRowAndCol[] = []
+  for (const { row, kind, text } of g.lines) {
+    const h = LINE_H[kind]
+    if (h) rowlen[String(row)] = h
+    const look = kind === 'title' ? { bl: 1, fs: 18, fc: INK }
+      : kind === 'head' ? { bl: 1, bg: HEADER_BG, fc: HEADER_FC } : { fc: MUTED }
+    celldata.push({ r: row, c: 0, v: { ...BASE, v: text, m: text, ...look, ct: { fa: '@', t: 's' } } })
+    // The heading's band spans both graphs.
+    if (kind === 'head') celldata.push({ r: row, c: 1, v: { ...BASE, bg: HEADER_BG } })
+  }
+  const topOf = (row: number) => {
+    let y = 0
+    for (let r = 0; r < row; r++) y += (rowlen[String(r)] ?? ROW_PX) + LINE_PX
+    return y
+  }
+  const last = Math.max(...g.pictures.map((p) => p.row))
+  return {
+    name: g.name, id: `s${order}`, order, status: 0,
+    luckysheet_select_save: [{ row: [0, 0], column: [0, 0], row_focus: 0, column_focus: 0 }],
+    celldata,
+    row: last + Math.ceil(CHART_H / ROW_PX) + SPARE_ROWS,
+    column: 6,
+    config: { columnlen: { 0: CHART_W + CHART_GAP, 1: CHART_W + CHART_GAP }, rowlen },
+    showGridLines: 0,
+    images: g.pictures.map((p, i) => ({
+      id: `s${order}-graph${i}`, src: p.url, width: CHART_W, height: CHART_H,
+      left: p.col * (CHART_W + CHART_GAP + LINE_PX), top: topOf(p.row),
+    })),
+  }
+}
+
 /** Every sheet, Summary first, in the workbook's order. */
 export function toWorkbook(rs: ReportSheets): Sheet[] {
   // Summary: title, facts, a blank row, then the runs table.
@@ -182,9 +230,10 @@ export function toWorkbook(rs: ReportSheets): Sheet[] {
   })
   // A sheet the operator edited is drawn as they left it (sheetEdits.ts).
   // Its place, id and the A1 selection stay the built sheet's.
-  return sheets.map((s) => {
+  const shown = sheets.map((s) => {
     const edited = rs.edits?.[s.name] as Partial<Sheet> | undefined
     return edited ? { ...s, ...edited, name: s.name, id: s.id, order: s.order, status: s.status,
       luckysheet_select_save: s.luckysheet_select_save } : s
   })
+  return rs.graphs ? [...shown, graphsSheet(rs.graphs, shown.length)] : shown
 }

@@ -171,6 +171,18 @@ export interface ResultRow {
   t_ms: number
 }
 
+/** The analyzer's sweep a reading was taken from (backend/spectrum/snapshot.py).
+ *  Absent when the power sensor read it, and on imported rows. */
+export interface RowSpectrum {
+  /** As the analyzer read it; `loss_db` is added for the level at the unit. */
+  dbm: number[]
+  start_hz: number
+  stop_hz: number
+  /** How it was captured: only traces captured alike are averaged. */
+  capture: string
+  loss_db: number
+}
+
 export interface RunStatus {
   state: RunState
   completed: number

@@ -10,6 +10,26 @@ export interface ReportDut {
   nickname?: string | null
 }
 
+/** The analyzer's trace of one point (backend/reports/models.py Spectrum). */
+export interface ReportSpectrum {
+  /** The signal in words, the same for every unit measured at this point. */
+  point: string
+  freq_mhz: number
+  /** How it was captured: only traces captured alike are averaged. */
+  capture: string
+  start_hz: number
+  stop_hz: number
+  /** As the analyzer read it; `loss_db` is added for the level at the unit. */
+  dbm: number[]
+  loss_db: number
+  /** Occupied bandwidth only. */
+  percent?: number
+  obw_hz: number | null
+  /** The power measured, path loss added, where it is not the trace's peak. */
+  power_dbm?: number | null
+  verdict: string | null
+}
+
 /** What a test page hands over: its results table as it exports it (the
  *  page's CSV_HEADER / toCsvBody), with the run's settings. */
 export interface ReportEntryDraft {
@@ -20,6 +40,9 @@ export interface ReportEntryDraft {
   settings?: Array<[string, string]>
   columns: string[]
   rows: ReportCell[][]
+  /** The points' spectra, from a run measured with the analyzer.
+   *  Written only: a report is read without them (`spectra` below). */
+  spectra?: ReportSpectrum[]
   /** The unit this table was measured on, when its page knows (a Test
    *  Sequence step: the backend records it). Absent, it is worked out as the
    *  dialog does (components/reports/AddToReport.tsx). */
@@ -138,6 +161,16 @@ export interface ReportSheets {
   /** Sheets edited on the page whose data is unchanged since, by name:
    *  FortuneSheet's own sheet, drawn and exported in place of the built one. */
   edits: Record<string, Record<string, unknown>>
+  /** The average-spectrum graphs' sheet, after the others; null without any. */
+  graphs?: ReportGraphs | null
+}
+
+/** backend/reports/sheets.py GraphsSheet: the lines of text and the pictures,
+ *  by row and by which of its two columns, from 0. */
+export interface ReportGraphs {
+  name: string
+  lines: Array<{ row: number; kind: 'title' | 'note' | 'head'; text: string }>
+  pictures: Array<{ url: string; row: number; col: number }>
 }
 
 /** One edited sheet, sent to be kept (backend/reports/models.py SheetEditIn). */
@@ -191,6 +224,42 @@ export interface AtpView {
   detail_labels: string[]
 }
 
+/** backend/reports/spectra.py: one point's traces, one per unit, and their
+ *  average, in dBm. */
+export interface PointSpectra {
+  test: string
+  title: string
+  point: string
+  freq_mhz: number
+  temperature: string
+  capture: string
+  start_hz: number
+  stop_hz: number
+  loss_added: boolean
+  mean_dbm: number[]
+  /** The tested frequency and the units' average power, in words in `text`;
+   *  null when it is outside the sweep. */
+  marker: { freq_mhz: number; dbm: number; power_dbm: number; text: string } | null
+  units: Array<{
+    label: string
+    name: string
+    run: number
+    dbm: number[]
+    peak_dbm: number
+    percent: number
+    obw_hz: number | null
+    verdict: string | null
+  }>
+}
+
+export interface ReportSpectra {
+  product: string
+  unit_count: number
+  points: PointSpectra[]
+  /** Tests with too many points for a graph each in the sheets, by title. */
+  not_in_sheets?: string[]
+}
+
 /** A run read from a results file (ImportedRun in backend/reports/compare.py). */
 export interface ImportedRun {
   test: string
@@ -218,6 +287,7 @@ export const reportsApi = {
   reorder: (id: string, ids: string[]) => http<ReportProduct>(`/reports/${id}/entries/order`, json({ ids }, 'PUT')),
   sheets: (id: string) => http<ReportSheets>(`/reports/${id}/sheets`),
   exportXlsx: (id: string) => httpBlob(`/reports/${id}/export.xlsx`),
+  spectra: (id: string) => http<ReportSpectra>(`/reports/${id}/spectra`),
   /** Keep sheets as edited on the page; they are drawn and exported so. */
   saveSheetEdits: (id: string, sheets: SheetEditIn[]) =>
     http<ReportSheets>(`/reports/${id}/sheet-edits`, json({ sheets }, 'PUT')),

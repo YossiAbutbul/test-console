@@ -36,6 +36,7 @@ export interface AutomationSweepRow {
 }
 
 export interface AutomationResultRow {
+  spectrum?: RowSpectrum | null
   freq_mhz: number
   set_power_dbm: number
   pa_mode: number
@@ -88,6 +89,7 @@ export interface PowerPageSnapshot {
   }
 }
 
+import type { RowSpectrum } from '../types/models'
 import type { PowerSourceState } from '../lib/powerSource'
 import type { SupplyVoltageState } from '../lib/supplyVoltage'
 import { makePageStore } from './makePageStore'

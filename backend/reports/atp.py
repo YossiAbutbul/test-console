@@ -235,6 +235,17 @@ def _layout_of(wb: Any) -> Layout:
     return lay
 
 
+def sheet_of(wb: Any, test: str) -> Optional[str]:
+    """The template sheet a test belongs to, by the sheet's name alone:
+    whether or not its grid was one we can fill."""
+    want = TARGETS.get(test) or SPECTRA_ONLY.get(test)
+    for ws in wb.worksheets:
+        m = _SHEET.match(ws.title)
+        if m and (int(m.group(1)), _radio(m.group(2))) == want:
+            return ws.title
+    return None
+
+
 def _overview(ws: Any, lay: Layout) -> None:
     for row in ws.iter_rows():
         for c in row:
@@ -370,6 +381,17 @@ TARGETS: dict[str, tuple[int, str]] = {
     "lora-occupied-bandwidth": (3, "LoRa"),
     "lte-occupied-bandwidth": (3, "Cat-M"),
     "ble-occupied-bandwidth": (3, "BLE"),
+}
+
+#: Tests the template has no rows for, by the sheet their spectra
+#: are ordered with: they measure what it measures, with another signal.
+SPECTRA_ONLY: dict[str, tuple[int, str]] = {
+    "lora-modulated-automation": (1, "LoRa"),
+    "lte-modulated-automation": (1, "Cat-M"),
+    "ble-modulated-automation": (1, "BLE"),
+    "power-sweep": (1, "LoRa"),
+    "lora-load-pull": (1, "LoRa"),
+    "lte-load-pull": (1, "Cat-M"),
 }
 
 _FREQ_COLS = ("Freq [MHz]", "Frequency [MHz]")

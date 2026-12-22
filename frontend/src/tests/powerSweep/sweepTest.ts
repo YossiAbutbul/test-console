@@ -20,7 +20,9 @@ import {
 import { DEFAULT_SETTLE_MS, clampSettleMs } from '../../lib/settle'
 import { powerSweepPageSnapshot, type PowerSweepPageSnapshot } from '../../store/powerSweepPageStore'
 import { STEP_OVERHEAD_TIMEOUT_MS } from '../engine/automationLayout'
+import { rowSpectra } from '../engine/spectra'
 import type { JudgedRow, SweepTest } from '../engine/sweepTest'
+import type { RowSpectrum } from '../../types/models'
 import { describeProblem, range, type BlockDraft, type Bounds } from './blocks'
 
 export type ModeSweepRaw = PowerSweepPageSnapshot
@@ -61,6 +63,7 @@ export interface PlanPoint {
 /** A step's row: the sweep's own row fields (sweep/models.py ResultRow),
  *  less the hex frames, plus the verdict every step row has (always null). */
 export interface ModeSweepRow extends JudgedRow {
+  spectrum?: RowSpectrum | null
   freq_hz: number
   freq_mhz: number
   power_dbm_setting: number
@@ -199,6 +202,10 @@ export const modeSweepTest: SweepTest<ModeSweepRaw, ModeSweepSettings, PlanPoint
       ['PA mode', PA_MODE_LABEL[s.paMode] ?? String(s.paMode)],
     ],
     columns: [...CSV_HEADER], rows: toCsvBody(rows),
+    spectra: rowSpectra(rows, (r) => ({
+      freqMhz: r.freq_mhz, measured: r.tx_power_dbm,
+      signal: `${r.power_dbm_setting} dBm · duty ${r.pa_duty_cycle} · HP ${r.hp_max} · PA ${PA_MODE_LABEL[r.pa_mode] ?? r.pa_mode}`,
+    })),
   }),
   csv: (rows) => ({ header: [...CSV_HEADER], body: toCsvBody(rows) }),
   summary: (s, plan) => {

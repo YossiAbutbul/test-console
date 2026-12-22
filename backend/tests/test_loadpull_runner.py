@@ -70,7 +70,7 @@ class FakeRig:
     async def measure(self, hz, config=None, expected_dbm=None):
         self.calls.append(("measure", hz))
         self.expected.append(expected_dbm)
-        return self.power, 0.25, None
+        return self.power, 0.25, None, None
 
     async def modem_cycle(self): self.calls.append(("modem_cycle",))
     async def end_run(self, config): self.calls.append(("end_run",))
@@ -432,7 +432,7 @@ def test_live_rig_measures_with_the_runs_power_source(monkeypatch):
         seen.update(kw)
 
         class M:
-            power_dbm, current_a, error = -4.0, 0.2, None
+            power_dbm, current_a, error, trace = -4.0, 0.2, None, {"dbm": [-90.0, -4.0]}
         return M()
 
     monkeypatch.setattr(api_lp, "instruments_measure", fake_measure)
@@ -441,7 +441,8 @@ def test_live_rig_measures_with_the_runs_power_source(monkeypatch):
         power_source="spectrum",
         spectrum=SpectrumSettings(span_hz=200_000, rbw_hz=10_000, vbw_hz=30_000, detector="RMS"),
     )
-    raw, cur, err = asyncio.run(api_lp.LiveRig().measure(915_000_000, c))
+    raw, cur, err, trace = asyncio.run(api_lp.LiveRig().measure(915_000_000, c))
     assert (raw, cur, err) == (-4.0, 0.2, None)
+    assert seen["trace"] is True and trace == {"dbm": [-90.0, -4.0]}
     assert seen["source"] == "spectrum" and seen["freq_hz"] == 915_000_000
     assert seen["span_hz"] == 200_000 and seen["detector"] == "RMS"

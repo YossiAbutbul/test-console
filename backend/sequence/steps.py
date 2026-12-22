@@ -31,6 +31,7 @@ from .models import (
     ModeSweepSettings, ObwPoint, LteObwPoint, BleObwPoint, ObwSettings, PathLoss, StepIn, SupplyCwPoint, SupplySettings, LteSupplyPoint, BleSupplyPoint,
 )
 from .rig import Rig, TxResult
+from ..spectrum import snapshot
 
 Row = dict[str, Any]
 
@@ -129,6 +130,13 @@ def _reading_into(row: Row, m: Any, raw_key: str = "measured_dbm_raw") -> None:
     row["voltage_v"] = m.voltage_v
 
 
+def _keep_trace(row: Row, m: Any, loss: float) -> None:
+    """The analyzer's sweep onto the row, for product reports. Only of a
+    reading that stands: a refused command's sweep is of a silent DUT."""
+    if row["ok"] and m.power_dbm is not None and m.trace is not None:
+        row["spectrum"] = snapshot.for_row(m.trace, loss)
+
+
 # ---------------------------------------------------------------- LoRa
 
 
@@ -171,6 +179,7 @@ class _LoraBase(Executor):
                 row["measured_dbm"] = None if m.power_dbm is None else m.power_dbm + loss
                 # Judged on the corrected power against what was asked for.
                 row["verdict"] = verdict_within_margin(row["measured_dbm"], p.power_dbm, p.margin_db)
+                _keep_trace(row, m, loss)
                 if m.error:
                     row["error"] = m.error
         except Exception as e:
@@ -507,6 +516,7 @@ class ModeSweep(Executor):
             loss = ctx.loss(p.freq_mhz)
             row["tx_power_dbm_raw"] = m.power_dbm
             row["tx_power_dbm"] = None if m.power_dbm is None else m.power_dbm + loss
+            _keep_trace(row, m, loss)
             if self.settings.measure_current:
                 row["current_a"] = m.current_a
                 row["voltage_v"] = m.voltage_v
@@ -587,6 +597,7 @@ class _LteBase(Executor):
                 loss = ctx.loss(p.freq_mhz)
                 row["measured_dbm"] = None if m.power_dbm is None else m.power_dbm + loss
                 row["verdict"] = verdict_within_margin(row["measured_dbm"], p.power_dbm, p.margin_db)
+                _keep_trace(row, m, loss)
                 if m.error:
                     row["error"] = m.error
         except Exception as e:
@@ -769,7 +780,9 @@ class BleCw(Executor):
             loss = ctx.loss(p.freq_mhz)
             read_start = ctx.mono_ms()
             m = await ctx.rig.measure(round(p.freq_mhz * 1e6), ctx.step.power, None)
-            read_ms = ctx.mono_ms() - read_start
+            # Less the trace, which is read out after the sweep: the readings
+            # were done by then, and the tone need not outlast it.
+            read_ms = ctx.mono_ms() - read_start - m.trace_ms
             _reading_into(row, m)
             row["measured_dbm"] = None if m.power_dbm is None else m.power_dbm + loss
             row["verdict"] = verdict_of(row["measured_dbm"], p.min_dbm, p.max_dbm)
@@ -778,13 +791,14 @@ class BleCw(Executor):
                 row["error"] = m.error
             # A late read keeps its numbers, so it can be seen for what it
             # was, but is not judged or counted as measured.
-            read_end = ctx.now_ms()
+            read_end = ctx.now_ms() - m.trace_ms
             until = ctx.ble.until_ms
             off_air = off_air_reason(read_end, until, read_ms)
             if off_air:
                 row["ok"] = False
                 row["verdict"] = None
                 row["error"] = f"{off_air}; {m.error}" if m.error else off_air
+            _keep_trace(row, m, loss)
             # From when the start went out: everything the tone has to outlast.
             if until is not None:
                 span = read_end - (until - tone_s * 1000)
@@ -1099,6 +1113,10 @@ class _FreqAccuracy(Executor):
                 if last.get("warning"):
                     warnings.append(last["warning"])
                 center = last["marker_hz"]
+                # The first stage only: it is centred on the nominal, the same
+                # for every unit. The later ones sit on each unit's own peak.
+                if n == 1 and last.get("trace"):
+                    row["spectrum"] = snapshot.for_row(last["trace"], 0)
             assert last is not None
             err = last["marker_hz"] - nominal
             row["measuredHz"] = last["marker_hz"]

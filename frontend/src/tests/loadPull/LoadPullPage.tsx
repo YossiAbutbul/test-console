@@ -937,7 +937,9 @@ export function LoadPullPage({ protocol, group, active }: TestPageProps) {
   }, [notify, active, importedName, pageId])
 
   const exportXlsx = useMutation({
-    mutationFn: () => loadPullApi.exportXlsx(results, {
+    mutationFn: () => loadPullApi.exportXlsx(
+      // Not in the workbook, and most of the request's size.
+      results.map((r) => ({ ...r, spectrum: undefined })), {
       radio: protocol,
       power_source: powerSrc.source,
       // An LTE spec is channels, so the unit goes with it; the per-frequency

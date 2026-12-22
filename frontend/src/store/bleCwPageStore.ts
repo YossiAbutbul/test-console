@@ -32,6 +32,7 @@ export interface BleAutomationRow {
 }
 
 export interface BleAutomationResultRow {
+  spectrum?: RowSpectrum | null
   channel: number
   freq_mhz: number
   /** Tone power param the point was taken at. */
@@ -92,6 +93,7 @@ export interface BleCwPageSnapshot {
   }
 }
 
+import type { RowSpectrum } from '../types/models'
 import type { PowerSourceState } from '../lib/powerSource'
 import type { SupplyVoltageState } from '../lib/supplyVoltage'
 import { makePageStore } from './makePageStore'

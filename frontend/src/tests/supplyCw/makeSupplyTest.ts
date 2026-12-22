@@ -78,6 +78,10 @@ export function makeSupplyTest<Raw extends object, R, Item, Row extends JudgedRo
     settings: [['Supply', `${fmtVolts(volts(s))} V (${s.nominalV} V ± ${s.percent} %)`], ...(r.settings ?? [])],
     columns: ['Supply [V]', ...r.columns],
     rows: r.rows.map((row, i) => [num(rows[i]?.supply_v ?? null, 2), ...row]),
+    // Row by row: not every row has a spectrum, so the radio's list cannot be
+    // matched back to the voltages it ran at.
+    spectra: rows.flatMap((row) => (base.report(s.base, [row]).spectra ?? [])
+      .map((x) => ({ ...x, point: `${x.point} · supply ${num(row.supply_v, 2)} V` }))),
   })
   return {
     id: o.id,

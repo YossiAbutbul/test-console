@@ -8,6 +8,7 @@
  */
 import type { ReportCell, ReportEntryDraft } from '../../api/reports'
 import type { LoadPullResultRow } from '../../store/loadPullPageStore'
+import { rowSpectra } from '../engine/spectra'
 import { vswr } from './smith'
 
 /** backend/loadpull/export.py HEADERS -- keep the two in step. */
@@ -57,5 +58,14 @@ export function loadPullReportEntry(rows: LoadPullResultRow[], s: LoadPullReport
         r.error ?? 'ok',
       ]
     }),
+    spectra: rowSpectra(rows, (r) => ({
+      freqMhz: r.freq_mhz ?? 0, measured: r.power_dbm,
+      signal: [
+        `${r.power_dbm_setting ?? '?'} dBm`,
+        ...(!s.isLte && s.paMode != null ? [`PA mode ${s.paMode}`] : []),
+        `${r.pos_mm} mm`,
+        ...(r.att_db != null ? [`att ${r.att_db} dB`] : []),
+      ].join(' · '),
+    })),
   }
 }

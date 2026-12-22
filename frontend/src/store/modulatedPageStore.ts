@@ -39,6 +39,7 @@ export interface ModulatedSweepRow {
 }
 
 export interface ModulatedResultRow {
+  spectrum?: RowSpectrum | null
   freq_mhz: number
   set_power_dbm: number
   modem: number
@@ -83,6 +84,7 @@ export interface ModulatedPageSnapshot {
   }
 }
 
+import type { RowSpectrum } from '../types/models'
 import type { PowerSourceState } from '../lib/powerSource'
 import { makePageStore } from './makePageStore'
 import { STORAGE_KEYS } from './keys'

@@ -21,6 +21,7 @@ import {
   lteCwPageSnapshot, type LteCwPageSnapshot, type LteAutomationResultRow, type LteAutomationRow,
 } from '../../store/lteCwPageStore'
 import type { LteCwRequest } from '../../types/models'
+import { rowSpectra } from '../engine/spectra'
 import { valuesText, type SweepTest } from '../engine/sweepTest'
 import type { ChannelUnit } from '../lte/channel'
 import { CSV_HEADER, toCsvBody } from './csv'
@@ -299,6 +300,10 @@ export const lteCwTest: SweepTest<LteCwRaw, LteCwSettings, PlanPoint, ResultRow>
     test: 'lte-cw-automation', title: 'LTE CW automation',
     settings: [['Settle', `${s.settleMs} ms`], ...supplyReportRows(s.supply)],
     columns: [...CSV_HEADER], rows: toCsvBody(rows),
+    spectra: rowSpectra(rows, (r) => ({
+      freqMhz: r.freq_mhz, measured: r.measured_dbm, verdict: r.verdict,
+      signal: `${r.set_power_dbm} dBm`,
+    })),
   }),
   csv: (rows) => ({ header: [...CSV_HEADER], body: toCsvBody(rows) }),
   summary: (_s, plan) => {

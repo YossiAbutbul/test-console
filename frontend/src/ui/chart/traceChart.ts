@@ -21,6 +21,31 @@ import { useChartTheme, type ChartTheme } from './useChart'
 /** Wide enough for "-100.0" in the tick face. */
 export const TRACE_Y_AXIS_W = 52
 
+/**
+ * An analyzer's screen: 10 frequency divisions across the span, 8 level
+ * divisions of 10 dB down from a reference level at the top.
+ */
+const X_DIVS = 10
+const Y_DIVS = 8
+const DB_PER_DIV = 10
+/** Its shape, wider than an analyzer's 10:8, so it does not take the page's
+ *  height. Fixed, so the box keeps its size whatever it shows. */
+export const TRACE_ASPECT = '2 / 1'
+
+/** The level axis for a trace peaking at `peak`. The reference level is the
+ *  first whole 10 dB step at least 5 dB above it, as an analyzer is ranged. */
+export function traceLevels(peak: number): { domain: [number, number]; ticks: number[] } {
+  const ref = Math.ceil((peak + 5) / DB_PER_DIV) * DB_PER_DIV
+  return {
+    domain: [ref - Y_DIVS * DB_PER_DIV, ref],
+    ticks: Array.from({ length: Y_DIVS + 1 }, (_, i) => ref - i * DB_PER_DIV),
+  }
+}
+
+/** The frequency axis' ticks, one per division. */
+export const traceFreqTicks = (x0: number, x1: number): number[] =>
+  Array.from({ length: X_DIVS + 1 }, (_, i) => x0 + (i * (x1 - x0)) / X_DIVS)
+
 /** Y ticks to a tenth: an analyzer's scale is set in tenths of a dB. */
 export const traceYTick = (v: number): string => v.toFixed(1)
 

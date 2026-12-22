@@ -26,6 +26,7 @@ from ._bus import bus
 from ._state import state
 from ...hw.adapters import SpectrumPowerMeter
 from ...hw.base import MeasurementError
+from ...spectrum import snapshot
 from ...spectrum.framing import frame
 from ...sweep.models import SpectrumSettings
 
@@ -105,6 +106,10 @@ class MeasureResponse(BaseModel):
     power_source: str = "sensor"
     t_ms: int = 0
     error: str | None = None
+    #: Asked for with `trace`: the sweep `power_dbm` was read from
+    #: (spectrum/snapshot.py), and how long after the last reading it took.
+    trace: dict | None = None
+    trace_ms: float = 0
 
 
 #: Readings at or below this are the sensor reporting "nothing here", not a
@@ -189,6 +194,7 @@ def _apply_changed(an, have: dict, want: dict) -> None:
 
 def _read_spectrum_dbm(
     freq_hz: int, settings: SpectrumSettings, expected_dbm: float | None = None,
+    keep: list[dict] | None = None,
 ) -> float | None:
     """Read TX power off the spectrum analyzer: one sweep, peak marker.
 
@@ -202,6 +208,8 @@ def _read_spectrum_dbm(
     unseen. And it is handed back free-running afterwards, so the Spectrum
     page is not left frozen on the last single sweep. The reference offset is zeroed, as
     in Mode Sweep: path loss is added in software.
+
+    `keep`, when given, is handed the sweep's trace as well.
 
     Runs on the spectrum bus, so it never interleaves with the Spectrum page.
     """
@@ -227,6 +235,15 @@ def _read_spectrum_dbm(
         pm.expect_dbm(expected_dbm)
     try:
         dbm = pm.read_dbm()
+        if keep is not None:
+            # Before the sweep below is let run on: this is the one just read.
+            t_trace = time.perf_counter()
+            t = snapshot.grab(an, settings.detector, settings.span_hz, settings.rbw_hz, settings.vbw_hz)
+            # Timed read or not: a failed one can take its whole timeout, and
+            # the reading was done before it.
+            keep.append({"trace": t, "s": time.perf_counter() - t_trace})
+            if t is None:
+                return dbm  # the link may be in any state: the next read sets everything
         state.spectrum_applied = {**want, "ref_dbm": ref if ref is not None else have.get("ref_dbm")}
         return dbm
     finally:
@@ -274,7 +291,7 @@ async def measure(
     source: Literal["sensor", "spectrum"] = "sensor",
     span_hz: float | None = None, rbw_hz: float | None = None,
     vbw_hz: float | None = None, detector: str | None = None,
-    expected_dbm: float | None = None,
+    expected_dbm: float | None = None, trace: bool = False,
 ) -> MeasureResponse:
     """Read every connected instrument the caller asked for.
 
@@ -288,7 +305,8 @@ async def measure(
     Mode Sweep), centred on `freq_hz`. Either way `power_dbm` is raw: path
     loss is the caller's. `expected_dbm` is the level the analyzer should
     see -- the requested power less the path loss -- and sets its reference
-    level; without it the reference is left where it was.
+    level; without it the reference is left where it was. `trace` also hands
+    back the analyzer's sweep; the sensor has none to give.
     """
     t0 = time.perf_counter()
     ps_connected = state.power_sensor is not None
@@ -314,6 +332,9 @@ async def measure(
     # control panels poll the same instruments, and a read that landed on a
     # poll used to fail outright with "not responding to a previous command".
 
+    kept: list[dict] = []
+    done = {"power": t0, "dc": t0}
+
     async def read_power() -> tuple[float | None, str | None]:
         if not read_ps:
             return None, None
@@ -326,9 +347,13 @@ async def measure(
                     settings = SpectrumSettings(**{k: v for k, v in given.items() if v is not None})
                 except ValidationError as e:
                     raise ValueError(f"spectrum settings: {e.errors()[0]['msg']}") from None
-                return await bus("spectrum").call_when_free(
-                    _read_spectrum_dbm, freq_hz, settings, expected_dbm,
-                ), None
+                dbm = await bus("spectrum").call_when_free(
+                    _read_spectrum_dbm, freq_hz, settings, expected_dbm, kept if trace else None,
+                    # The driver gives a trace 25 s of its own.
+                    **({"timeout": 50.0} if trace else {}),
+                )
+                done["power"] = time.perf_counter() - (kept[0]["s"] if kept else 0)
+                return dbm, None
             return await bus("power-sensor").call_when_free(
                 _read_power_dbm, freq_hz, allow_no_signal,
             ), None
@@ -339,7 +364,9 @@ async def measure(
         if not want_dc:
             return None, None, None
         try:
-            return await bus("dc-analyzer").call_when_free(_read_dc)
+            r = await bus("dc-analyzer").call_when_free(_read_dc)
+            done["dc"] = time.perf_counter()
+            return r
         except Exception as e:
             return None, None, f"{type(e).__name__}: {e}"
 
@@ -361,6 +388,8 @@ async def measure(
         power_source=source,
         t_ms=int((time.perf_counter() - t0) * 1000),
         error=err,
+        trace=kept[0]["trace"] if kept else None,
+        trace_ms=max(0.0, (time.perf_counter() - max(done.values())) * 1000) if kept else 0,
     )
 
 

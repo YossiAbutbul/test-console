@@ -14,9 +14,10 @@ import {
   modulatedPageSnapshot, type ModulatedPageSnapshot, type ModulatedResultRow, type ModulatedSweepRow,
 } from '../../store/modulatedPageStore'
 import { STEP_OVERHEAD_TIMEOUT_MS } from '../engine/automationLayout'
+import { rowSpectra } from '../engine/spectra'
 import { valuesText, type SweepTest } from '../engine/sweepTest'
 import { CSV_HEADER, toCsvBody } from './csv'
-import { MODEM_FSK, MODEM_LORA, SF_DEFAULT, drRange } from './signal'
+import { BW_OPTIONS, MODEM_FSK, MODEM_LORA, SF_DEFAULT, drRange } from './signal'
 
 type ResultRow = ModulatedResultRow
 type SweepRow = ModulatedSweepRow
@@ -141,6 +142,10 @@ export const DEFAULT_ROWS: SweepRow[] = [
 export const rowInvalid = (r: SweepRow): boolean =>
   r.freq.trim() !== '' && (!drValid(r) || !marginValid(r))
 
+const signalText = (r: { modem: number; bandwidth: number; datarate: number }) => (r.modem === MODEM_FSK
+  ? `FSK · ${r.datarate} bps`
+  : `${BW_OPTIONS.find((b) => b.code === r.bandwidth)?.label ?? r.bandwidth} · SF${r.datarate}`)
+
 export const modulatedTest: SweepTest<ModulatedRaw, ModulatedSettings, PlanPoint, ResultRow> = {
   id: 'modulated',
   label: 'LoRa Modulated',
@@ -182,6 +187,10 @@ export const modulatedTest: SweepTest<ModulatedRaw, ModulatedSettings, PlanPoint
     test: 'lora-modulated-automation', title: 'LoRa modulated automation',
     settings: [['Settle', `${s.settleMs} ms`]],
     columns: [...CSV_HEADER], rows: toCsvBody(rows),
+    spectra: rowSpectra(rows, (r) => ({
+      freqMhz: r.freq_mhz, measured: r.measured_dbm, verdict: r.verdict,
+      signal: `${r.set_power_dbm} dBm · ${signalText(r)}`,
+    })),
   }),
   csv: (rows) => ({ header: [...CSV_HEADER], body: toCsvBody(rows) }),
   summary: (_s, plan) => {

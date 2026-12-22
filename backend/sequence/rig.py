@@ -48,6 +48,11 @@ class Reading:
     current_a: Optional[float]
     voltage_v: Optional[float]
     error: Optional[str]
+    #: The analyzer's sweep the power was read from (spectrum/snapshot.py);
+    #: None from the power sensor.
+    trace: Optional[dict] = None
+    #: How long reading it took, after the readings themselves were done.
+    trace_ms: float = 0
 
 
 class Rig(Protocol):

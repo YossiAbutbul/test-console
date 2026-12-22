@@ -75,7 +75,10 @@ backend/
                            (ports of lib/verdict.ts, lib/pathLoss.ts, ...)
     models.py              SequenceIn / SequenceStatus / point models
   reports/               Product reports: one JSON per product, Excel sheets
+                         (spectra.py: analyzer traces averaged over units,
+                         spectrum_charts.py: their charts in the workbooks)
   spectrum/              FSC3 (raw SCPI over TCP) and FSV (VISA) drivers
+                         (snapshot.py: a reading's sweep, kept for reports)
   chat/                  Gemini-backed assistant: config, limiter, context
   motor/manager.py       Arcus DLL wrapper + soft limits
   servo/manager.py       pyserial Arduino driver

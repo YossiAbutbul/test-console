@@ -1,3 +1,4 @@
+import type { RowSpectrum } from '../types/models'
 import { http } from './client'
 
 /** One zoom stage: the analyzer re-centres on the last peak, then sweeps this. */
@@ -71,5 +72,7 @@ export const freqAccuracy = {
   start: (req: FreqAccuracyStart) =>
     http<FreqAccuracyStatus>('/test/frequency-accuracy/start', { method: 'POST', body: JSON.stringify(req) }),
   status: () => http<FreqAccuracyStatus>('/test/frequency-accuracy/status'),
+  /** Each point's first-stage sweep, by its index; asked for once, at the end. */
+  spectra: () => http<Array<RowSpectrum | null>>('/test/frequency-accuracy/spectra'),
   cancel: () => http<FreqAccuracyStatus>('/test/frequency-accuracy/cancel', { method: 'POST' }),
 }

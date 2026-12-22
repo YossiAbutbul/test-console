@@ -240,9 +240,9 @@ class LiveRig:
         m = await instruments_measure(
             freq_hz=hz, source=config.power_source,
             span_hz=s.span_hz, rbw_hz=s.rbw_hz, vbw_hz=s.vbw_hz, detector=s.detector,
-            expected_dbm=expected_dbm,
+            expected_dbm=expected_dbm, trace=config.power_source == "spectrum",
         )
-        return m.power_dbm, m.current_a, m.error
+        return m.power_dbm, m.current_a, m.error, m.trace
 
     async def modem_cycle(self) -> None:
         # Down first and unconditionally: nothing reports the modem's power

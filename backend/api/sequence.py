@@ -224,8 +224,10 @@ class LiveRig:
             vbw_hz=s.vbw_hz if spectrum else None, detector=s.detector if spectrum else None,
             # The analyzer's reference level; the sensor ignores it.
             expected_dbm=expected_dbm if spectrum else None,
+            trace=spectrum,
         )
-        return Reading(power_dbm=m.power_dbm, current_a=m.current_a, voltage_v=m.voltage_v, error=m.error)
+        return Reading(power_dbm=m.power_dbm, current_a=m.current_a, voltage_v=m.voltage_v, error=m.error,
+                       trace=m.trace, trace_ms=m.trace_ms)
 
     # The frequency zoom, as api/freq_accuracy.py drives it: the session
     # /instruments holds, on its bus, never a second one on the same stream.

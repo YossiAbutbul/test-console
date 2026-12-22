@@ -9,7 +9,7 @@
  * template's own wording, limits and layout are changed in Excel and
  * uploaded again.
  */
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef } from 'react'
 import { Box, Button, Divider, Stack, Typography } from '@mui/material'
 import UploadIcon from '@mui/icons-material/UploadFileRounded'
 import DeleteIcon from '@mui/icons-material/DeleteRounded'
@@ -24,6 +24,7 @@ import { useNotify } from '../../context/NotifyContext'
 import { KeySpinner, MiniAction, ModalShell, TEXT } from '../../ui'
 import { EXCEL_SX } from './sheetChrome'
 import { SHEET_FONT_PT } from './sheetView'
+import { useSheetTab } from './sheetTab'
 import { useSheetWheel } from './sheetWheel'
 
 /** Readings placed and not, across the report's runs. */
@@ -62,9 +63,17 @@ export function AtpStrip({ view, onPlacement, onDetails }: {
 }
 
 /** The filled template as a spreadsheet, read-only. Keyed by the caller on
- *  the data: FortuneSheet takes its data once, when it mounts. */
-export function AtpGrid({ view }: { view: AtpView }) {
-  const [data] = useState(() => view.sheets as unknown as Sheet[])
+ *  the data: FortuneSheet takes its data once, when it mounts. `stale`: a
+ *  run was added or removed and the template is being filled again, which
+ *  takes seconds. Covered until then: a removed run's readings and graphs
+ *  stayed on screen, as if it had not been removed. */
+export function AtpGrid({ view, tab, onTab, stale }: {
+  view: AtpView
+  tab: string
+  onTab: (name: string) => void
+  stale: boolean
+}) {
+  const { data, hooks } = useSheetTab(() => view.sheets as unknown as Sheet[], tab, onTab)
   const box = useRef<HTMLDivElement>(null)
   useSheetWheel(box)
   // As SheetGrid: FortuneSheet sizes itself on the window's resize only.
@@ -85,8 +94,18 @@ export function AtpGrid({ view }: { view: AtpView }) {
       border: 1, borderColor: 'divider', bgcolor: '#FFFFFF', colorScheme: 'light',
       ...EXCEL_SX,
     }}>
+      {stale && (
+        <Box role="status" sx={{
+          position: 'absolute', inset: 0, zIndex: 1100, borderRadius: '8px', bgcolor: '#FFFFFF', color: '#5E6672',
+          display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 1,
+        }}>
+          <KeySpinner />
+          <Typography sx={TEXT.label}>Filling the ATP template…</Typography>
+        </Box>
+      )}
       <Workbook
         data={data}
+        hooks={hooks}
         allowEdit={false}
         showToolbar={false}
         showFormulaBar

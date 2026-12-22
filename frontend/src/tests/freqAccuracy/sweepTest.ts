@@ -8,11 +8,13 @@
  * Settings are the page's Automation tab's: the rows, and the Measure
  * settings (stages, settle, each stage's tolerance).
  */
+import type { ReportSpectrum } from '../../api/reports'
 import type { InstrumentId } from '../../context/InstrumentsContext'
 import { DEFAULT_BANDS } from '../../lib/earfcn'
 import { DEFAULT_SETTLE_MS, clampSettleMs } from '../../lib/settle'
 import { storage } from '../../store/persistent'
 import { STORAGE_KEYS } from '../../store/keys'
+import { rowSpectra } from '../engine/spectra'
 import { valuesText, type JudgedRow, type SweepTest } from '../engine/sweepTest'
 import type { ChannelUnit } from '../lte/channel'
 import type { AutoResult } from './AutomationPanel'
@@ -50,6 +52,17 @@ const LTE_DEFAULT_ROWS: PlanRow[] = ['1860', '1880', '1900']
   .map((freq) => ({ freq, power: String(LTE_MAX_POWER_DBM), paMode: 0, tolPpm: DEFAULT_TOL_PPM }))
 
 const CSV_TAIL = ['Tolerance [± ppm]', 'Measured [MHz]', 'Error [Hz]', 'Error [ppm]', 'Level [dBm]', 'Verdict', 'Note']
+
+/** The first stage's sweep of each measured point: the later ones sit on each
+ *  unit's own peak, so they could not be laid over one another. */
+export function freqSpectra<R extends AutoResult>(
+  rows: R[], lte: boolean, verdict: (r: R, i: number) => string | null,
+): ReportSpectrum[] {
+  return rows.flatMap((row, i) => rowSpectra([row], (r) => ({
+    freqMhz: r.freqMhz, measured: r.measuredHz, verdict: verdict(r, i),
+    signal: `${r.power} dBm${lte ? '' : ` · PA ${PA_MODE_LABEL[r.paMode] ?? r.paMode}`}`,
+  })))
+}
 
 function makeTest(radioId: RadioId): SweepTest<FreqRaw, FreqSettings, PlanPoint, FreqRow> {
   const lte = radioId === 'LTE'
@@ -146,6 +159,7 @@ function makeTest(radioId: RadioId): SweepTest<FreqRaw, FreqSettings, PlanPoint,
         ],
         columns: [...header],
         rows: body(rows),
+        spectra: freqSpectra(rows, lte, (r) => r.verdict),
       }
     },
     csv: (rows) => ({ header: [...header], body: body(rows) }),

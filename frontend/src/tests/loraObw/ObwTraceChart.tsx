@@ -15,21 +15,9 @@ import {
   Area, CartesianGrid, ComposedChart, ReferenceArea, ReferenceLine, ResponsiveContainer, XAxis, YAxis,
 } from 'recharts'
 import { fmt } from '../../lib/format'
-import { MONO, TEXT, VerdictMark, useTraceChart } from '../../ui'
+import { MONO, TEXT, TRACE_ASPECT, VerdictMark, traceFreqTicks, traceLevels, useTraceChart } from '../../ui'
 import type { ObwMeasured, ObwResultRow } from '../../store/obwPageStore'
 import { BW_KHZ } from './limits'
-
-/**
- * Drawn as the analyzer's own screen: 10 frequency divisions across the span
- * and 8 level divisions of 10 dB from a reference level at the top, at the
- * screen's grid -- but wider than its 10:8 shape (2:1), so it does not take
- * the page's height. The shape is fixed, so the box never changes size with
- * what it shows -- a trace, an empty state, another row.
- */
-const X_DIVS = 10
-const Y_DIVS = 8
-const DB_PER_DIV = 10
-const SCREEN_ASPECT = '2 / 1'
 
 const off = (hz: number | null, center: number) => (hz == null ? null : (hz - center) / 1000)
 
@@ -65,11 +53,7 @@ export function ObwTraceChart({ row, signal, live }: {
     const df = (row.trace_stop_hz - row.trace_start_hz) / (n - 1)
     const data = row.trace_dbm.map((y, i) => ({ x: (row.trace_start_hz! + i * df - center) / 1000, y }))
     const peak = Math.max(...row.trace_dbm)
-    // The reference level: the first whole 10 dB step at least 5 dB above
-    // the peak, as an analyzer is ranged; the bottom 80 dB under it.
-    const ref = Math.ceil((peak + 5) / DB_PER_DIV) * DB_PER_DIV
-    const yDomain: [number, number] = [ref - Y_DIVS * DB_PER_DIV, ref]
-    const yTicks = Array.from({ length: Y_DIVS + 1 }, (_, i) => ref - i * DB_PER_DIV)
+    const { domain: yDomain, ticks: yTicks } = traceLevels(peak)
     const lim: Array<{ x: number; label: string }> = []
     const add = (hz: number | null, label: string) => {
       const x = off(hz, center)
@@ -93,7 +77,7 @@ export function ObwTraceChart({ row, signal, live }: {
     return {
       data, yDomain, peak, lim,
       x0: data[0].x, x1: data[n - 1].x, yTicks,
-      xTicks: Array.from({ length: X_DIVS + 1 }, (_, i) => data[0].x + (i * (data[n - 1].x - data[0].x)) / X_DIVS),
+      xTicks: traceFreqTicks(data[0].x, data[n - 1].x),
       lo: off(row.obw_low_hz, center), hi: off(row.obw_high_hz, center),
       xlo: off(row.xdb_low_hz, center), xhi: off(row.xdb_high_hz, center),
     }
@@ -130,7 +114,7 @@ export function ObwTraceChart({ row, signal, live }: {
       {/* The kit's trace well and axes (ui/chart/traceChart), as the
           Spectrum Analyzer's screen has them: in Mid and Dark,
           background.default all but vanished into the card. */}
-      <Box sx={{ aspectRatio: SCREEN_ASPECT, position: 'relative', ...trace.wellSx }}>
+      <Box sx={{ aspectRatio: TRACE_ASPECT, position: 'relative', ...trace.wellSx }}>
         {view ? (
           <ResponsiveContainer width="100%" height="100%">
             <ComposedChart data={view.data} margin={{ top: 22, right: 20, bottom: 20, left: 4 }}>

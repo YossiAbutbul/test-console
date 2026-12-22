@@ -16,6 +16,7 @@ import {
   bleCwPageSnapshot, type BleAutomationResultRow, type BleAutomationRow, type BleChannelUnit,
   type BleCwPageSnapshot,
 } from '../../store/bleCwPageStore'
+import { rowSpectra } from '../engine/spectra'
 import { valuesText, type SweepTest } from '../engine/sweepTest'
 import { DURATION_MAX_S } from '../ble/radio'
 import { CSV_HEADER, toCsvBody } from './csv'
@@ -170,6 +171,10 @@ export const bleCwTest: SweepTest<BleCwRaw, BleCwSettings, PlanPoint, ResultRow>
     test: 'ble-cw-automation', title: 'BLE CW automation',
     settings: [['Settle', `${s.settleMs} ms`], ['Tone', toneOf(s).auto ? 'auto' : `${s.toneSeconds} s`], ...supplyReportRows(s.supply)],
     columns: [...CSV_HEADER], rows: toCsvBody(rows),
+    spectra: rowSpectra(rows, (r) => ({
+      freqMhz: r.freq_mhz, measured: r.measured_dbm, verdict: r.verdict,
+      signal: `ch ${r.channel} · param ${r.power_param}`,
+    })),
   }),
   csv: (rows) => ({ header: [...CSV_HEADER], body: toCsvBody(rows) }),
   summary: (_s, plan) => {

@@ -52,6 +52,6 @@ export {
   DEFAULT_CHART_OPTIONS, yDomain, type ChartOptions, type DomainBound,
 } from './chart/chartOptions'
 export { downloadChartPng, fileTimestamp, type LegendItem } from './chart/exportPng'
-export { TRACE_Y_AXIS_W, traceYTick, useTraceChart, type TraceChart } from './chart/traceChart'
+export { TRACE_ASPECT, TRACE_Y_AXIS_W, traceFreqTicks, traceLevels, traceYTick, useTraceChart, type TraceChart } from './chart/traceChart'
 export { ModalShell, type ModalFooter } from './ModalShell'
 export { ResultsFloor } from './ResultsFloor'

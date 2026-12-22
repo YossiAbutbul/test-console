@@ -61,3 +61,39 @@ describe('toWorkbook', () => {
     expect(wb[1].filter_select).toEqual({ row: [0, 2], column: [0, 3] })
   })
 })
+
+describe('average-spectrum graphs', () => {
+  const graphs: ReportSheets['graphs'] = {
+    name: 'Spectrum graphs',
+    lines: [
+      { row: 0, kind: 'title', text: 'Spectrum graphs' }, { row: 1, kind: 'note', text: 'n' },
+      { row: 3, kind: 'head', text: 'LoRa CW' }, { row: 40, kind: 'head', text: 'LTE CW' },
+    ],
+    pictures: [
+      { url: '/a.svg', row: 5, col: 0 }, { url: '/b.svg', row: 5, col: 1 }, { url: '/c.svg', row: 22, col: 0 },
+      { url: '/d.svg', row: 42, col: 0 },
+    ],
+  }
+  const wb = toWorkbook({ ...rs, graphs })
+  const last = wb[wb.length - 1]
+
+  it('are one sheet after the results, which have none under them', () => {
+    expect(wb.map((s) => s.name)).toEqual([SUMMARY, 'LoRa CW', 'LTE CW', 'Spectrum graphs'])
+    expect(wb.slice(0, -1).every((s) => !s.images)).toBe(true)
+    expect(toWorkbook({ ...rs, graphs: null }).map((s) => s.name)).not.toContain('Spectrum graphs')
+  })
+  it('sit under their heading, side by side, clear of the next', () => {
+    const im = last.images!
+    expect(im.map((i) => i.src)).toEqual(['/a.svg', '/b.svg', '/c.svg', '/d.svg'])
+    // Title 32 px, heading 22, three rows of 20, a line after each.
+    expect(im[0].top).toBe(33 + 23 + 3 * 21)
+    expect(im[1].top).toBe(im[0].top)
+    expect(im[1].left).toBeGreaterThanOrEqual(im[0].left + im[0].width)
+    expect(im[2].top).toBeGreaterThanOrEqual(im[0].top + im[0].height)
+    expect(im[3].top).toBeGreaterThanOrEqual(im[2].top + im[2].height)
+    expect(last.row! * 21).toBeGreaterThan(im[3].top + im[3].height)
+  })
+  it('have headings as a table header is drawn', () => {
+    expect(last.celldata!.find((x) => x.r === 3 && x.c === 0)?.v).toMatchObject({ v: 'LoRa CW', bl: 1, bg: HEADER_BG })
+  })
+})

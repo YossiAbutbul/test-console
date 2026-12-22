@@ -9,10 +9,11 @@ as one JSON file per product under data_root()/reports.
 from __future__ import annotations
 
 import asyncio
+import threading
 import gzip
 import re
 from datetime import datetime
-from typing import Optional
+from typing import Callable, Optional
 
 from fastapi import APIRouter, HTTPException, Request, Response
 from fastapi.responses import FileResponse
@@ -21,10 +22,11 @@ from ..reports.models import (
     ApplyTemplate, BlocksIn, Entry, EntryIn, EntryOrder, Product, ProductIn, ProductListItem, ProductPatch,
     ReportStyle, SheetEdit, SheetEditsIn, Template, TemplateIn,
 )
-from ..reports import atp, atp_view
+from ..reports import atp, atp_view, spectrum_charts
 from ..reports import store as store_mod
 from ..reports.compare import CompareWorkbookIn, ImportedRun, build_compare_xlsx, parse_results_xlsx
 from ..reports.sheets import ReportSheets, build_sheets, build_xlsx
+from ..reports.spectra import ReportSpectra, build_spectra
 from ..reports.store import BadImage, NotFound, image_path, save_image, store
 
 router = APIRouter(prefix="/reports", tags=["reports"])
@@ -169,9 +171,11 @@ async def report_atp(pid: str, request: Request) -> Response:
         prod, filled = _filled(pid)
         info = atp.template_info()
         lay = atp.parse_layout(filled.template)
+        graphs = spectrum_charts.add_to_atp_view(filled, _charted(pid), _spectrum_url(prod))
         view = atp_view.build_view(
             filled, "/reports/atp-template/media", atp.details(prod),
             [label for label in atp.DETAIL_LABELS if label in lay.detail_cells],
+            graphs,
         )
         view.template = info.name if info else ""
         return view.model_dump_json().encode()
@@ -188,7 +192,7 @@ async def report_atp(pid: str, request: Request) -> Response:
 async def export_atp(pid: str) -> Response:
     def build() -> tuple[str, bytes]:
         prod, filled = _filled(pid)
-        return prod.name, atp.write_filled(filled)
+        return prod.name, spectrum_charts.add_to_atp(atp.write_filled(filled), filled, _charted(pid))
     name, data = await asyncio.to_thread(build)
     ts = datetime.now().strftime("%Y-%m-%dT%H-%M-%S")
     return Response(
@@ -200,7 +204,15 @@ async def export_atp(pid: str) -> Response:
 
 @router.get("/{pid}", response_model=Product)
 async def get_report(pid: str) -> Product:
-    return _get(pid)
+    """The report without its spectra: hundreds of values a point, which only
+    the averages (/{pid}/spectra) read, and this is fetched on every visit."""
+    return _without_spectra(_get(pid))
+
+
+def _without_spectra(prod: Product) -> Product:
+    for e in prod.entries:
+        e.spectra = []
+    return prod
 
 
 @router.patch("/{pid}", response_model=Product)
@@ -247,7 +259,7 @@ async def add_entry(pid: str, body: EntryIn) -> Entry:
 @router.delete("/{pid}/entries/{eid}", response_model=Product)
 async def delete_entry(pid: str, eid: str) -> Product:
     try:
-        return store.delete_entry(pid, eid)
+        return _without_spectra(store.delete_entry(pid, eid))
     except NotFound:
         raise HTTPException(404, "No such report or entry") from None
 
@@ -303,11 +315,18 @@ async def compare_import(request: Request, name: str = "") -> list[ImportedRun]:
         raise HTTPException(status_code=422, detail=f"Could not read the workbook: {e}") from e
 
 
+def _sheets(pid: str) -> ReportSheets:
+    prod = _get(pid)
+    rs = build_sheets(prod)
+    rs.graphs = spectrum_charts.graphs_sheet(_charted(pid), _spectrum_url(prod))
+    return rs
+
+
 @router.get("/{pid}/sheets", response_model=ReportSheets)
 async def report_sheets(pid: str) -> ReportSheets:
     """The report as the page draws it and the workbook holds it: one sheet
     per test type (backend/reports/sheets.py)."""
-    return build_sheets(_get(pid))
+    return _sheets(pid)
 
 
 @router.put("/{pid}/sheet-edits", response_model=ReportSheets)
@@ -323,14 +342,63 @@ async def save_sheet_edits(pid: str, body: SheetEditsIn) -> ReportSheets:
     }
     if keep:
         store.save_sheet_edits(pid, keep)
-    return build_sheets(_get(pid))
+    return _sheets(pid)
 
 
 @router.delete("/{pid}/sheet-edits", response_model=ReportSheets)
 async def clear_sheet_edits(pid: str) -> ReportSheets:
     _get(pid)
     store.clear_sheet_edits(pid)
-    return build_sheets(_get(pid))
+    return _sheets(pid)
+
+
+@router.get("/{pid}/spectra", response_model=ReportSpectra)
+async def report_spectra(pid: str) -> ReportSpectra:
+    """Each point's spectrum averaged over the units (backend/reports/spectra.py)."""
+    def build() -> ReportSpectra:
+        rs = build_spectra(_get(pid))
+        rs.not_in_sheets = spectrum_charts.charted(rs).not_in_sheets
+        return rs
+    return await asyncio.to_thread(build)
+
+
+#: The last reports' charted spectra. The page asks for every graph of a
+#: report at once, and each answer needs them all worked out.
+_charted_cache: dict[str, tuple[int, ReportSpectra]] = {}
+_charted_lock = threading.Lock()
+
+
+def _charted(pid: str) -> ReportSpectra:
+    with _charted_lock:
+        try:
+            stamp = store.stamp(pid)
+        except NotFound:
+            raise HTTPException(404, "No such report") from None
+        hit = _charted_cache.get(pid)
+        if hit is None or hit[0] != stamp:
+            hit = (stamp, spectrum_charts.charted(build_spectra(_get(pid))))
+            _charted_cache.pop(pid, None)
+            _charted_cache[pid] = hit
+            while len(_charted_cache) > 3:
+                _charted_cache.pop(next(iter(_charted_cache)))
+        return hit[1]
+
+
+def _spectrum_url(prod: Product) -> Callable[[int], str]:
+    # The report's time in it, so a grid drawn anew after a run is added asks
+    # for new pictures.
+    return lambda i: f"/reports/{prod.id}/spectra/{i}.svg?v={prod.updated_at}"
+
+
+@router.get("/{pid}/spectra/{i}.svg")
+async def report_spectrum_svg(pid: str, i: int) -> Response:
+    """One point's chart as a picture, for the page's grid
+    (backend/reports/spectrum_charts.py)."""
+    points = (await asyncio.to_thread(_charted, pid)).points
+    if not 0 <= i < len(points):
+        raise HTTPException(404, "No such spectrum in this report")
+    return Response(content=spectrum_charts.chart_svg(points[i]), media_type="image/svg+xml",
+                    headers={"Cache-Control": "no-cache"})
 
 
 @router.get("/{pid}/export.xlsx")

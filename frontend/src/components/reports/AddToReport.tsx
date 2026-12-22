@@ -120,9 +120,11 @@ export function AddToReport({ build, more, addBuild = true, disabled, onAdded, c
     comparison.add(entries.map((e) => {
       const t = tally(e)
       const mac = normMac(e.dut?.mac ?? remembered?.mac ?? liveMac) || null
+      // The comparison is of figures; its list lives in the browser, where
+      // the traces would be megabytes nothing there reads.
       const name = e.dut?.mac ? e.dut.name ?? null : remembered?.name ?? liveName
       return {
-        ...e, settings: e.settings ?? [], note: '', operator: '',
+        ...e, spectra: undefined, settings: e.settings ?? [], note: '', operator: '',
         dut: { mac, name, nickname: mac ? nick.get(mac) ?? null : null },
         added_at: new Date().toISOString().slice(0, 19),
         summary: { points: t.points, passed: t.pass, failed: t.fail },

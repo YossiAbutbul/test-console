@@ -125,10 +125,11 @@ class ImportedRun(BaseModel):
     settings: list[tuple[str, str]] = []
 
 
-#: Sheets that are not a test's results: the report's own summary, and this
+#: Sheets that are not a test's results: the report's own summary and spectra
+#: (spectrum_charts.py DATA_SHEET), and this
 #: module's overview (a comparison loaded back in compares its sources, not
 #: itself).
-_NOT_RESULTS = {"summary", "overview"}
+_NOT_RESULTS = {"summary", "overview", "spectrum graphs", "spectrum data"}
 #: How far down a sheet its header row is looked for: row 1 on a report's
 #: test sheets, under a title on others.
 _HEADER_SCAN = 12

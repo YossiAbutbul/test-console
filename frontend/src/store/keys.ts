@@ -47,6 +47,8 @@ export const STORAGE_KEYS = {
   // v2: PA mode now defaults to Auto, as on the CW page; v1 saved Off.
   freqAccuracyPage: 'freq-accuracy-page-v2',
   // The LTE page's own: its channels, power and plan are not LoRa's.
+  /** Their results' spectra (IndexedDB). */
+  freqSpectra: 'freq-accuracy-spectra-v1',
   lteFreqAccuracyPage: 'lte-freq-accuracy-page-v1',
   // Product reports: the one runs are added to, and who is adding them.
   activeReport: 'active-report-v1',

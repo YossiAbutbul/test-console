@@ -38,6 +38,9 @@ class LoadPullRow(BaseModel):
     x_ohm: Optional[float] = None
     s11_db: Optional[float] = None
     error: Optional[str] = None
+    #: The analyzer's sweep the power was read from (spectrum/snapshot.py),
+    #: for product reports; None from the power sensor. Not in the workbook.
+    spectrum: Optional[dict] = None
 
 
 class PathLossPoint(BaseModel):

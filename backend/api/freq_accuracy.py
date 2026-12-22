@@ -39,6 +39,7 @@ from ..freqacc.zoom import (
     Stage, ZoomError, edge_warning, measure_stage, prepare, ref_level_for, setup_stage,
     sweep_timeout_s,
 )
+from ..spectrum import snapshot
 from .instruments._bus import bus
 from .instruments._state import state
 
@@ -134,6 +135,9 @@ class PointOut(BaseModel):
     result: Optional[ResultOut] = None
     warnings: list[str] = []
     error: Optional[str] = None
+    #: Stage 1's sweep. Left out of the status, which is polled twice a
+    #: second; the page asks for them all once, at the end (/spectra).
+    spectrum: Optional[dict] = Field(default=None, exclude=True)
 
 
 class StatusOut(BaseModel):
@@ -276,6 +280,8 @@ async def _measure_point(req: StartRequest, pt: PointOut) -> None:
             timeout=sweep_timeout_s(stage.span_hz, stage.rbw_hz) + 15.0,
         )
         pt.stages.append(StageOut(**asdict(last)))
+        if last.trace is not None:
+            pt.spectrum = snapshot.for_row(last.trace, 0)
         if (w := edge_warning(last)):
             pt.warnings.append(w)
         center = last.marker_hz   # where marker-to-centre put the analyzer
@@ -368,6 +374,12 @@ async def start(req: StartRequest) -> StatusOut:
 @router.get("/status", response_model=StatusOut)
 async def status() -> StatusOut:
     return _run.status
+
+
+@router.get("/spectra")
+async def spectra() -> list[Optional[dict]]:
+    """Each point's first-stage sweep, by its index; None where none was read."""
+    return [p.spectrum for p in _run.status.points]
 
 
 @router.post("/cancel", response_model=StatusOut)

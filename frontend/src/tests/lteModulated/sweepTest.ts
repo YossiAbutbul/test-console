@@ -17,10 +17,11 @@ import {
   lteModulatedPageSnapshot, type LteModulatedPageSnapshot, type LteModulatedResultRow, type LteModulatedRow,
 } from '../../store/lteModulatedPageStore'
 import type { LteModulatedRequest } from '../../types/models'
+import { rowSpectra } from '../engine/spectra'
 import { valuesText, type SweepTest } from '../engine/sweepTest'
 import type { ChannelUnit } from '../lte/channel'
 import { CSV_HEADER, toCsvBody } from './csv'
-import { BW_DEFAULT, MCS_DEFAULT, MCS_MAX, MCS_MIN, RB_DEFAULT, rbForBandwidth } from './signal'
+import { BW_DEFAULT, MCS_DEFAULT, MCS_MAX, MCS_MIN, RB_DEFAULT, bandwidthLabel, rbForBandwidth } from './signal'
 
 type ResultRow = LteModulatedResultRow
 type SweepRow = LteModulatedRow
@@ -318,6 +319,10 @@ export const lteModulatedTest: SweepTest<LteModulatedRaw, LteModulatedSettings, 
     test: 'lte-modulated-automation', title: 'LTE modulated automation',
     settings: [['Settle', `${s.settleMs} ms`]],
     columns: [...CSV_HEADER], rows: toCsvBody(rows),
+    spectra: rowSpectra(rows, (r) => ({
+      freqMhz: r.freq_mhz, measured: r.measured_dbm, verdict: r.verdict,
+      signal: `${r.set_power_dbm} dBm · ${bandwidthLabel(r.bandwidth)} · MCS ${r.mcs} · ${r.rb_count} RB`,
+    })),
   }),
   csv: (rows) => ({ header: [...CSV_HEADER], body: toCsvBody(rows) }),
   summary: (_s, plan) => {

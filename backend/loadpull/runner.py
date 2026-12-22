@@ -29,6 +29,7 @@ import time
 from dataclasses import dataclass, field
 from typing import Optional, Protocol
 
+from ..spectrum import snapshot
 from ..sweep.models import RunState
 from .models import (
     PULSES_PER_MM, AttPrompt, LoadPullRow, LoadPullRunConfig, LoadPullStatus, PlanPoint,
@@ -563,12 +564,14 @@ class LoadPullRunner:
                     await self._tx_off(ctx, p)
                     return row
                 pl = loss.get(round(p.freq_mhz, 6), 0.0)
-                raw, current, err = await rig.measure(hz, c, p.power_dbm - pl)
+                raw, current, err, trace = await rig.measure(hz, c, p.power_dbm - pl)
                 # Both: the corrected figure is what the run measures, the raw
                 # one says how near the edge of its range the sensor was.
                 row.power_dbm_raw = raw
                 row.power_dbm = None if raw is None else raw + loss.get(round(p.freq_mhz, 6), 0.0)
                 row.current_a = current
+                if raw is not None:
+                    row.spectrum = snapshot.for_row(trace, pl)
                 if err:
                     row.error = err
             await self._tx_off(ctx, p)

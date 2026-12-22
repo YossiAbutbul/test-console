@@ -17,6 +17,7 @@ import {
 import { SF_DEFAULT, SF_MAX, SF_MIN } from '../modulated/signal'
 import { valuesText, type SweepTest } from '../engine/sweepTest'
 import { CSV_HEADER, toCsvBody } from './csv'
+import { obwSpectra } from './spectra'
 import {
   BW_KHZ, DEFAULT_LIMITS, PROFILE_LABEL, etsiOcwHz, limitsProblem, pointProblem, resolveLimits, type PointLimits,
 } from './limits'
@@ -246,6 +247,11 @@ export const obwTest: SweepTest<ObwRaw, ObwSettings, PlanPoint, ObwResultRow> = 
       ['Capture', `${methodOf(s).label}, ${holdOf(s.capture) ?? DEFAULT_CAPTURE.holdS} s`],
     ],
     columns: [...CSV_HEADER], rows: toCsvBody(rows),
+    spectra: obwSpectra(
+      rows,
+      (r) => `${r.set_power_dbm} dBm · ${BW_KHZ[r.bandwidth] ?? r.bandwidth} kHz · SF${r.datarate}`,
+      `${methodOf(s).label} ${holdOf(s.capture) ?? DEFAULT_CAPTURE.holdS} s`,
+    ),
   }),
   csv: (rows) => ({ header: [...CSV_HEADER], body: toCsvBody(rows) }),
   summary: (_s, plan) => {

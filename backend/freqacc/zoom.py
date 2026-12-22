@@ -21,6 +21,7 @@ and the DUT is stopped only after the last stage.
 """
 
 from __future__ import annotations
+from ..spectrum import snapshot
 from ..spectrum.framing import frame
 
 import math
@@ -66,6 +67,8 @@ class StageResult:
     #: How far the peak moved from where this stage was centred.
     shift_hz: float
     at_edge: bool
+    #: Stage 1's sweep (spectrum/snapshot.py), for product reports.
+    trace: dict | None = None
 
 
 def ref_level_for(expected_dbm: float) -> float:
@@ -136,11 +139,15 @@ def measure_stage(an: Any, n: int, center_hz: float, stage: Stage) -> StageResul
         raise ZoomError(f"stage {n}: the sweep did not finish")
     _check(an.marker_action(1, "peak"), f"the peak search at stage {n}")
     x, y = _read_marker(an)
+    # Before the marker moves the centre. As one stage of several: later ones
+    # are centred on this unit's own peak and could not be laid over another's.
+    trace = snapshot.grab(an, "POS", stage.span_hz, stage.rbw_hz, stage.vbw_hz) if n == 1 else None
     _check(an.marker_action(1, "center"), f"marker to centre at stage {n}")
     return StageResult(
         n=n, center_hz=center_hz, span_hz=stage.span_hz, rbw_hz=stage.rbw_hz,
         vbw_hz=stage.vbw_hz, marker_hz=x, level_dbm=y, shift_hz=x - center_hz,
         at_edge=abs(x - center_hz) > EDGE_FRACTION * stage.span_hz,
+        trace=trace,
     )
 
 

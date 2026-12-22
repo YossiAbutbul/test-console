@@ -39,6 +39,7 @@ export interface LteModulatedRow {
 }
 
 export interface LteModulatedResultRow {
+  spectrum?: RowSpectrum | null
   earfcn: number
   band: number | null
   /** Uplink frequency for `earfcn`. Points are only planned for EARFCNs we can
@@ -104,6 +105,7 @@ export interface LteModulatedPageSnapshot {
   }
 }
 
+import type { RowSpectrum } from '../types/models'
 import type { PowerSourceState } from '../lib/powerSource'
 import { makePageStore } from './makePageStore'
 import { STORAGE_KEYS } from './keys'

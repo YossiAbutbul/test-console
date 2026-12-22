@@ -17,7 +17,7 @@ from __future__ import annotations
 import hashlib
 import json
 from io import BytesIO
-from typing import Any
+from typing import Any, Literal, Optional
 
 from openpyxl import Workbook
 from openpyxl.formatting.rule import FormulaRule
@@ -88,6 +88,30 @@ class Sheet(BaseModel):
     rows: list[list[Cell]]
 
 
+class GraphLine(BaseModel):
+    """A line of text on the graphs' sheet: its title, a note, a test's heading."""
+
+    row: int
+    kind: Literal["title", "note", "head"]
+    text: str
+
+
+class GraphPicture(BaseModel):
+    #: Where the graph's picture is served (api/reports.py report_spectrum_svg).
+    url: str
+    row: int
+    #: 0 or 1: the sheet has two columns, each a graph wide.
+    col: int
+
+
+class GraphsSheet(BaseModel):
+    """The sheet of average-spectrum graphs (spectrum_charts.py layout)."""
+
+    name: str
+    lines: list[GraphLine]
+    pictures: list[GraphPicture]
+
+
 class ReportSheets(BaseModel):
     product: str
     notes: str
@@ -101,6 +125,8 @@ class ReportSheets(BaseModel):
     #: Sheets edited on the page whose data has not changed since, by name:
     #: FortuneSheet's sheet JSON, shown and exported in place of the built one.
     edits: dict[str, dict[str, Any]] = {}
+    #: The average-spectrum graphs' sheet, after the others; None without any.
+    graphs: Optional[GraphsSheet] = None
 
 
 def _sheet_name(raw: str, taken: set[str]) -> str:
@@ -303,6 +329,10 @@ def build_xlsx(prod: Product, app_version: str) -> bytes:
         _write_table(ws, s.columns, s.rows, 1)
         # Header and the MAC column stay in view on a wide table.
         ws.freeze_panes = "B2"
+    # Imported here: spectrum_charts reads this module.
+    from .spectra import build_spectra
+    from .spectrum_charts import add_to_workbook, charted
+    add_to_workbook(wb, charted(build_spectra(prod)))
 
     buf = BytesIO()
     wb.save(buf)

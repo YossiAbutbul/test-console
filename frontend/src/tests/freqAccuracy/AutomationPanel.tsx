@@ -18,7 +18,10 @@ import {
   FAIL_ROW_SX, HeadCell, MONO, MiniAction, NUM_CELL_SX, Section, TEXT, VerdictMark, VerdictTally,
   type VerdictFilter,
 } from '../../ui'
+import { freqSpectrumOf } from '../../store/freqSpectraStore'
+import type { RowSpectrum } from '../../types/models'
 import { ResultsToolbar } from '../engine/AutomationKit'
+import { freqSpectra } from './sweepTest'
 import { csvHeader, csvRow, parseFreqCsv, reportHeader, reportRow } from './csv'
 import { FreqGraphModal } from './LazyFreqGraphModal'
 import { MeasureSection, type MeasureSettings } from './MeasureSection'
@@ -32,6 +35,10 @@ import { LTE_MAX_POWER_DBM, type Radio } from './radio'
 
 /** One measured point, as kept between visits and exported. */
 export interface AutoResult {
+  /** The point's spectrum: on the row in a Test Sequence, by id on the page
+   *  (store/freqSpectraStore.ts). */
+  spectrum?: RowSpectrum | null
+  spectrumId?: string
   freqMhz: number
   /** LTE: the channel keyed. */
   earfcn?: number | null
@@ -203,6 +210,10 @@ export function AutomationPanel({
                 test: slug, title: `${radio.id} frequency accuracy`,
                 settings: reportSettings(), columns: reportHeader(lte),
                 rows: results.map((r, i) => reportRow(r, verdicts[i] ?? null, lte)),
+                spectra: freqSpectra(
+                  results.map((r) => ({ ...r, spectrum: freqSpectrumOf(radio.id, r.spectrumId) })),
+                  lte, (_r, i) => verdicts[i] ?? null,
+                ),
               })}
               onImport={(f) => void importFile(f)}
               undo={{
