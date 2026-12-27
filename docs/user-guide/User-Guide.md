@@ -39,6 +39,7 @@ closes the app.
 |---|---|
 | **TestConsole-Setup-‹version›.exe** | A new rig PC. The app plus the FTDI (RF switch) and Arcus (trombone) drivers, and a check for Keysight IO Libraries. Not on the release page, because it carries the vendor drivers: ask whoever builds the releases. |
 | **TestConsole-Update-‹version›.exe** | A rig PC that already has the drivers. On the release page. |
+| **TestConsole-Rig-‹version›.zip** | A rig PC where nobody can run an installer (no admin rights). The full app without the drivers. Unzip and run TestConsole.exe. |
 | **TestConsole-DUT-only-‹version›.zip** | A PC with no rig. Talks to the DUT over Bluetooth only; the instrument pages are greyed out. Unzip and run TestConsole.exe. |
 
 1. Run **TestConsole-Setup** and allow it to make changes.
@@ -75,18 +76,25 @@ that fails says why.
 
 | It says | Meaning |
 |---|---|
-| **Version 1.10.0** | The version running. Press **Check**. |
-| **1.10.0 is the latest** | Nothing to do. |
-| **1.11.0 is available** | Press **Update**, then **Install**. |
-| **1.11.0 available.** … with **View** | This copy was not installed with the installer (an unzipped copy, or run from the source). **View** opens the release page. |
+| **Version 1.16.0** | The version running. Press **Check**. |
+| **1.16.0 is the latest** | Nothing to do. |
+| **1.17.0 is available** | Press **Update**, then **Install**. |
+| **1.17.0 available.** … with **View** | This copy cannot update itself, and it says why (for example, a folder it cannot write to). **View** opens the release page. |
 | **Downloading…**, then **Installing…** | Wait. The app closes and opens again by itself. |
+| **Pulled 1.17.0. Restart the backend** | A copy run from the source: close the black window and start the app again. |
 | A message in amber, with **Retry** | No internet, GitHub did not answer, or a run is going. Fix it and press **Retry**. |
+
+The app also checks once after it starts. If there is a newer version, an
+**Update available** notice offers **Install**.
 
 1. **Stop** any run. Update will not start while one is going.
 2. Open **Settings** (the gear, ⑤ in 1.1) and press **Check** beside *Updates*.
 3. Press **Update**, then **Install**.
 4. Windows may ask to allow changes: allow it.
 5. The app closes, installs and opens again in the browser.
+
+> An unzipped copy (Rig or DUT-only) updates itself too, in the same folder.
+> Version 1.15.0 or older needs one update by hand: download the new zip.
 
 > Your path loss, saved steps, setups and reports stay. They are kept apart
 > from the app, so an update does not touch them.
@@ -120,7 +128,8 @@ the re-scan arrow (↻) in its address box, then **Connect** again.
 2. ② Press **Connect**. The key changes to **Off**.
 3. Press **Off**. It changes to **On** and the DUT is powered.
 
-The highest voltage allowed is the **DC supply limit** in Settings (5 V by
+The voltage and On / Off shown are read back from the DC analyzer, also after
+a test changes them. The highest voltage allowed is the **DC supply limit** in Settings (5 V by
 default).
 
 ### 2.3 Connect the DUT
@@ -171,6 +180,9 @@ A frequency not in the table uses the default and is marked
 5. ⑤ Press **Stop**. **The DUT transmits until you do.**
 6. ⑥ **E-Stop** stops everything at once.
 
+**Set supply voltage** (CW pages) sets the DC analyzer to 3.24, 3.6 or 3.96 V,
+or a value you type, before sending. Unticked, the voltage is left as it is.
+
 **Error** is green within ±1 dB, amber within ±2 dB, red beyond.
 
 ### 3.2 Automation tab: a list with PASS/FAIL
@@ -181,7 +193,8 @@ A frequency not in the table uses the default and is marked
 
 1. ① Fill in the **Sweep** rows. **+ Add** adds a row, the bin removes one.
    **Tolerance** is the ± window for PASS; blank means no verdict.
-2. ② The gear holds **Settle** (400 ms minimum) and other run options.
+2. ② The gear holds **Settle** (400 ms minimum) and other run options. On the
+   CW pages, **Measure** also has **Set supply voltage** (3.1).
 3. ③ Press **Run** (see 3.3).
 4. ④ **Graph** charts the results, ⑤ **Export** saves them, ⑥ **Add to
    report** adds them to a product report.
@@ -239,12 +252,14 @@ A carrier at one power: power and current against the target.
 
 ![LoRa Modulated](img/lora-modulated.png)
 
-LoRa or FSK modulation. Power and current are always measured.
+LoRa or FSK modulation.
 
 1. ① Set **Frequency**, **Power**, **Modem** (LoRa or FSK), **Bandwidth** and
    **SF** (6 to 12).
-2. ② Press **Send** and read the card.
-3. ③ Press **Stop**.
+2. ② In **Measure**, tick **Measure power** and **Measure CC**. With both off
+   the page only transmits, with no instruments needed.
+3. ③ Press **Send** and read the card.
+4. ④ Press **Stop**.
 
 For FSK use the **Automation** tab: its datarate column takes the bit rate.
 It works like CW Automation (3.2).
@@ -414,15 +429,38 @@ A value in two ticked bands is marked red until one band is kept.
 
 1. ① Set the channel, **Power**, **Duration**, **Bandwidth** (1.4 to 20 MHz),
    **MCS** (0 to 28), and the **Number** and **Position of RB allocation**.
-2. ② Press **Send** and read the card.
-3. ③ Press **Stop**.
+2. ② In **Measure**, tick what to read. With both off the page only transmits.
+3. ③ Press **Send** and read the card.
+4. ④ Press **Stop**.
 
 Changing the bandwidth adjusts the RB allocation to fit. The Automation tab
 works like LTE CW Automation.
 
 ![Test setup: Main](img/setup-main.png)
 
-### 5.4 Frequency Accuracy
+### 5.4 Occupied BW
+
+*LTE › Occupied BW*
+
+![LTE Occupied BW](img/lte-obw.png)
+
+Occupied bandwidth of the LTE Modulated signal, on the **spectrum analyzer**.
+
+1. ① Fill in the rows, as on the Automation tab of LTE Modulated. The page
+   opens on the ATP's channels.
+2. ② In **Measure**, set the limits: **OBW** is the 99 % bandwidth, **x dB**
+   the width that many dB down. Blank means no limit. It opens with OBW at
+   most 1200 kHz.
+3. ③ Press **Run**, then **Start Run**. The modem restarts first (about 10 s).
+4. ④ **Trace** draws each point as it is held. Click a result row to see its
+   trace again.
+
+The **Span** must be at least the LTE channel's bandwidth. Turn the **Modem**
+off when you finish.
+
+![Test setup: Main, spectrum analyzer](img/setup-main-spectrum.png)
+
+### 5.5 Frequency Accuracy
 
 *LTE › Frequency Accuracy*
 
@@ -437,7 +475,7 @@ The same as LoRa Frequency Accuracy (4.4), on the spectrum analyzer.
 
 ![Test setup: Main, spectrum analyzer](img/setup-main-spectrum.png)
 
-### 5.5 Voltage Sweep
+### 5.6 Voltage Sweep
 
 *LTE › Voltage Sweep*
 
@@ -451,7 +489,7 @@ The LTE CW sweep at nominal supply ± a swing.
 
 ![Test setup: Main](img/setup-main.png)
 
-### 5.6 Load Pull Test
+### 5.7 Load Pull Test
 
 *LTE › Load Pull Test*
 
@@ -481,7 +519,9 @@ The page title shows the BLE link state, for example *Ready*.
 1. ① **Channel / MHz** chooses how you enter the channel (0 to 39).
 2. ② Set **Channel**, **Power** (param 6 to 31), **Duration**, **Offset**.
 3. ③ Press **Send**. Read **TX power** and **Current**.
-4. ④ Press **Stop**.
+4. Wait. The DUT leaves the Bluetooth link while it transmits, so **Stop**
+   does not work here: the tone ends after its **Duration** and the page
+   connects again.
 
 ![Test setup: BLE](img/setup-ble.png)
 
@@ -497,7 +537,46 @@ The page title shows the BLE link state, for example *Ready*.
 
 **Graph** shows power against the power param.
 
-### 6.3 Voltage Sweep
+### 6.3 Modulated
+
+*BLE › Modulated*
+
+![BLE Modulated](img/ble-modulated.png)
+
+Modulated test packets instead of a plain tone.
+
+1. ① **Channel / MHz** chooses how you enter the channel.
+2. ② Set **Channel**, **Power** (param 6 to 31), **Duration**, **Data length**,
+   **Payload pattern** and **PHY type**. The last two are raw firmware
+   values.
+3. ③ In **Measure**, tick what to read and pick **Power from**.
+4. ④ Press **Send** and read the card. The transmission ends by itself after
+   its **Duration**.
+
+The **Automation** tab works like BLE CW Automation (6.2).
+
+![Test setup: BLE](img/setup-ble.png)
+
+### 6.4 Occupied BW
+
+*BLE › Occupied BW*
+
+![BLE Occupied BW](img/ble-obw.png)
+
+Occupied bandwidth of the BLE Modulated signal, on the **spectrum analyzer**.
+
+1. ① Fill in **Channel** and **Power** param. The page opens on the ATP's
+   channels (0, 22, 39). The gear holds the packet settings.
+2. ② In **Measure**, set the limits: **OBW** is the 99 % bandwidth, **x dB**
+   the width that many dB down. Blank means no limit. It opens with OBW at
+   least 500 kHz.
+3. ③ Press **Run**, then **Start Run**.
+4. ④ **Trace** draws each point as it is held. Click a result row to see its
+   trace again.
+
+![Test setup: BLE, spectrum analyzer](img/setup-ble-spectrum.png)
+
+### 6.5 Voltage Sweep
 
 *BLE › Voltage Sweep*
 
@@ -529,7 +608,7 @@ Several tests in one run.
    off, reordered or removed.
 4. ③ **Open steps** / ④ **Save steps** load and save a sequence (settings
    only).
-5. ⑤ Press **Run** and set the power source for each step.
+5. ⑤ Press **Run sequence** and set the power source for each step.
 6. ⑥ **Remove all** empties the list. **Clear** removes only the results.
    **Undo** brings either back.
 
@@ -551,27 +630,105 @@ sequence and leaves the rig idle.
 
 ![Test setup: Sequence](img/setup-sequence.png)
 
-### 7.3 Product Reports
+### 7.3 Results and reruns
+
+*Test Sequence › a step › Results*
+
+![Results of a step](img/test-sequence-results.png)
+
+During a run, the step being measured is highlighted, with its own progress
+bar. Click a step to open it; its **Results** tab lists the points.
+
+1. ① **Rerun** measures again: only the **failed points**, or the **whole
+   test**.
+2. ② The key beside a point's number measures just that point again.
+3. ③ **Add to report** adds every test that ran (7.4).
+
+Only the rows measured again change; the other rows and steps keep their
+results. **Stop** during a rerun keeps the old readings. Right-click a step for
+**Rerun this test** or, if it has not run, **Run only this test**.
+
+If you changed the step's settings or connected another unit, only the whole
+test can be rerun.
+
+### 7.4 Add to report
+
+*Add to report, on a test page or in Test Sequence*
+
+![Add to report](img/add-to-report.png)
+
+1. ① Pick the **Product**, or *New product…*.
+2. Check **Operator** and **DUT MAC**.
+3. ② Set the **Temperature** the run was measured at: −20, +25, +70 °C or a
+   value you type. It is remembered for the next run.
+4. ③ After a Test Sequence, each test has its own MAC and temperature. The
+   fields above change all of them at once.
+5. ④ Press **Add**.
+
+A **Note** is optional and is exported with the run. If you use an ATP template
+(7.6), the temperature decides which row a reading goes to.
+
+### 7.5 Product Reports
 
 *Runs & Reports › Product Reports*
 
 ![Product Reports](img/reports.png)
 
-**To add results:** after a run, press **Add to report** on the test page,
-pick the **Product** (or *New product…*), check **Operator** and **DUT MAC**,
-and confirm.
+All runs of one product: a **Summary** tab and a tab per test.
 
-1. ① Pick the report. The same menu has *New*, *Rename* and *Delete*.
-2. ② **Remove results**, in the same menu, takes a run out of the report.
-3. ③ **Export Excel** saves the whole report.
+1. ① Click the name to pick a report. The same menu has *New report*, *Remove
+   results*, *Rename*, *Undo all edits*, *ATP template* and *Delete report*.
+2. ② **Compare runs** puts the report's runs side by side, as in 7.8.
+3. ③ **Average spectrum** shows the units' spectra together (7.7).
+4. ④ **Export Excel** saves the whole report.
 
-The sheet has a **Summary** tab and one tab per test. It works like Excel:
-what you type or colour is kept with the report and exported. **Undo all
-edits…** in the report's menu drops it all.
+The sheet works like Excel: type, use formulas (`=`), sort, filter, copy and
+undo. More keys are under **⋮**. What you type or colour is saved with the
+report and exported; the line at the top then says **edited**.
 
-**Compare runs** puts a report's runs side by side, as in 7.4.
+> When runs are added to or removed from a test, its sheet is built again
+> without your edits. **Undo all edits…** drops the edits on every sheet.
 
-### 7.4 Compare Units
+### 7.6 Reports in the lab's ATP workbook
+
+*Product Reports › report menu › ATP template…*
+
+![Report in the ATP template](img/reports-atp.png)
+
+Optional. Upload the lab's ATP workbook once: every report is then shown and
+exported in it, and its own formulas give Pass / Fail.
+
+1. ① In the report's menu, choose **ATP template…** and press **Upload…** once.
+   **Report details…** in the same menu fills in the HW, PCBA and FW versions.
+2. ② **Placed** counts the readings that found a cell. Amber means some did
+   not: click it to see why.
+3. Click a result on the *Overview* to open its measurements.
+4. ③ **Export ATP** saves the filled workbook.
+
+You can type in the cells. A reading measured later replaces what you typed.
+Rows, columns and merged cells stay as in the template. Spurious emissions are
+typed by hand.
+
+> A number typed over a reading is not marked as typed in the exported file.
+
+### 7.7 Average spectrum
+
+*Product Reports › Average spectrum*
+
+![Average spectrum](img/reports-spectrum.png)
+
+Every unit's trace at one point, with their average.
+
+1. ① Pick the **Point**: test, frequency, power and temperature.
+2. ② Show the average with the units, or the average only.
+3. Read each unit's **Peak** and **Verdict** in the table.
+
+The same graphs are on the report's **Spectrum graphs** tab and in its Excel
+export. Only points measured with the **spectrum analyzer** have a spectrum
+(see 3.3), and only runs measured with version 1.16.0 or later. Tests with over
+150 points have graphs here only.
+
+### 7.8 Compare Units
 
 *Runs & Reports › Compare Units*
 
@@ -706,6 +863,7 @@ Marker readings are listed under the trace.
 | A reading says **uncalibrated** | Add that frequency to the path loss table (2.4). |
 | A low-power point reads too high | Raise **Settle** (gear on the Sweep card). |
 | The main key says **Rig busy** | Another run is going, maybe on another page. Wait or stop it. |
+| A reading is missing from the ATP report | Click **placed** on the report page: it says why (7.6). |
 | LTE: *modem on rejected* | Turn the **Modem** off, then on. |
 | Load Pull: Run is greyed out | Its label says what is missing; check the row at the top. |
 | The DUT stops answering | Disconnect, power-cycle the DUT, connect, run again. |

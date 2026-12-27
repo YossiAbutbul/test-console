@@ -7,18 +7,26 @@
  * aborted in the browser, so nothing this script clicks can transmit, move
  * the trombone, switch the RF path or power anything. GETs are status reads.
  * The DUT link is faked (GET /ble/status answered here) so test pages show
- * Send / Run as they look with a unit connected.
+ * Send / Run as they look with a unit connected. Instrument support is faked
+ * too (GET /capabilities), so the pictures can be taken off the rig, against a
+ * second backend started with INSTRUMENTS_ENABLED=0 on sample reports.
  *
  * Usage (backend on :8000 and `npm run dev` on :5173 already running):
  *
  *   npm i --no-save --prefix %TEMP%\pw playwright-core
  *   set NODE_PATH=%TEMP%\pw\node_modules
  *   node docs\user-guide\tools\capture.cjs [shot names...]
+ *
+ * GUIDE_APP and GUIDE_API point it at another dev server and its backend.
+ * The Product Reports shots need a report with runs from two or more units
+ * and an ATP template uploaded; "test-sequence-results" needs a dev server
+ * (it imports the app's own modules to lay sample results in its store).
  */
 const path = require('path')
 const { chromium } = require('playwright-core')
 
-const BASE = 'http://localhost:5173'
+const BASE = process.env.GUIDE_APP || 'http://localhost:5173'
+const API = process.env.GUIDE_API || 'http://localhost:8000'
 const OUT = path.join(__dirname, '..', 'img')
 const W = 1440
 const H = 900
@@ -59,8 +67,11 @@ const SHOTS = [
     { heading: 'Sweep' }, { aria: 'Sweep settings' }, MAIN_KEY, { text: 'Graph' }, { text: 'Export' }, { text: 'Add to report' }] },
   { name: 'power-source', page: 'power', dut: true, tab: 'Automation', clicks: [MAIN_KEY], marks: [
     { css: '[role=radiogroup][aria-label="Measure power from"]' }, { starts: 'Edit analyzer settings', badge: 'right' }, { text: 'Start Run' }] },
-  { name: 'lora-modulated', page: 'modulated', dut: true, marks: [{ heading: 'Transmit' }, MAIN_KEY, STOP] },
+  { name: 'lora-modulated', page: 'modulated', dut: true, marks: [{ heading: 'Transmit' }, { heading: 'Measure' }, MAIN_KEY, STOP] },
   { name: 'lora-obw', page: 'lora-obw', dut: true, marks: [{ heading: 'Sweep' }, { heading: 'Measure' }, MAIN_KEY, { heading: 'Trace' }] },
+  { name: 'lte-obw', page: 'lte-obw', dut: true, marks: [{ heading: 'Sweep' }, { heading: 'Measure' }, MAIN_KEY, { heading: 'Trace' }] },
+  { name: 'ble-modulated', page: 'ble-modulated', dut: true, marks: [{ text: 'Channel', maxY: 200 }, { heading: 'Transmit' }, { heading: 'Measure' }, MAIN_KEY] },
+  { name: 'ble-obw', page: 'ble-obw', dut: true, marks: [{ heading: 'Sweep' }, { heading: 'Measure' }, MAIN_KEY, { heading: 'Trace' }] },
   { name: 'freq-accuracy', page: 'freq-accuracy', dut: true, marks: [{ heading: 'Transmit' }, { heading: 'Measure' }, MAIN_KEY, { heading: 'Measurement' }] },
   { name: 'voltage-sweep', page: 'supply-cw', dut: true, marks: [{ heading: 'Sweep' }, { heading: 'Supply' }, MAIN_KEY] },
   { name: 'mode-sweep', page: 'power-sweep', dut: true, marks: [{ heading: 'Sweep ranges' }, { heading: 'Common settings' }, MAIN_KEY, { text: 'Graph' }, { text: 'Export' }] },
@@ -73,12 +84,12 @@ const SHOTS = [
   { name: 'lte-cw-manual', page: 'lte-cw', dut: true, marks: [
     { anyText: ['Modem off', 'Modem on'], maxY: 60 }, { text: 'EARFCN', maxY: 200 }, { aria: 'Bands in use' }, { heading: 'Transmit' }, MAIN_KEY] },
   { name: 'lte-cw-auto', page: 'lte-cw', dut: true, tab: 'Automation', marks: [{ heading: 'Sweep' }, MAIN_KEY, { anyText: ['Modem off', 'Modem on'], maxY: 60 }] },
-  { name: 'lte-modulated', page: 'lte-modulated', dut: true, marks: [{ heading: 'Transmit' }, MAIN_KEY, STOP] },
+  { name: 'lte-modulated', page: 'lte-modulated', dut: true, marks: [{ heading: 'Transmit' }, { heading: 'Measure' }, MAIN_KEY, STOP] },
   { name: 'lte-freq-accuracy', page: 'lte-freq-accuracy', dut: true, marks: [{ heading: 'Transmit' }, { heading: 'Measure' }, MAIN_KEY, { anyText: ['Modem off', 'Modem on'], maxY: 60 }] },
   { name: 'lte-voltage-sweep', page: 'lte-supply-cw', dut: true, marks: [{ heading: 'Sweep' }, { heading: 'Supply' }, MAIN_KEY] },
   { name: 'lte-load-pull', page: 'lte-load-pull', dut: true, marks: [{ heading: 'Test point', i: 1 }, { text: 'EARFCN', minX: 300 }, MAIN_KEY] },
 
-  { name: 'ble-cw-manual', page: 'ble-cw', dut: true, marks: [{ text: 'Channel', maxY: 200 }, { heading: 'Transmit' }, MAIN_KEY, STOP] },
+  { name: 'ble-cw-manual', page: 'ble-cw', dut: true, marks: [{ text: 'Channel', maxY: 200 }, { heading: 'Transmit' }, MAIN_KEY] },
   { name: 'ble-cw-auto', page: 'ble-cw', dut: true, tab: 'Automation', marks: [{ heading: 'Sweep' }, MAIN_KEY] },
   { name: 'ble-voltage-sweep', page: 'ble-supply-cw', dut: true, marks: [{ heading: 'Sweep' }, { heading: 'Supply' }, MAIN_KEY] },
 
@@ -87,7 +98,19 @@ const SHOTS = [
   { name: 'test-sequence', page: 'full-run', dut: true, w: 1920, h: 1200, clicks: SEQ_STEPS, marks: [
     { heading: 'Tests' }, { aria: 'Add LoRa CW' }, { text: 'Open steps' }, { text: 'Save steps' }, MAIN_KEY, { text: 'Remove all' }] },
   { name: 'sequence-setups', page: 'full-run', dut: true, w: 1920, h: 1200, clicks: [...SEQ_STEPS, { text: 'Setups' }], marks: [] },
-  { name: 'reports', page: 'reports', marks: [{ aria: 'Switch report' }, { text: 'Remove results' }, { anyText: ['Export Excel'] }] },
+  { name: 'test-sequence-results', page: 'full-run', dut: true, w: 1920, h: 1200, seedSequence: true,
+    clicks: [{ aria: 'Open step 1' }, { text: 'Results', sel: '[role=tab]' }], marks: [
+      { text: 'Rerun' }, { ariaStarts: 'Rerun point' }, { text: 'Add to report', badge: 'right' }] },
+  { name: 'add-to-report', page: 'full-run', dut: true, w: 1920, h: 1200, seedSequence: true, clicks: [{ text: 'Add to report' }], marks: [
+    { css: '[role=combobox]', inDialog: true }, { aria: 'Temperature', up: '.MuiInputBase-root' },
+    { aria: "Each test's unit and temperature" }, { text: 'Add', inDialog: true }] },
+  // The app's own sheets: without the template the ATP shot below needs.
+  { name: 'reports', page: 'reports', wait: 5000, answers: { '/reports/atp-template': null }, marks: [
+    { aria: 'Switch report' }, { text: 'Compare runs' }, { text: 'Average spectrum' }, { anyText: ['Export Excel'] }] },
+  { name: 'reports-atp', page: 'reports', wait: 7000, marks: [
+    { aria: 'Switch report' }, { ariaStarts: 'Placement:' }, { anyText: ['Export ATP'] }] },
+  { name: 'reports-spectrum', page: 'reports', wait: 5000, clicks: [{ text: 'Average spectrum' }], marks: [
+    { css: '[role=combobox]', inDialog: true }, { css: '[aria-label="Lines shown"]' }] },
   // Wide for the same reason as the sequence: narrower, the runs list stacks
   // above the comparison. Seeded with sample units (compareSeed below).
   { name: 'compare', page: 'compare', w: 1920, h: 1200, seedCompare: true, marks: [
@@ -99,6 +122,7 @@ const SHOTS = [
   { name: 'setup-main', page: 'power', setup: true },
   { name: 'setup-main-spectrum', page: 'lora-obw', setup: true },
   { name: 'setup-ble', page: 'ble-cw', setup: true },
+  { name: 'setup-ble-spectrum', page: 'ble-obw', setup: true },
   { name: 'setup-load-pull', page: 'load-pull', setup: true },
   { name: 'setup-sequence', page: 'full-run', setup: true },
 
@@ -143,6 +167,7 @@ function locate(t) {
   }
   let list = []
   if (t.aria) list = [...document.querySelectorAll(`[aria-label="${t.aria}"]`)]
+  else if (t.ariaStarts) list = [...document.querySelectorAll(`[aria-label^="${t.ariaStarts}"]`)]
   else if (t.css) list = [...document.querySelectorAll(t.css)]
   else if (t.text || t.anyText || t.starts) {
     const want = t.anyText || [t.text]
@@ -202,9 +227,9 @@ async function click(page, t) {
  * sent anywhere.
  */
 async function compareSeed() {
-  const list = await (await fetch('http://localhost:8000/reports')).json()
+  const list = await (await fetch(`${API}/reports`)).json()
   for (const p of list) {
-    const rep = await (await fetch(`http://localhost:8000/reports/${p.id}`)).json()
+    const rep = await (await fetch(`${API}/reports/${p.id}`)).json()
     if (!rep.entries?.length) continue
     const units = [['D4A1B2C3E401', 'Unit 1', 0], ['D4A1B2C3E402', 'Unit 2', 0.35], ['D4A1B2C3E403', 'Unit 3', -0.4]]
     const runs = []
@@ -226,6 +251,41 @@ async function compareSeed() {
   throw new Error('no report with runs to build the comparison from')
 }
 
+/**
+ * A sequence that has run, for the results and Add to report shots. Laid in
+ * the page's own store through the app's modules, so each result carries the
+ * settings key the page checks before it offers a rerun. Nothing is sent.
+ */
+async function seedSequence(mac) {
+  const { suiteTest } = await import('/src/tests/fullRun/catalog.ts')
+  const { fullRunSnapshot, flushFullRun } = await import('/src/store/fullRunStore.ts')
+  const cw = (freq_mhz, measured, verdict) => ({
+    freq_mhz, set_power_dbm: 14, pa_mode: 2, measured_dbm: measured, measured_dbm_raw: measured - 20,
+    current_a: 0.0502, voltage_v: 3.6, margin_db: 1, verdict, ok: true, status: 0, error: null,
+  })
+  const lte = (earfcn, band, freq_mhz, measured) => ({
+    earfcn, band, freq_mhz, set_power_dbm: 23, measured_dbm: measured, measured_dbm_raw: measured - 20,
+    current_a: 0.231, voltage_v: 3.6, margin_db: 1, verdict: 'pass', ok: true, status: 0, error: null,
+  })
+  const plan = [
+    ['power', [cw(902.3, 13.69, 'pass'), cw(915, 13.55, 'pass'), cw(927.5, 12.71, 'fail')]],
+    ['lte-cw', [lte(18900, 2, 1880, 22.64)]],
+  ]
+  fullRunSnapshot.steps = []
+  fullRunSnapshot.results = {}
+  for (const [testId, rows] of plan) {
+    const t = suiteTest(testId)
+    const step = { uid: `guide-${testId}`, testId, settings: t.fromPage() }
+    fullRunSnapshot.steps.push(step)
+    const fail = rows.filter((x) => x.verdict === 'fail').length
+    fullRunSnapshot.results[step.uid] = {
+      outcome: { verdict: fail ? 'fail' : 'pass', pass: rows.length - fail, fail, measured: rows.length, planned: rows.length, errors: 0, ms: 9000 },
+      rows, dut: { mac, name: 'Sonata2IL' }, planKey: `${testId}:${JSON.stringify(t.resolve(step.settings))}`,
+    }
+  }
+  flushFullRun()
+}
+
 ;(async () => {
   const only = process.argv.slice(2)
   const browser = await chromium.launch({ channel: 'chrome' })
@@ -243,13 +303,22 @@ async function compareSeed() {
     await page.route('**/*', (route) => {
       const req = route.request()
       if (req.method() !== 'GET') return route.abort()
-      if (s.dut && new URL(req.url()).pathname === '/ble/status') return route.fulfill({ json: DUT })
+      const at = new URL(req.url()).pathname
+      if (at === '/capabilities') return route.fulfill({ json: { instruments: true, missing: [] } })
+      if (s.answers && at in s.answers) return route.fulfill({ json: s.answers[at] })
+      if (s.dut && at === '/ble/status') return route.fulfill({ json: DUT })
       return route.continue()
     })
     try {
       await page.goto(BASE)
       await page.waitForLoadState('networkidle').catch(() => {})
-      await page.waitForTimeout(1500)
+      if (s.seedSequence) {
+        await page.evaluate(seedSequence, DUT.address)
+        await page.waitForTimeout(800) // the results' write to IndexedDB
+        await page.reload()
+        await page.waitForLoadState('networkidle').catch(() => {})
+      }
+      await page.waitForTimeout(s.wait ?? 1500)
       if (s.tab) await click(page, { text: s.tab, sel: '[role=tab]' })
       if (s.scrollTo) {
         await page.evaluate((h) => {

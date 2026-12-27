@@ -24,8 +24,8 @@
     -RigBundle also builds the full rig bundle (scripts/build-app.ps1 -Rig
     -Zip) and attaches it as TestConsole-Rig-<version>.zip: the instrument
     app as a plain zip, for a PC that has the drivers but where nobody can
-    run an installer (no admin rights). It cannot update itself; only an
-    installed copy can (backend/update.py). Takes minutes.
+    run an installer (no admin rights). Unzipped copies update themselves from
+    the zip of their own kind (backend/update.py). Takes minutes.
 
     -Installer also builds the app-only update installer
     (scripts/build-installer.ps1 -AppOnly) and attaches it as
@@ -174,7 +174,7 @@ try {
             '^TestConsole-Rig-.*\.zip$' {
                 "- **$n**: the full rig app, instrument support included, with no installer. " +
                 "Unzip and run TestConsole.exe on a PC that already has the drivers (FTDI, Arcus, " +
-                "Keysight IO Libraries). It does not update itself; use the Update exe for that."
+                "Keysight IO Libraries). Unzipped copies newer than 1.15.0 update themselves (Settings > Updates)."
             }
         }
     }

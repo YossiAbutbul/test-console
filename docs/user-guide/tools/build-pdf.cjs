@@ -214,11 +214,11 @@ blockquote.warn strong:first-child { color: var(--warn); }
 
 /* contents */
 .toc { columns: 3; column-gap: 11mm; height: 160mm; overflow: hidden; }
-.tc { break-inside: avoid; margin-bottom: 5.5mm; }
+.tc { break-inside: avoid; margin-bottom: 4.5mm; }
 .tc a { display: flex; align-items: baseline; }
 .tch { font-weight: 600; font-size: 10.5pt; padding-bottom: 1.2mm; margin-bottom: 1mm; border-bottom: 1px solid var(--line); }
 .tch .num { min-width: 6mm; margin-right: 0; }
-.tsec { font-size: 9.5pt; padding: .6mm 0 .6mm 6mm; }
+.tsec { font-size: 9.5pt; padding: .25mm 0 .25mm 6mm; }
 .tsec .num { min-width: 9mm; margin-right: 0; }
 .tsec .dots { flex: 1; border-bottom: 1px dotted #C7C7CC; margin: 0 2mm; transform: translateY(-1mm); }
 .tsec .p { font-variant-numeric: tabular-nums; color: var(--dim); }
@@ -273,8 +273,10 @@ ${chapters.map((c) => chapterPage(c) + c.sections.map((s) => sectionPage(c, s) +
   await tab.goto(pathToFileURL(tmp).href, { waitUntil: 'load' })
   // Every box must hold its content: a page that spills would print cut off.
   const over = await tab.evaluate(() => [...document.querySelectorAll('.side, .below, .full, .toc, .cover .cols')]
-    .filter((el) => el.scrollHeight > el.clientHeight + 1)
-    .map((el) => `${el.closest('.page').dataset.sec || 'cover'} .${el.className}: ${el.scrollHeight - el.clientHeight}px over`))
+    // Sideways too: the contents are in columns, and a chapter that finds no
+    // room goes to a fourth one, off the page.
+    .filter((el) => el.scrollHeight > el.clientHeight + 1 || el.scrollWidth > el.clientWidth + 1)
+    .map((el) => `${el.closest('.page').dataset.sec || 'cover'} .${el.className}: ${Math.max(el.scrollHeight - el.clientHeight, el.scrollWidth - el.clientWidth)}px over`))
   await tab.pdf({ path: OUT, width: '297mm', height: '210mm', printBackground: true, preferCSSPageSize: true })
   await browser.close()
   fs.unlinkSync(tmp)
