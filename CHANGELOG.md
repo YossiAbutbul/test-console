@@ -15,6 +15,9 @@ turns that heading into the version and date.
 - Expand key on Product Reports, at the right of the report's line: the sheet
   takes the room of the menu and the Connection panel. The toolbar, E-Stop
   included, stays. Press it again, or open another page, to bring them back.
+- Product Reports: a sheet no longer ends a few columns after its last one.
+  More columns and rows come as you scroll or move to the edge, in the ATP
+  view too; what is typed there is kept and exported.
 
 ### Changed
 

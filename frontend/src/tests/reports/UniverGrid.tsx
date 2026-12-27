@@ -38,6 +38,13 @@ import { ALWAYS_REFUSED, HIDDEN_MENUS, LAYOUT_COMMANDS, LAYOUT_MENUS, WRITES } f
 
 /** How long typing pauses before the sheets are saved. */
 const SAVE_AFTER_MS = 800
+/** Empty rows and columns to open with at least, and how many more come each
+ *  time the edge is near: Univer ends a sheet at its count, where Excel's goes
+ *  on, and the operator ran out of columns. */
+const ROOM = { rows: 100, columns: 52 }
+const NEAR_EDGE = 3
+/** Excel's own last row and column. */
+const LAST = { rows: 1_048_576, columns: 16_384 }
 const READ_ONLY = 'The graphs are drawn from the report’s runs and cannot be edited.'
 
 export interface UniverGridProps {
@@ -110,7 +117,9 @@ export function UniverGrid(props: UniverGridProps) {
     host.addEventListener('focusin', onHostUsed)
     document.addEventListener('focusin', onFocusIn)
 
-    const wb = univerAPI.createWorkbook(toUniver(sheets))
+    const wb = univerAPI.createWorkbook(toUniver(sheets.map((s) => (readOnly.includes(s.name) ? s : {
+      ...s, row: Math.max(s.row ?? 0, ROOM.rows), column: Math.max(s.column ?? 0, ROOM.columns),
+    }))))
     const first = sheets.find((s) => s.name === tab)
     if (first) wb.setActiveSheet(first.id)
 
@@ -140,7 +149,33 @@ export function UniverGrid(props: UniverGridProps) {
 
     const byId = new Map(sheets.map((s) => [s.id, s]))
     const isReadOnly = () => readOnly.includes(byId.get(wb.getActiveSheet().getSheetId())?.name ?? '')
+    /** More room when what is looked at or selected nears the end. As
+     *  mutations: the commands for it would each take a step of Ctrl+Z. */
+    const grow = (at: { endRow: number; endColumn: number } | null | undefined) => {
+      if (!at || isReadOnly()) return
+      const ws = wb.getActiveSheet()
+      const sheet = { unitId: wb.getId(), subUnitId: ws.getSheetId() }
+      const [rows, columns] = [ws.getMaxRows(), ws.getMaxColumns()]
+      if (at.endColumn >= columns - NEAR_EDGE && columns < LAST.columns) {
+        void univerAPI.executeCommand('sheet.mutation.set-worksheet-column-count',
+          { ...sheet, columnCount: Math.min(columns + ROOM.columns, LAST.columns) })
+      }
+      if (at.endRow >= rows - NEAR_EDGE && rows < LAST.rows) {
+        void univerAPI.executeCommand('sheet.mutation.set-worksheet-row-count',
+          { ...sheet, rowCount: Math.min(rows + ROOM.rows, LAST.rows) })
+      }
+    }
     const subs = [
+      univerAPI.addEvent(univerAPI.Event.Scroll, () => grow(wb.getActiveSheet().getVisibleRange())),
+      univerAPI.addEvent(univerAPI.Event.SelectionChanged, (e) => {
+        // One cell or a block, not a whole row or column: those always end at
+        // the edge, and would grow the sheet at every click on a header.
+        const ws = wb.getActiveSheet()
+        const s = e.selections.at(-1)
+        if (!s || (s.startColumn === 0 && s.endColumn === ws.getMaxColumns() - 1)
+          || (s.startRow === 0 && s.endRow === ws.getMaxRows() - 1)) return
+        grow(s)
+      }),
       univerAPI.addEvent(univerAPI.Event.CommandExecuted, (e) => {
         if (e.type !== CommandType.MUTATION || !/^(sheet|formula|numfmt)\b/.test(e.id)) return
         dirty = true
