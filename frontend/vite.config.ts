@@ -10,11 +10,11 @@ export default defineConfig({
   build: {
     // Vite's 500 kB default is meant for pages fetched over the internet;
     // this app is served from the same machine. Two chunks are over it on
-    // purpose: the Reports page (~2.7 MB, the FortuneSheet spreadsheet,
-    // loaded only when Reports opens) and the start-up bundle (~1.2 MB,
+    // purpose: the Reports page (~7.8 MB, the Univer spreadsheet,
+    // loaded only when Reports opens) and the start-up bundle (~1.8 MB,
     // React + MUI + the shell). The limit sits just above the largest, so a
     // chunk that grows past today's sizes by accident still warns.
-    chunkSizeWarningLimit: 3000,
+    chunkSizeWarningLimit: 8200,
   },
   server: {
     port: 5173,

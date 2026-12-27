@@ -1,16 +1,16 @@
-"""The filled ATP workbook (atp.py) as the Reports page's grid draws it:
-FortuneSheet's sheet JSON, one per worksheet, in the workbook's order.
+"""The filled ATP workbook (atp.py) as the Reports page's grid draws it: sheet
+JSON (grid_sheet.py has its shape), one per worksheet, in the workbook's order.
 
-Read-only on the page: what it shows is worked out from the report's runs and
-the template, so an edit there would be lost on the next run added. Values
-are the evaluator's (xlcalc), formulas kept beside them for the formula bar.
+Cells can be edited on the page; the edits are kept cell by cell
+(models.AtpEdit) and drawn here over the template and the readings. Values are
+the evaluator's (xlcalc), formulas kept beside them for the page to work out
+again as cells are edited.
 
 Carried over: values and their number formats, fonts, fills, alignment and
 wrap, borders, merges, column widths and row heights, hidden rows and
 columns, frozen panes, grid lines, tab colours, links between sheets, the
 setup pictures, and the template's conditional formats -- the green Pass and
-red Fail -- worked out here per cell and drawn as the cell's own colours
-(FortuneSheet's rules are not Excel's).
+red Fail -- as rules, so a result's colour follows an edit on the page.
 """
 
 from __future__ import annotations
@@ -23,15 +23,15 @@ from io import BytesIO
 from typing import Any, Optional
 
 from lxml import etree
-from openpyxl.formula.translate import Translator
 from openpyxl.styles.colors import COLOR_INDEX
 from openpyxl.utils import get_column_letter
 from openpyxl.utils.cell import column_index_from_string, coordinate_from_string, range_boundaries
 from openpyxl.worksheet.formula import ArrayFormula
 from pydantic import BaseModel
 
-from .atp import Filled, Placement, sheet_paths
-from .xlcalc import XlError, _compare, is_num, number_text
+from .atp import Filled, Placement, content, sheet_paths
+from .models import AtpEdit
+from .xlcalc import XlError, is_num, number_text
 
 #: Excel's column width is in characters of the default font: about 7 px
 #: each plus 5 of padding. Row heights are points.
@@ -62,6 +62,11 @@ class AtpView(BaseModel):
     details: dict[str, str]
     #: The labels the template has a cell for, in its order.
     detail_labels: list[str]
+    #: Every edit kept with the report, by sheet and cell.
+    edits: dict[str, dict[str, AtpEdit]] = {}
+    #: What the view is of -- the template and the runs, not the edits: the
+    #: page makes its grid anew when it changes, not when an edit is saved.
+    stamp: str = ""
 
 
 # --- colours ---------------------------------------------------------------
@@ -177,77 +182,70 @@ def display(v: Any, fmt: str) -> str:
 
 # --- conditional formats ---------------------------------------------------
 
-def _cf_styles(ws: Any, f: Filled, theme: list[str]) -> dict[tuple[int, int], dict[str, Any]]:
-    """Per cell, the fill and font its first matching rule gives (Excel
-    applies rules in priority order; the first to set a property wins)."""
-    out: dict[tuple[int, int], dict[str, Any]] = {}
-    rules: list[tuple[int, Any, list[tuple[int, int, int, int]]]] = []
+_OPERATORS = {"equal": "=", "notEqual": "<>", "greaterThan": ">", "lessThan": "<",
+              "greaterThanOrEqual": ">=", "lessThanOrEqual": "<="}
+
+
+def _conditions(ws: Any, theme: list[str]) -> list[dict[str, Any]]:
+    """The sheet's conditional formats, first to apply first: for each a
+    range (0-based, ends included), a formula as it reads in the range's
+    first cell, and the look it gives where that is true."""
+    rules: list[tuple[int, Any, str]] = []
     for cf in ws.conditional_formatting:
-        boxes = []
         for rng in str(cf.sqref).split():
-            try:
-                c1, r1, c2, r2 = range_boundaries(rng)
-            except ValueError:
-                continue
-            boxes.append((r1, c1, r2, c2))
-        for rule in cf.rules:
-            rules.append((rule.priority or 0, rule, boxes))
+            rules += [(rule.priority or 0, rule, rng) for rule in cf.rules]
     rules.sort(key=lambda x: x[0])
-    for _, rule, boxes in rules:
-        dxf = rule.dxf
-        if dxf is None:
+    out = []
+    for _, rule, rng in rules:
+        if rule.dxf is None:
             continue
-        style: dict[str, Any] = {}
-        if dxf.fill is not None:
-            bg = _color(dxf.fill.bgColor, theme) or _color(dxf.fill.fgColor, theme)
-            if bg:
-                style["bg"] = bg
-        if dxf.font is not None:
-            fc = _color(dxf.font.color, theme)
-            if fc:
-                style["fc"] = fc
-            if dxf.font.b:
-                style["bl"] = 1
-        if not style:
+        style = _condition_look(rule.dxf, theme)
+        try:
+            c1, r1, c2, r2 = range_boundaries(rng)
+        except ValueError:
             continue
-        for r1, c1, r2, c2 in boxes:
-            for r in range(r1, r2 + 1):
-                for c in range(c1, c2 + 1):
-                    if _matches(rule, f, ws.title, r, c, r1, c1):
-                        cell = out.setdefault((r, c), {})
-                        for k, v in style.items():
-                            cell.setdefault(k, v)
+        formula = _condition_formula(rule, f"{get_column_letter(c1)}{r1}")
+        if style and formula:
+            out.append({"range": [r1 - 1, c1 - 1, r2 - 1, c2 - 1], "formula": formula, "look": style,
+                        "stop": bool(rule.stopIfTrue)})
     return out
 
 
-def _matches(rule: Any, f: Filled, sheet: str, r: int, c: int, r0: int, c0: int) -> bool:
-    v = f.book.value(sheet, r, c)
-    if rule.type == "cellIs" and rule.formula:
-        rhs = [_formula_value(f, sheet, x, r, c, r0, c0) for x in rule.formula]
-        op = rule.operator
-        if op in ("between", "notBetween") and len(rhs) == 2:
-            inside = _compare(">=", v, rhs[0]) is True and _compare("<=", v, rhs[1]) is True
-            return inside if op == "between" else not inside
-        sym = {"equal": "=", "notEqual": "<>", "greaterThan": ">", "lessThan": "<",
-               "greaterThanOrEqual": ">=", "lessThanOrEqual": "<="}.get(op or "")
-        return bool(sym) and v is not None and _compare(sym, v, rhs[0]) is True
+def _condition_look(dxf: Any, theme: list[str]) -> dict[str, Any]:
+    style: dict[str, Any] = {}
+    if dxf.fill is not None:
+        bg = _color(dxf.fill.bgColor, theme) or _color(dxf.fill.fgColor, theme)
+        if bg:
+            style["bg"] = bg
+    if dxf.font is not None:
+        fc = _color(dxf.font.color, theme)
+        if fc:
+            style["fc"] = fc
+        if dxf.font.b:
+            style["bl"] = 1
+    return style
+
+
+def _condition_formula(rule: Any, first: str) -> Optional[str]:
     if rule.type == "expression" and rule.formula:
-        res = _formula_value(f, sheet, rule.formula[0], r, c, r0, c0)
-        return res is True or (is_num(res) and res != 0)
+        return "=" + rule.formula[0].lstrip("=")
     if rule.type == "containsText" and rule.text:
-        return isinstance(v, str) and rule.text.lower() in v.lower()
-    return False
-
-
-def _formula_value(f: Filled, sheet: str, formula: str, r: int, c: int, r0: int, c0: int) -> Any:
-    text = formula if formula.startswith("=") else "=" + formula
-    if (r, c) != (r0, c0):
-        try:
-            text = Translator(text, origin=f"{get_column_letter(c0)}{r0}").translate_formula(
-                f"{get_column_letter(c)}{r}")
-        except Exception:  # noqa: BLE001 -- an untranslatable rule: treat as not matching
-            return None
-    return f.book.evaluate(sheet, text)
+        text = rule.text.replace('"', '""')
+        return f'=ISNUMBER(SEARCH("{text}",{first}))'
+    if rule.type != "cellIs" or not rule.formula:
+        return None
+    rhs = [x.lstrip("=") for x in rule.formula]
+    if rule.operator in ("between", "notBetween") and len(rhs) == 2:
+        test = f"AND({first}>={rhs[0]},{first}<={rhs[1]})"
+        if rule.operator == "notBetween":
+            test = f"NOT({test})"
+    elif rule.operator in _OPERATORS:
+        test = f"{first}{_OPERATORS[rule.operator]}{rhs[0]}"
+    else:
+        return None
+    # Not on a blank cell, which would pass for 0: a grid not yet measured
+    # is not a grid of failures.
+    return f"=AND(NOT(ISBLANK({first})),{test})"
 
 
 # --- pictures --------------------------------------------------------------
@@ -365,10 +363,7 @@ def _widths(ws: Any) -> tuple[dict[int, float], float, set[int]]:
 
 class Geometry:
     """Where a worksheet's cells are, in pixels, as the page's grid lays them
-    out: FortuneSheet draws a 1 px line after every row and column, on top of
-    its size. Left out, pictures sat a pixel higher per row above them."""
-
-    LINE_PX = 1
+    out."""
 
     def __init__(self, ws: Any) -> None:
         self.col_px, self.default_col_px, self.col_hidden = _widths(ws)
@@ -383,16 +378,19 @@ class Geometry:
 
     def x(self, col0: int) -> float:
         """The left edge of a column (0-based)."""
-        return sum(self.col_px.get(c, self.default_col_px) + self.LINE_PX for c in range(1, col0 + 1) if c not in self.col_hidden)
+        return sum(self.col_px.get(c, self.default_col_px) for c in range(1, col0 + 1) if c not in self.col_hidden)
 
     def y(self, row0: int) -> float:
         """The top edge of a row (0-based)."""
-        return sum(self.row_px.get(r, self.default_row_px) + self.LINE_PX for r in range(1, row0 + 1) if r not in self.row_hidden)
+        return sum(self.row_px.get(r, self.default_row_px) for r in range(1, row0 + 1) if r not in self.row_hidden)
 
 
 def _sheet(ws: Any, order: int, f: Filled, theme: list[str], pics: list[dict[str, Any]], media_url: str) -> dict[str, Any]:
     sid = f"atp{order}"
-    cf = _cf_styles(ws, f, theme)
+    edits = f.edits.get(ws.title, {})
+    typed = f.typed.get(ws.title, {})
+    for r, c in edits:
+        ws.cell(row=r, column=c)  # one the template has nothing in: made, to be drawn
     merged: dict[tuple[int, int], dict[str, int]] = {}
     covered: dict[tuple[int, int], tuple[int, int]] = {}
     merge_cfg: dict[str, dict[str, int]] = {}
@@ -410,7 +408,7 @@ def _sheet(ws: Any, order: int, f: Filled, theme: list[str], pics: list[dict[str
     borders = []
     max_r = max_c = 0
     for (r, c), cell in sorted(ws._cells.items()):
-        raw = cell.value
+        raw = typed.get((r, c), cell.value)
         if isinstance(raw, ArrayFormula):
             raw = raw.text
         formula = raw if isinstance(raw, str) and raw.startswith("=") else None
@@ -431,17 +429,33 @@ def _sheet(ws: Any, order: int, f: Filled, theme: list[str], pics: list[dict[str
         if formula:
             out["f"] = formula
         _style(cell, out, theme)
-        for k, val in cf.get((r, c), {}).items():
-            out[k] = val
         b = _border(cell, r - 1, c - 1, theme)
+        if (r, c) in edits:
+            look = dict(edits[(r, c)].look)
+            if "bd" in look:
+                b = {"rangeType": "cell", "value": {
+                    "row_index": r - 1, "col_index": c - 1, **{k: s for k, s in (look.pop("bd") or {}).items() if s}}}
+            if "fa" in look:
+                fmt = look.pop("fa") or "General"
+                out["ct"] = {**out.get("ct", {"t": "s"}), "fa": fmt}
+                if v is not None and v != "":
+                    out["m"] = display(v, fmt)
+            for k, val in look.items():
+                if val is None:
+                    out.pop(k, None)
+                else:
+                    out[k] = val
+        if (r, c) in typed:
+            # What the app has there, for the page to say when saving again.
+            out["own"] = content(f.own[ws.title].get((r, c)))
         if b:
             borders.append(b)
         if out.get("fc") == "#000000":
             del out["fc"]  # the default ink: said on every cell, it doubled the payload
-        if not any(k in out for k in ("v", "m", "mc", "bg")):
-            out = {}  # a styled but empty cell: nothing to draw (its border is in borderInfo)
         if out:
+            # A styled but empty cell too: what is typed in it takes its look.
             celldata.append({"r": r - 1, "c": c - 1, "v": out})
+        if any(k in out for k in ("v", "m", "mc", "bg")):
             max_r, max_c = max(max_r, r), max(max_c, c)
 
     geo = Geometry(ws)
@@ -467,14 +481,14 @@ def _sheet(ws: Any, order: int, f: Filled, theme: list[str], pics: list[dict[str
         })
 
     hyperlink = {}
-    for cell in ws._hyperlinks if hasattr(ws, "_hyperlinks") else []:
-        ref = cell.ref
-        loc = cell.location or ""
-        if not ref or not loc:
-            continue
-        col, row = coordinate_from_string(ref.split(":")[0])
-        target = loc.split("!")[0].strip("'").replace("''", "'")
-        hyperlink[f"{row - 1}_{column_index_from_string(col) - 1}"] = {"linkType": "sheet", "linkAddress": target}
+    # From the cells: the sheet's own list (`_hyperlinks`) is empty until
+    # openpyxl saves, so no link of the template worked on the page.
+    for row in ws.iter_rows():
+        for cell in row:
+            loc = (cell.hyperlink.location if cell.hyperlink else None) or ""
+            if loc:
+                target = loc.rsplit("!", 1)[0].strip("'").replace("''", "'")
+                hyperlink[f"{cell.row - 1}_{cell.column - 1}"] = {"linkType": "sheet", "linkAddress": target}
 
     config: dict[str, Any] = {
         "merge": merge_cfg,
@@ -503,8 +517,7 @@ def _sheet(ws: Any, order: int, f: Filled, theme: list[str], pics: list[dict[str
         "showGridLines": 1 if ws.sheet_view.showGridLines is not False else 0,
         "images": images,
         "hyperlink": hyperlink,
-        # Without a selection FortuneSheet's name box read "A1:NaN".
-        "luckysheet_select_save": [{"row": [0, 0], "column": [0, 0]}],
+        "conditions": _conditions(ws, theme),
     }
     tab = _color(getattr(ws.sheet_properties, "tabColor", None), theme)
     if tab:
@@ -551,12 +564,12 @@ def _style(cell: Any, out: dict[str, Any], theme: list[str]) -> None:
         if al.vertical in _V:
             out["vt"] = _V[al.vertical]
         elif "v" in out or "m" in out:
-            out["vt"] = 2  # Excel's default is the bottom; FortuneSheet's the middle
+            out["vt"] = 2  # Excel's default, said outright
         if al.wrap_text:
             out["tb"] = "2"
     if "tb" not in out and isinstance(out.get("v"), str):
-        # Excel lets text run on over empty cells to its right; FortuneSheet
-        # clips it unless told to overflow ("Test results at a glance" was
+        # Excel lets text run on over empty cells to its right; the grid
+        # is told to ("Test results at a glance" was
         # cut at its column's edge).
         out["tb"] = "1"
 

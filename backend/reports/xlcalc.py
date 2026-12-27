@@ -2,9 +2,8 @@
 
 The template judges everything with formulas: a reading's row result, each
 sheet's summary, the Overview's at-a-glance table. Excel recalculates them on
-open, but the Reports page draws the workbook in FortuneSheet, whose engine
-recalculates only the sheet in front and in cell order -- a summary above its
-rows, or the Overview reading the test sheets, came out blank or stale. So the
+open, but a mail preview or a phone does not, and the page is quicker shown
+results than left to work them out. So the
 values are worked out here, once, and the page and the exported file (as each
 formula's cached value) show the same thing.
 
@@ -419,11 +418,6 @@ class Book:
             self._busy.discard(key)
         self._cache[key] = out
         return out
-
-    def evaluate(self, sheet: str, formula: str) -> Value:
-        """A formula that is in no cell -- a conditional format's rule -- as
-        if it were in `sheet`."""
-        return _one(self._eval(self._parse(formula), sheet))
 
     def formulas(self) -> Iterable[tuple[str, int, int]]:
         for sheet, cells in self.cells.items():

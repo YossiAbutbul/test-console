@@ -9,9 +9,9 @@ report and an export of the same run read alike.
 
 from __future__ import annotations
 
-from typing import Any, Literal, Optional, Union
+from typing import Annotated, Any, Literal, Optional, Union
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StringConstraints
 
 Cell = Union[str, float, int, bool, None]
 
@@ -215,8 +215,8 @@ class ProductPatch(BaseModel):
 
 
 class SheetEdit(BaseModel):
-    """One sheet as the operator left it on the Reports page: FortuneSheet's
-    own sheet (cells, formulas, formats, widths, inserted rows), kept whole
+    """One sheet as the operator left it on the Reports page: the grid's
+    sheet (grid_sheet.py: cells, formulas, formats, widths, inserted rows), kept whole
     and opaque, so the page reopens it as it was and the export writes it.
 
     `base` is the fingerprint of the report data the sheet was built from
@@ -227,6 +227,40 @@ class SheetEdit(BaseModel):
     base: str = Field(..., max_length=80)
     sheet: dict[str, Any]
     saved_at: str = ""
+
+
+#: A cell in A1 form, as an ATP edit is keyed.
+CellRef = Annotated[str, StringConstraints(pattern=r"^[A-Z]{1,3}[1-9][0-9]{0,6}$")]
+
+
+class AtpEdit(BaseModel):
+    """One cell of the ATP workbook as the operator left it (atp.py).
+
+    `was` is what the app would have there -- the reading it placed, or the
+    template's own text or formula -- when the operator typed `value` over
+    it. The typed value stands only while that is still so: a run added
+    since with another reading for the cell shows its reading, never an old
+    value typed by hand. Equal, only the look was changed."""
+
+    was: Cell = None
+    value: Cell = None
+    #: What was changed of how the cell looks, by the grid's cell keys
+    #: (grid_sheet.py: "bl", "fc", "bg", ...); null takes a setting off.
+    look: dict[str, Any] = Field(default_factory=dict, max_length=20)
+
+
+class AtpEditsIn(BaseModel):
+    """Cells changed since the page last sent any, by sheet. `look` is what
+    changed since then, on top of what is kept."""
+
+    cells: dict[str, dict[CellRef, AtpEdit]] = Field(..., max_length=100)
+
+
+class AtpEditsOut(BaseModel):
+    #: Every edit now kept.
+    edits: dict[str, dict[str, AtpEdit]]
+    #: Typed values not kept, as "Sheet!C5": the cell has a newer reading.
+    outdated: list[str] = []
 
 
 class SheetEditIn(BaseModel):
@@ -255,6 +289,8 @@ class Product(BaseModel):
     #: Version", "FW Version", ... -- by the Overview's label (atp.py
     #: DETAIL_LABELS). One given here overrides what the report would say.
     atp_fields: dict[str, str] = Field(default_factory=dict)
+    #: Cells edited in the ATP view, by sheet and cell.
+    atp_edits: dict[str, dict[str, AtpEdit]] = Field(default_factory=dict)
 
 
 class ProductListItem(BaseModel):

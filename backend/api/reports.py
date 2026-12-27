@@ -19,7 +19,7 @@ from fastapi import APIRouter, HTTPException, Request, Response
 from fastapi.responses import FileResponse
 
 from ..reports.models import (
-    ApplyTemplate, BlocksIn, Entry, EntryIn, EntryOrder, Product, ProductIn, ProductListItem, ProductPatch,
+    ApplyTemplate, AtpEdit, AtpEditsIn, AtpEditsOut, BlocksIn, Entry, EntryIn, EntryOrder, Product, ProductIn, ProductListItem, ProductPatch,
     ReportStyle, SheetEdit, SheetEditsIn, Template, TemplateIn,
 )
 from ..reports import atp, atp_view, spectrum_charts
@@ -178,6 +178,9 @@ async def report_atp(pid: str, request: Request) -> Response:
             graphs,
         )
         view.template = info.name if info else ""
+        view.edits = prod.atp_edits
+        runs = ",".join(e.id for e in prod.entries)
+        view.stamp = f"{info.uploaded_at if info else ''}|{prod.updated_at}|{runs}"
         return view.model_dump_json().encode()
     body = await asyncio.to_thread(build)
     if "gzip" in request.headers.get("accept-encoding", ""):
@@ -186,6 +189,34 @@ async def report_atp(pid: str, request: Request) -> Response:
             headers={"Content-Encoding": "gzip", "Vary": "Accept-Encoding"},
         )
     return Response(content=body, media_type="application/json")
+
+
+@router.put("/{pid}/atp-edits", response_model=AtpEditsOut)
+async def save_atp_edits(pid: str, body: AtpEditsIn) -> AtpEditsOut:
+    """Keep cells edited in the ATP view. One typed over a reading that has
+    changed since (a run added from another page) is not kept: the newer
+    reading is what the report shows."""
+    def save() -> AtpEditsOut:
+        _, filled = _filled(pid)
+        keep: dict[str, dict[str, AtpEdit]] = {}
+        outdated: list[str] = []
+        for sheet, cells in body.cells.items():
+            own = filled.own.get(sheet)
+            for ref, e in cells.items():
+                if own is None or not atp.same_content(e.was, own.get(atp.cell_key(ref))):
+                    outdated.append(f"{sheet}!{ref}")
+                else:
+                    keep.setdefault(sheet, {})[ref] = e
+        prod = store.save_atp_edits(pid, keep) if keep else _get(pid)
+        return AtpEditsOut(edits=prod.atp_edits, outdated=outdated)
+    return await asyncio.to_thread(save)
+
+
+@router.delete("/{pid}/atp-edits")
+async def clear_atp_edits(pid: str) -> dict:
+    _get(pid)
+    store.clear_atp_edits(pid)
+    return {"ok": True}
 
 
 @router.get("/{pid}/atp.xlsx")

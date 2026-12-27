@@ -10,19 +10,21 @@ from __future__ import annotations
 
 import asyncio
 import io
+import json
 import warnings
 import zipfile
 
 import openpyxl
 import pytest
 from fastapi import HTTPException
+from openpyxl.worksheet.hyperlink import Hyperlink
 from openpyxl.formatting.rule import CellIsRule
 from openpyxl.styles import PatternFill
 
 from backend.api import reports as api
 from backend.reports import atp, atp_view
 from backend.reports import store as store_mod
-from backend.reports.models import Entry, EntryDut, EntryIn, Product, ProductIn, ProductPatch
+from backend.reports.models import AtpEdit, AtpEditsIn, Entry, EntryDut, EntryIn, Product, ProductIn, ProductPatch
 from backend.reports.store import ReportStore
 from backend.reports.xlcalc import Book, XlError
 
@@ -40,6 +42,8 @@ def make_template() -> bytes:
     for n in range(1, 4):
         ov.cell(row=13 + n, column=2, value=f"Unit {n}")
     ov["E23"] = f"=IF(COUNTIF('{POWER}'!M11,\"Fail\")>0,\"Fail\",IF(COUNTIF('{POWER}'!M11,\"Pass\")>0,\"Pass\",\"Not tested\"))"
+
+    ov["E23"].hyperlink = Hyperlink(ref="E23", location=f"'{POWER}'!A1")
 
     lim = wb.create_sheet("Limits")
     lim["D6"], lim["E6"] = -2.5, 0.5  # 0 dBm setting
@@ -249,6 +253,88 @@ def test_a_reading_never_replaces_a_formula():
     assert str(wb[POWER]["M11"].value).startswith("=IF(")
 
 
+# --- cells edited on the page -----------------------------------------------
+
+def _loaded(data: bytes, **kw):
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        return openpyxl.load_workbook(io.BytesIO(data), **kw)
+
+
+def _edited(edits: dict, *entries: Entry):
+    return atp.fill_template(product(*entries, atp_edits=edits), make_template())
+
+
+PASSING = ("ble-cw-automation", BLE_COLS, [[0, 2402, 0, -0.4, 12.3, 3.6, "Pass"]])
+
+
+def test_a_typed_reading_is_judged_drawn_and_exported():
+    f = _edited({POWER: {"E25": AtpEdit(was=-0.4, value=-9)}}, entry(1, *PASSING))
+    assert f.book.value(POWER, 11, 13) == "Fail"
+    data = atp.write_filled(f)
+    assert _loaded(data)[POWER]["E25"].value == -9
+    assert _loaded(data, data_only=True)["Overview"]["E23"].value == "Fail"
+    v = atp_view.build_view(f, "/m", {}, [])
+    cells = {(c["r"], c["c"]): c["v"] for c in next(s for s in v.sheets if s["name"] == POWER)["celldata"]}
+    assert cells[(24, 4)]["v"] == -9 and cells[(24, 4)]["own"] == -0.4
+
+
+def test_a_newer_reading_wins_over_one_typed_before_it():
+    f = _edited({POWER: {"E25": AtpEdit(was=None, value=-9, look={"bl": 1})}}, entry(1, *PASSING))
+    assert f.book.value(POWER, 25, 5) == -0.4
+    cell = _loaded(atp.write_filled(f))[POWER]["E25"]
+    assert cell.value == -0.4 and cell.font.b  # its look is still the operator's
+
+
+def test_text_formulas_blanks_and_looks_reach_the_file():
+    formula = atp.fill_template(product(), make_template()).own[POWER][(11, 13)]
+    f = _edited({
+        "Overview": {"H40": AtpEdit(value="Checked by Noy"), "H41": AtpEdit(value="=1+2"),
+                     "B5": AtpEdit(was="Project Name", value=None)},
+        POWER: {"M11": AtpEdit(was=formula, value="Waived"),
+                "B11": AtpEdit(was="BLE", value="BLE", look={
+                    "bl": 1, "fc": "#FF0000", "bg": "#00FF00", "ht": 0, "fa": "0.000", "fs": 14, "ff": "Arial",
+                    "bd": {"b": {"style": 8, "color": "#0000FF"}}})},
+    })
+    data = atp.write_filled(f)
+    wb = _loaded(data)
+    ov, ws = wb["Overview"], wb[POWER]
+    assert ov["H40"].value == "Checked by Noy" and ov["H41"].value == "=1+2" and ov["B5"].value is None
+    assert _loaded(data, data_only=True)["Overview"]["H41"].value == 3
+    assert ws["M11"].value == "Waived"
+    b = ws["B11"]
+    assert b.value == "BLE" and b.font.b and b.font.sz == 14 and b.font.name == "Arial"
+    assert b.font.color.rgb == "FFFF0000" and b.fill.fgColor.rgb == "FF00FF00"
+    assert b.alignment.horizontal == "center" and b.number_format == "0.000" and b.border.bottom.style == "medium"
+    assert not ws["C11"].font.b  # its neighbour's style is its own
+
+
+def test_typing_over_a_shared_formula_leaves_the_others():
+    """Excel keeps a filled-down formula once, in its first cell."""
+    ns = 'xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"'
+    xml = (f'<worksheet {ns}><sheetData><row r="1"><c r="A1"><f t="shared" ref="A1:A2" si="0">B1*2</f><v>2</v></c></row>'
+           '<row r="2"><c r="A2"><f t="shared" si="0"/><v>4</v></c></row></sheetData></worksheet>').encode()
+    out = atp._patch_sheet(xml, {}, {(2, 1): 4.0}, {(1, 1): 7}, {(1, 1): "=B1*2", (2, 1): "=B2*2"}, {}, None).decode()
+    assert "<f>B2*2</f>" in out and "shared" not in out and "<v>7</v>" in out
+
+
+def test_the_calculation_chain_goes_once_a_formula_is_typed_over():
+    src = zipfile.ZipFile(io.BytesIO(make_template()))
+    tpl = io.BytesIO()
+    with zipfile.ZipFile(tpl, "w") as z:
+        for n in src.namelist():
+            body = src.read(n)
+            if n == "[Content_Types].xml":
+                body = body.replace(b"</Types>", b'<Override PartName="/xl/calcChain.xml" ContentType="x"/></Types>')
+            z.writestr(n, body)
+        z.writestr("xl/calcChain.xml", "<calcChain/>")
+    kept = zipfile.ZipFile(io.BytesIO(atp.write_filled(atp.fill_template(product(), tpl.getvalue()))))
+    assert "xl/calcChain.xml" in kept.namelist()
+    f = atp.fill_template(product(atp_edits={"Overview": {"H40": AtpEdit(value="x")}}), tpl.getvalue())
+    gone = zipfile.ZipFile(io.BytesIO(atp.write_filled(f)))
+    assert "xl/calcChain.xml" not in gone.namelist() and b"calcChain" not in gone.read("[Content_Types].xml")
+
+
 # --- the page's grid -------------------------------------------------------
 
 def test_view_carries_values_formulas_and_conditional_colours():
@@ -258,9 +344,14 @@ def test_view_carries_values_formulas_and_conditional_colours():
     sheet = next(s for s in v.sheets if s["name"] == POWER)
     cells = {(c["r"], c["c"]): c["v"] for c in sheet["celldata"]}
     m11 = cells[(10, 12)]
-    assert m11["v"] == "Fail" and m11["f"].startswith("=IF(") and m11["bg"] == "#FFC7CE"
+    assert m11["v"] == "Fail" and m11["f"].startswith("=IF(")
+    # The red as a rule, so it follows the result as cells are edited.
+    assert sheet["conditions"] == [{
+        "range": [10, 12, 10, 12], "formula": '=AND(NOT(ISBLANK(M11)),M11="Fail")', "look": {"bg": "#FFC7CE"}, "stop": False,
+    }]
     assert cells[(24, 4)]["m"] == "-3"
     assert [s["name"] for s in v.sheets] == ["Overview", "Limits", POWER, FREQ]
+    assert v.sheets[0]["hyperlink"] == {"22_4": {"linkType": "sheet", "linkAddress": POWER}}
 
 
 @pytest.mark.parametrize("v, fmt, text", [
@@ -303,6 +394,28 @@ class _Req:
 
 def run(coro):
     return asyncio.run(coro)
+
+
+def test_edits_are_kept_merged_and_refused_when_outdated(store):
+    run(api.put_atp_template(_Req(make_template()), name="ATP.xlsx"))
+    pid = run(api.create_report(ProductIn(name="Sonata"))).id
+    stamp = json.loads(run(api.report_atp(pid, _Req())).body)["stamp"]
+
+    def save(ref, **kw):
+        return run(api.save_atp_edits(pid, AtpEditsIn(cells={POWER: {ref: AtpEdit(**kw)}})))
+    save("E25", value=1.5, look={"bl": 1})
+    out = save("E25", value=2.5, look={"it": 1})
+    assert out.edits[POWER]["E25"].value == 2.5 and out.edits[POWER]["E25"].look == {"bl": 1, "it": 1}
+    # Saving is not a change to the report: the page does not redraw on it.
+    assert json.loads(run(api.report_atp(pid, _Req())).body)["stamp"] == stamp
+    # The app never had 9.9 there.
+    assert save("E26", was=9.9, value=1).outdated == [f"{POWER}!E26"]
+    save("E27", value=3)
+    assert "E27" not in save("E27", value=None).edits[POWER]  # put back
+    with pytest.raises(ValueError):
+        AtpEditsIn(cells={POWER: {"nonsense": AtpEdit()}})
+    run(api.clear_atp_edits(pid))
+    assert store.get(pid).atp_edits == {}
 
 
 def test_routes_upload_view_export_and_remove(store):

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { Sheet } from '@fortune-sheet/core'
+import type { Sheet } from './sheetModel'
 import type { ReportSheets } from '../../api/reports'
 import { editProjection, packSheet } from './sheetEdits'
 import { toWorkbook } from './sheetView'
@@ -14,7 +14,7 @@ const rs: ReportSheets = {
   bases: { Summary: 'b0', 'LoRa CW': 'b1' }, edits: {},
 }
 
-/** The sheet as the grid hands it back: a matrix, not celldata. */
+/** The sheet as the grid before Univer kept it: a matrix, not celldata. */
 function asMatrix(s: Sheet): Sheet {
   const data: Sheet['data'] = []
   for (const { r, c, v } of s.celldata ?? []) {
@@ -23,11 +23,11 @@ function asMatrix(s: Sheet): Sheet {
   }
   // The grid fills its rows out with empty cells.
   data.forEach((row) => { for (let c = 0; c < 6; c++) row[c] ??= null })
-  return { ...s, data, celldata: undefined, luckysheet_select_save: [{ row: [3, 3], column: [1, 1] }] }
+  return { ...s, data, celldata: undefined }
 }
 
 describe('sheet edits', () => {
-  it('sees no change in a sheet handed back untouched, whatever is selected', () => {
+  it('sees no change in a sheet handed back untouched', () => {
     const [, lora] = toWorkbook(rs)
     expect(editProjection(asMatrix(lora))).toBe(editProjection(lora))
   })

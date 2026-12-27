@@ -178,7 +178,7 @@ def test_no_note_column_when_no_run_has_one(store):
 # --- Edits made on the page are kept and exported -----------------------------
 
 def _edited(name: str, **extra) -> dict:
-    """A sheet as FortuneSheet hands it back on a change: a cell matrix."""
+    """A sheet as the grid before Univer handed it back: a cell matrix."""
     return {
         "name": name,
         "data": [

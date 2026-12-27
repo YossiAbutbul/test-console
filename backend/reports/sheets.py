@@ -26,7 +26,7 @@ from openpyxl.utils import get_column_letter
 from pydantic import BaseModel
 
 from .. import workbook as wbk
-from . import fortune
+from . import grid_sheet
 from .models import Cell, Entry, Product
 
 #: The sheet (tab) name per test slug. A slug not listed is named by its
@@ -123,7 +123,7 @@ class ReportSheets(BaseModel):
     #: Each sheet's data fingerprint, by name: what an edit is saved against.
     bases: dict[str, str] = {}
     #: Sheets edited on the page whose data has not changed since, by name:
-    #: FortuneSheet's sheet JSON, shown and exported in place of the built one.
+    #: the grid's sheet JSON (grid_sheet.py), shown and exported in place of the built one.
     edits: dict[str, dict[str, Any]] = {}
     #: The average-spectrum graphs' sheet, after the others; None without any.
     graphs: Optional[GraphsSheet] = None
@@ -318,13 +318,13 @@ def build_xlsx(prod: Product, app_version: str) -> bytes:
     ws = wb.active
     ws.title = SUMMARY_SHEET
     if SUMMARY_SHEET in rs.edits:
-        fortune.write_sheet(ws, rs.edits[SUMMARY_SHEET])
+        grid_sheet.write_sheet(ws, rs.edits[SUMMARY_SHEET])
     else:
         _write_summary(ws, rs, app_version)
     for s in rs.sheets:
         ws = wb.create_sheet(s.name)
         if s.name in rs.edits:
-            fortune.write_sheet(ws, rs.edits[s.name])
+            grid_sheet.write_sheet(ws, rs.edits[s.name])
             continue
         _write_table(ws, s.columns, s.rows, 1)
         # Header and the MAC column stay in view on a wide table.

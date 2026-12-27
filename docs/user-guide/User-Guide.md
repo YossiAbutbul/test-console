@@ -562,10 +562,12 @@ pick the **Product** (or *New product…*), check **Operator** and **DUT MAC**,
 and confirm.
 
 1. ① Pick the report. The same menu has *New*, *Rename* and *Delete*.
-2. ② **Remove results** takes a run out of the report.
+2. ② **Remove results**, in the same menu, takes a run out of the report.
 3. ③ **Export Excel** saves the whole report.
 
-The sheet has a **Summary** tab and one tab per test.
+The sheet has a **Summary** tab and one tab per test. It works like Excel:
+what you type or colour is kept with the report and exported. **Undo all
+edits…** in the report's menu drops it all.
 
 **Compare runs** puts a report's runs side by side, as in 7.4.
 

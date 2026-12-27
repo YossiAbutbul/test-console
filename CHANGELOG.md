@@ -57,6 +57,22 @@ turns that heading into the version and date.
   unit, frequencies, power, temperature, note, and the settings it differs
   from the test's other runs by. With an ATP template in use it was a MAC and
   a time.
+- Product Reports: the ATP view can be edited. What is typed or coloured in a
+  cell is kept with the report, stays when runs are added, and goes into
+  "Export ATP"; Pass / Fail follows as you type. A reading measured after a
+  cell was typed over replaces what was typed. The template's rows, columns
+  and merged cells stay as they are. "Undo all edits…" works there too.
+
+### Changed
+
+- Product Reports: a new spreadsheet, Univer in place of FortuneSheet, closer
+  to Excel: Tab and Enter while typing, formulas pointed at with the mouse,
+  fill by dragging, sort, filter, find and replace, undo. Reports edited
+  before open with their edits.
+- Product Reports: one line above the sheet instead of two, and the
+  spreadsheet's own tabs in its toolbar's line, so more rows show. "Remove
+  results", "Report details" and "ATP template" are in the report's menu,
+  beside its name.
 
 ### Fixed
 
@@ -65,9 +81,12 @@ turns that heading into the version and date.
   grid jumped to its first sheet. They go at once, and the open sheet stays.
 - Add to report after a Test Sequence lost the DUT's MAC when a step was
   switched off or skipped.
-- The wheel scrolls the report grids by pixels, as a page does. It moved
-  one row per notch and dropped notches, so scrolling back up a long sheet
-  looked like it did not work.
+- The report grids scroll by pixels, as a page does. The wheel moved one row
+  per notch and dropped notches, so scrolling back up a long sheet looked
+  like it did not work.
+- "Export Excel" writes the borders and fonts set on the page.
+- Links in the ATP template (a result on the Overview to its test sheet,
+  "Back to Overview") open the sheet when clicked; they did nothing.
 
 ## [1.15.1] - 2026-12-15
 

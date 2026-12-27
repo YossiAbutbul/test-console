@@ -7,7 +7,7 @@ below what a reader scrolls to, and spread over the workbook. The values they
 draw are the last sheet.
 
 One layout (`layout`) places them in the app's workbook, the ATP file and the
-Reports page, which draws the charts as SVG pictures: its grid (FortuneSheet)
+Reports page, which draws the charts as SVG pictures: its grid
 shows pictures over cells, and has no charts of ours.
 """
 

@@ -1,31 +1,28 @@
 /**
  * The report written into the lab's ATP workbook (backend/reports/atp.py):
- * the grid that shows it, the strip above it saying what was placed, and the
+ * the grid that shows it, the keys saying what was placed, and the
  * dialogs to upload the template and fill in its report details.
  *
- * Read-only. Every cell is worked out from the report's runs and the
- * template -- the readings placed, the template's formulas evaluated on the
- * backend -- so an edit here would be lost on the next run added. The
- * template's own wording, limits and layout are changed in Excel and
+ * The cells are worked out from the report's runs and the template -- the
+ * readings placed, the template's formulas evaluated on the backend -- and
+ * what the operator types goes on top, kept with the report and exported.
+ * The template's rows and columns stay: they are changed in Excel and
  * uploaded again.
  */
-import { useEffect, useRef } from 'react'
-import { Box, Button, Divider, Stack, Typography } from '@mui/material'
+import { useRef, useState, type MutableRefObject } from 'react'
+import { Box, Button, Divider, Stack, Tooltip, Typography } from '@mui/material'
 import UploadIcon from '@mui/icons-material/UploadFileRounded'
 import DeleteIcon from '@mui/icons-material/DeleteRounded'
 import InfoIcon from '@mui/icons-material/InfoOutlined'
-import EditIcon from '@mui/icons-material/EditNoteRounded'
-import { Workbook } from '@fortune-sheet/react'
-import type { Sheet } from '@fortune-sheet/core'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { reportsApi, type AtpPlacement, type AtpTemplateInfo, type AtpView } from '../../api/reports'
 import { LabeledField } from '../../components/LabeledField'
 import { useNotify } from '../../context/NotifyContext'
 import { KeySpinner, MiniAction, ModalShell, TEXT } from '../../ui'
-import { EXCEL_SX } from './sheetChrome'
-import { SHEET_FONT_PT } from './sheetView'
-import { useSheetTab } from './sheetTab'
-import { useSheetWheel } from './sheetWheel'
+import { atpChanges, snapshot, type Snapshot } from './atpEdits'
+import type { Sheet } from './sheetModel'
+import { GRAPHS } from './sheetView'
+import { UniverGrid } from './UniverGrid'
 
 /** Readings placed and not, across the report's runs. */
 function placementTally(p: AtpPlacement[]) {
@@ -38,62 +35,72 @@ function placementTally(p: AtpPlacement[]) {
   return { placed, skipped, assumed: p.some((x) => x.assumed.length > 0) }
 }
 
-/** The strip above the grid: what was placed, and the template's details. */
-export function AtpStrip({ view, onPlacement, onDetails }: {
-  view: AtpView
-  onPlacement: () => void
-  onDetails: () => void
-}) {
+/** How many readings the template took; opens where they went. */
+export function AtpKey({ view, onPlacement }: { view: AtpView; onPlacement: () => void }) {
   const t = placementTally(view.placements)
+  const missed = t.skipped > 0 || view.overflow.length > 0
+  const words = `${t.placed} placed${t.skipped > 0 ? `, ${t.skipped} not` : ''}`
   return (
-    <Stack direction="row" alignItems="center" spacing={1.5} sx={{ flexShrink: 0, minHeight: 28 }}>
-      <Typography noWrap sx={{ ...TEXT.hint, color: 'text.secondary', fontVariantNumeric: 'tabular-nums', minWidth: 0 }}>
-        <b>{t.placed}</b> reading{t.placed === 1 ? '' : 's'} placed
-        {t.skipped > 0 && <> · <Box component="b" sx={{ color: 'warning.main' }}>{t.skipped}</Box> not placed</>}
-        {' · '}{view.units.length} unit{view.units.length === 1 ? '' : 's'}
-        {view.overflow.length > 0 && ` (+${view.overflow.length} without a column)`}
-        {' · '}{view.template}
-      </Typography>
-      <MiniAction startIcon={<InfoIcon />} onClick={onPlacement}>Placement</MiniAction>
-      {view.detail_labels.length > 0 && (
-        <MiniAction startIcon={<EditIcon />} onClick={onDetails}>Report details</MiniAction>
-      )}
-    </Stack>
+    <Tooltip title={`Readings placed in ${view.template}${missed ? '. Some were not: see why' : ''}`}>
+      <MiniAction startIcon={<InfoIcon />} aria-label={`Placement: ${words}`} onClick={onPlacement}
+        sx={{ fontVariantNumeric: 'tabular-nums', ...(missed && { color: 'warning.main' }) }}>
+        {/* Not a bare string: the count stays where the keys drop their words. */}
+        <span>{words}</span>
+      </MiniAction>
+    </Tooltip>
   )
 }
 
-/** The filled template as a spreadsheet, read-only. Keyed by the caller on
- *  the data: FortuneSheet takes its data once, when it mounts. `stale`: a
- *  run was added or removed and the template is being filled again, which
- *  takes seconds. Covered until then: a removed run's readings and graphs
- *  stayed on screen, as if it had not been removed. */
-export function AtpGrid({ view, tab, onTab, stale }: {
+/**
+ * The filled template as a spreadsheet. What is typed in it is kept cell by
+ * cell, over the readings and formulas the app filled in (atpEdits.ts).
+ *
+ * Keyed by the caller on the view's stamp: the grid takes its data once, when
+ * it mounts. `stale`: a run was added or removed and the template is being
+ * filled again, which takes seconds. Covered until then: a removed run's
+ * readings and graphs stayed on screen, as if it had not been removed.
+ */
+export function AtpGrid({ pid, view, tab, onTab, stale, flushRef, onSaved, onOutdatedView }: {
+  pid: string
   view: AtpView
   tab: string
   onTab: (name: string) => void
   stale: boolean
+  flushRef: MutableRefObject<(() => Promise<void>) | null>
+  onSaved: (edits: AtpView['edits']) => void
+  /** The view this grid was given lacks edits made in it: fetch it again.
+   *  `late`: one was saved only as the grid closed. */
+  onOutdatedView: (stamp: string, late: boolean) => void
 }) {
-  const { data, hooks } = useSheetTab(() => view.sheets as unknown as Sheet[], tab, onTab)
-  const box = useRef<HTMLDivElement>(null)
-  useSheetWheel(box)
-  // As SheetGrid: FortuneSheet sizes itself on the window's resize only.
-  useEffect(() => {
-    const el = box.current
-    if (!el || typeof ResizeObserver === 'undefined') return
-    let frame = 0
-    const ro = new ResizeObserver(() => {
-      cancelAnimationFrame(frame)
-      frame = requestAnimationFrame(() => window.dispatchEvent(new Event('resize')))
-    })
-    ro.observe(el)
-    return () => { cancelAnimationFrame(frame); ro.disconnect() }
-  }, [])
+  const { error, info } = useNotify()
+  const [sent] = useState(() => snapshot(view.sheets))
+  // As the grid first had them, and as last saved.
+  const first = useRef<Snapshot | null>(null)
+  const saved = useRef<Snapshot | null>(null)
+  const savedAny = useRef(false)
+
+  const save = async (sheets: Sheet[]) => {
+    if (!first.current || !saved.current) return
+    const now = snapshot(sheets)
+    const cells = atpChanges({ sent, first: first.current }, saved.current, now)
+    // The graphs' sheet is the app's, not the template's.
+    delete cells[GRAPHS]
+    if (!Object.keys(cells).length) return
+    try {
+      const { edits, outdated } = await reportsApi.saveAtpEdits(pid, cells)
+      saved.current = now
+      savedAny.current = true
+      onSaved(edits)
+      if (outdated.length) {
+        info(`${outdated.join(', ')}: a newer run has filled this in, so what was typed was not kept.`)
+      }
+    } catch (e) {
+      error(`Your edits could not be saved: ${e instanceof Error ? e.message : String(e)}`)
+    }
+  }
+
   return (
-    <Box ref={box} sx={{
-      flexGrow: 1, minHeight: 420, position: 'relative', borderRadius: '8px', overflow: 'visible',
-      border: 1, borderColor: 'divider', bgcolor: '#FFFFFF', colorScheme: 'light',
-      ...EXCEL_SX,
-    }}>
+    <Box sx={{ flexGrow: 1, minHeight: 420, position: 'relative', display: 'flex', flexDirection: 'column' }}>
       {stale && (
         <Box role="status" sx={{
           position: 'absolute', inset: 0, zIndex: 1100, borderRadius: '8px', bgcolor: '#FFFFFF', color: '#5E6672',
@@ -103,18 +110,17 @@ export function AtpGrid({ view, tab, onTab, stale }: {
           <Typography sx={TEXT.label}>Filling the ATP template…</Typography>
         </Box>
       )}
-      <Workbook
-        data={data}
-        hooks={hooks}
-        allowEdit={false}
-        showToolbar={false}
-        showFormulaBar
-        showSheetTabs
-        lang="en"
-        defaultFontSize={SHEET_FONT_PT}
-        cellContextMenu={['copy']}
-        headerContextMenu={['copy']}
-        sheetTabContextMenu={[]}
+      <UniverGrid
+        sheets={view.sheets}
+        readOnly={[GRAPHS]}
+        fixedLayout
+        tab={tab}
+        onTab={onTab}
+        onOpen={(sheets) => { first.current = saved.current = snapshot(sheets) }}
+        save={save}
+        onClosed={(late) => { if (savedAny.current) onOutdatedView(view.stamp, late) }}
+        flushRef={flushRef}
+        onRefused={info}
       />
     </Box>
   )
@@ -125,7 +131,7 @@ export function PlacementDialog({ open, view, onClose }: { open: boolean; view: 
   const t = placementTally(view.placements)
   return (
     <ModalShell open={open} onClose={onClose} title="Placement in the ATP template" maxWidth="sm"
-      subtitle={`${t.placed} placed · ${t.skipped} not placed`}
+      subtitle={`${view.template} · ${t.placed} placed · ${t.skipped} not placed`}
       footer={{ primary: <Button variant="outlined" color="inherit" onClick={onClose}>Done</Button> }}>
       <Stack spacing={1.5}>
         <Typography sx={{ ...TEXT.hint, color: 'text.secondary' }}>

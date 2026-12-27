@@ -21,11 +21,15 @@ The filled workbook is the template's own file with only those cells
 changed (written into the sheet XML, `write_filled`), not a copy re-saved
 through openpyxl: that dropped the template's conditional formats (Excel's
 x14 extension) and its pictures.
+
+Cells the operator edits on the page (models.AtpEdit) go on top of all that,
+each only while the app has nothing newer to say about its cell.
 """
 
 from __future__ import annotations
 
 import io
+import json
 import os
 import re
 import threading
@@ -33,7 +37,7 @@ import warnings
 import zipfile
 from collections import Counter
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import date, datetime, time
 from pathlib import Path
 from typing import Any, Iterable, Optional
 
@@ -45,7 +49,8 @@ from openpyxl.worksheet.formula import ArrayFormula
 from pydantic import BaseModel
 
 from ..paths import data_root
-from .models import Cell, Entry, Product
+from .grid_sheet import BORDER_NAMES, hex_color
+from .models import AtpEdit, Cell, Entry, Product
 from .sheets import as_number
 from .xlcalc import Book, XlError, is_num
 
@@ -636,6 +641,30 @@ class Filled:
     book: Book  # every cell's value, formulas worked out
     fill: Fill
     template: bytes
+    #: What the app itself has in each cell, before the operator's edits.
+    own: dict[str, dict[tuple[int, int], Any]] = field(default_factory=dict)
+    #: The report's edits, by sheet and (row, column).
+    edits: dict[str, dict[tuple[int, int], AtpEdit]] = field(default_factory=dict)
+    #: Those whose typed value stands.
+    typed: dict[str, dict[tuple[int, int], Cell]] = field(default_factory=dict)
+
+
+def content(v: Any) -> Cell:
+    """A cell's content as the page is sent it and sends it back."""
+    if v is None or v == "":
+        return None
+    return v.isoformat() if isinstance(v, (datetime, date, time)) else v
+
+
+def same_content(a: Any, b: Any) -> bool:
+    a, b = content(a), content(b)
+    # 1 == True in Python, and a tick is not a one.
+    return a == b and isinstance(a, bool) == isinstance(b, bool)
+
+
+def cell_key(ref: str) -> tuple[int, int]:
+    col, row = coordinate_from_string(ref)
+    return row, column_index_from_string(col)
 
 
 def fill_template(prod: Product, data: bytes) -> Filled:
@@ -661,7 +690,18 @@ def fill_template(prod: Product, data: bytes) -> Filled:
             if isinstance(raw, str) and raw.startswith("="):
                 continue  # never over a formula: the template's, not a reading's
             cells.setdefault(sheet, {})[key] = v
-    return Filled(workbook=wb, book=Book(cells), fill=fill, template=data)
+    out = Filled(workbook=wb, book=Book(cells), fill=fill, template=data,
+                 own={name: dict(d) for name, d in cells.items()})
+    for sheet, refs in prod.atp_edits.items():
+        if sheet not in cells:
+            continue  # another template's sheet
+        for ref, e in refs.items():
+            key = cell_key(ref)
+            out.edits.setdefault(sheet, {})[key] = e
+            if not same_content(e.value, e.was) and same_content(e.was, out.own[sheet].get(key)):
+                out.typed.setdefault(sheet, {})[key] = content(e.value)
+                cells[sheet][key] = content(e.value)
+    return out
 
 
 _NS = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
@@ -696,21 +736,32 @@ def write_filled(f: Filled) -> bytes:
     for sheet, r, c in f.book.formulas():
         formula_cells.setdefault(sheet, []).append((r, c))
 
+    looks = {sheet: {k: e.look for k, e in es.items() if e.look} for sheet, es in f.edits.items()}
+    styles = _Styles(src.read("xl/styles.xml")) if any(looks.values()) else None
     out = io.BytesIO()
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as dst:
         for item in src.infolist():
             data = src.read(item.filename)
+            if item.filename == "xl/styles.xml":
+                continue  # last, once the sheets have added theirs
+            if f.typed and item.filename == "xl/calcChain.xml":
+                # It lists the cells with formulas, and one typed over is a
+                # cell Excel would call the file damaged for. Excel makes a
+                # new one.
+                continue
+            if f.typed and item.filename in ("[Content_Types].xml", "xl/_rels/workbook.xml.rels"):
+                data = _without_calc_chain(data)
             if item.filename in by_part:
                 sheet = by_part[item.filename]
                 data = _patch_sheet(
                     data, f.fill.cells.get(sheet, {}),
                     {(r, c): f.book.value(sheet, r, c) for r, c in formula_cells.get(sheet, [])},
+                    f.typed.get(sheet, {}), f.own.get(sheet, {}), looks.get(sheet, {}), styles,
                 )
             elif item.filename == "xl/workbook.xml":
                 data = _full_calc(data)
-            elif item.filename == "xl/calcChain.xml":
-                pass  # kept: no formula moved
             dst.writestr(item, data)
+        dst.writestr("xl/styles.xml", styles.xml() if styles else src.read("xl/styles.xml"))
     return out.getvalue()
 
 
@@ -723,11 +774,153 @@ def _full_calc(xml: bytes) -> bytes:
     return etree.tostring(root, xml_declaration=True, encoding="UTF-8", standalone=True)
 
 
+def _without_calc_chain(xml: bytes) -> bytes:
+    root = etree.fromstring(xml)
+    for el in list(root):
+        if (el.get("PartName") or el.get("Target") or "").endswith("calcChain.xml"):
+            root.remove(el)
+    return etree.tostring(root, xml_declaration=True, encoding="UTF-8", standalone=True)
+
+
+class _Styles:
+    """The template's styles, with more added: a cell's own style with some
+    of its look changed."""
+
+    def __init__(self, xml: bytes) -> None:
+        self.root = etree.fromstring(xml)
+        self.made: dict[tuple[int, str], int] = {}
+
+    def xml(self) -> bytes:
+        return etree.tostring(self.root, xml_declaration=True, encoding="UTF-8", standalone=True)
+
+    def _copy(self, group: str, i: int) -> tuple[Any, int]:
+        """A copy of a group's i-th entry added to it, and its number."""
+        el = self.root.find(_q(group))
+        new = etree.fromstring(etree.tostring(el[i]))
+        el.append(new)
+        el.set("count", str(len(el)))
+        return new, len(el) - 1
+
+    def _number_format(self, code: str) -> int:
+        if code in ("", "General"):
+            return 0
+        fmts = self.root.find(_q("numFmts"))
+        if fmts is None:
+            fmts = etree.Element(_q("numFmts"))
+            self.root.insert(0, fmts)  # the schema has it first
+        for el in fmts:
+            if el.get("formatCode") == code:
+                return int(el.get("numFmtId"))
+        # Up to 163 are Excel's own.
+        n = max([163, *(int(el.get("numFmtId")) for el in fmts)]) + 1
+        etree.SubElement(fmts, _q("numFmt"), numFmtId=str(n), formatCode=code)
+        fmts.set("count", str(len(fmts)))
+        return n
+
+    def changed(self, base: int, look: dict[str, Any]) -> int:
+        """The number of style `base` with `look` on it."""
+        key = (base, json.dumps(look, sort_keys=True))
+        if key in self.made:
+            return self.made[key]
+        xf, n = self._copy("cellXfs", base)
+        self.made[key] = n
+        if look.keys() & {"bl", "it", "un", "cl", "fs", "ff", "fc"}:
+            font, fid = self._copy("fonts", int(xf.get("fontId", 0)))
+            self._font(font, look)
+            xf.set("fontId", str(fid))
+            xf.set("applyFont", "1")
+        if "bg" in look:
+            rgb = hex_color(look["bg"])
+            fid = 0
+            if rgb:
+                fills = self.root.find(_q("fills"))
+                pat = etree.SubElement(etree.SubElement(fills, _q("fill")), _q("patternFill"), patternType="solid")
+                etree.SubElement(pat, _q("fgColor"), rgb="FF" + rgb)
+                fills.set("count", str(len(fills)))
+                fid = len(fills) - 1
+            xf.set("fillId", str(fid))
+            xf.set("applyFill", "1")
+        if "bd" in look:
+            borders = self.root.find(_q("borders"))
+            el = etree.SubElement(borders, _q("border"))
+            for k, tag in (("l", "left"), ("r", "right"), ("t", "top"), ("b", "bottom")):
+                side = etree.SubElement(el, _q(tag))
+                s = (look["bd"] or {}).get(k)
+                name = BORDER_NAMES.get(s.get("style")) if isinstance(s, dict) else None
+                if name:
+                    side.set("style", name)
+                    etree.SubElement(side, _q("color"), rgb="FF" + (hex_color(s.get("color")) or "000000"))
+            borders.set("count", str(len(borders)))
+            xf.set("borderId", str(len(borders) - 1))
+            xf.set("applyBorder", "1")
+        if "fa" in look:
+            xf.set("numFmtId", str(self._number_format(str(look["fa"] or ""))))
+            xf.set("applyNumberFormat", "1")
+        if look.keys() & {"ht", "vt", "tb"}:
+            al = xf.find(_q("alignment"))
+            if al is None:
+                al = etree.Element(_q("alignment"))
+                xf.insert(0, al)  # before <protection>
+            for k, attr, names in (("ht", "horizontal", {0: "center", 1: "left", 2: "right"}),
+                                   ("vt", "vertical", {0: "center", 1: "top", 2: "bottom"})):
+                if k in look:
+                    al.attrib.pop(attr, None)
+                    if look[k] in names:
+                        al.set(attr, names[look[k]])
+            if "tb" in look:
+                al.set("wrapText", "1" if str(look["tb"]) == "2" else "0")
+            xf.set("applyAlignment", "1")
+        return n
+
+    @staticmethod
+    def _font(font: Any, look: dict[str, Any]) -> None:
+        def put(tag: str, attrs: Optional[dict[str, str]]) -> None:
+            for old in font.findall(_q(tag)):
+                font.remove(old)
+            if attrs is not None:
+                etree.SubElement(font, _q(tag), attrs)
+        for k, tag in (("bl", "b"), ("it", "i"), ("un", "u"), ("cl", "strike")):
+            if k in look:
+                put(tag, {} if look[k] else None)
+        if look.get("fs"):
+            put("sz", {"val": f"{float(look['fs']):g}"})
+        if look.get("ff"):
+            put("name", {"val": str(look["ff"])})
+            # A theme's font would win over the name.
+            put("scheme", None)
+        if "fc" in look:
+            rgb = hex_color(look["fc"])
+            put("color", {"rgb": "FF" + rgb} if rgb else None)
+        # The order Excel writes them in, which it insists on.
+        order = ["b", "i", "strike", "condense", "extend", "outline", "shadow", "u", "vertAlign", "sz", "color",
+                 "name", "family", "charset", "scheme"]
+        font[:] = sorted(font, key=lambda el: order.index(etree.QName(el).localname)
+                         if etree.QName(el).localname in order else len(order))
+
+
+def _unshare(cells: list[Any], si: str, own: dict[tuple[int, int], Any]) -> None:
+    """A formula Excel keeps once for many cells, written out in each. Typed
+    over in the cell that holds it, it was gone from all of them."""
+    for c in cells:
+        fx = c.find(_q("f"))
+        if fx is None or fx.get("t") != "shared" or fx.get("si") != si:
+            continue
+        raw = own.get(cell_key(c.get("r")))
+        if isinstance(raw, str) and raw.startswith("="):
+            fx.text = raw[1:]
+        for a in ("t", "si", "ref"):
+            fx.attrib.pop(a, None)
+
+
 def _col_of(ref: str) -> int:
     return column_index_from_string(coordinate_from_string(ref)[0])
 
 
-def _patch_sheet(xml: bytes, values: dict[str, Cell], cached: dict[tuple[int, int], Any]) -> bytes:
+def _patch_sheet(
+    xml: bytes, values: dict[str, Cell], cached: dict[tuple[int, int], Any],
+    typed: dict[tuple[int, int], Cell], own: dict[tuple[int, int], Any],
+    looks: dict[tuple[int, int], dict[str, Any]], styles: Optional[_Styles],
+) -> bytes:
     root = etree.fromstring(xml)
     data = root.find(_q("sheetData"))
     rows = {int(r.get("r")): r for r in data.findall(_q("row"))}
@@ -755,17 +948,23 @@ def _patch_sheet(xml: bytes, values: dict[str, Cell], cached: dict[tuple[int, in
             row.insert(0, c)
         return c
 
-    for coord, v in values.items():
-        col, rn = coordinate_from_string(coord)
-        c = cell(rn, column_index_from_string(col))
-        if c.find(_q("f")) is not None:
-            continue
+    writes = {cell_key(ref): v for ref, v in values.items()} | typed
+    for (rn, cn), v in writes.items():
+        c = cell(rn, cn)
+        fx = c.find(_q("f"))
+        if fx is not None:
+            if (rn, cn) not in typed:
+                continue
+            if fx.get("t") == "shared":
+                _unshare(list(data.iter(_q("c"))), fx.get("si"), own)
         for child in list(c):
             c.remove(child)
         c.attrib.pop("t", None)
         if v is None or v == "":
             continue
-        if isinstance(v, bool):
+        if isinstance(v, str) and v.startswith("=") and (rn, cn) in typed:
+            etree.SubElement(c, _q("f")).text = v[1:]  # its value: `cached`
+        elif isinstance(v, bool):
             c.set("t", "b")
             etree.SubElement(c, _q("v")).text = "1" if v else "0"
         elif is_num(v):
@@ -775,6 +974,11 @@ def _patch_sheet(xml: bytes, values: dict[str, Cell], cached: dict[tuple[int, in
             t = etree.SubElement(etree.SubElement(c, _q("is")), _q("t"))
             t.text = str(v)
             t.set("{http://www.w3.org/XML/1998/namespace}space", "preserve")
+
+    if styles is not None:
+        for (rn, cn), look in looks.items():
+            c = cell(rn, cn)
+            c.set("s", str(styles.changed(int(c.get("s", 0)), look)))
 
     for (rn, cn), v in cached.items():
         row = rows.get(rn)

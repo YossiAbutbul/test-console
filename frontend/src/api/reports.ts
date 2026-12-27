@@ -1,5 +1,6 @@
 import { http, httpBlob } from './client'
 import type { CompareWorkbookSheet } from '../tests/reports/compareRuns'
+import type { Sheet } from '../tests/reports/sheetModel'
 
 /** backend/reports/models.py */
 export type ReportCell = string | number | boolean | null
@@ -159,8 +160,8 @@ export interface ReportSheets {
   /** Each sheet's data fingerprint, by name: what an edit is saved against. */
   bases: Record<string, string>
   /** Sheets edited on the page whose data is unchanged since, by name:
-   *  FortuneSheet's own sheet, drawn and exported in place of the built one. */
-  edits: Record<string, Record<string, unknown>>
+   *  drawn and exported in place of the built one. */
+  edits: Record<string, Partial<Sheet>>
   /** The average-spectrum graphs' sheet, after the others; null without any. */
   graphs?: ReportGraphs | null
 }
@@ -177,7 +178,7 @@ export interface ReportGraphs {
 export interface SheetEditIn {
   name: string
   base: string
-  sheet: Record<string, unknown>
+  sheet: Partial<Sheet>
 }
 
 /** "Fail" if any point failed, "Pass" if any was judged and none failed. */
@@ -210,11 +211,20 @@ export interface AtpPlacement {
   assumed: string[]
 }
 
-/** backend/reports/atp_view.py AtpView: the filled template as FortuneSheet
- *  sheets (read-only), and how the runs were placed in it. */
+/** One cell edited in the ATP view (backend/reports/models.py AtpEdit):
+ *  what the app has there, what was typed over it, and what changed of its
+ *  look, null taking a setting off. */
+export interface AtpCellEdit {
+  was: ReportCell
+  value: ReportCell
+  look: Record<string, unknown>
+}
+
+/** backend/reports/atp_view.py AtpView: the filled template's sheets
+ *  (tests/reports/sheetModel.ts), and how the runs were placed in it. */
 export interface AtpView {
   template: string
-  sheets: Array<Record<string, unknown>>
+  sheets: Sheet[]
   placements: AtpPlacement[]
   units: string[]
   overflow: string[]
@@ -222,6 +232,10 @@ export interface AtpView {
   details: Record<string, string>
   /** The labels the template has a cell for, in its order. */
   detail_labels: string[]
+  /** Every edit kept with the report, by sheet and cell. */
+  edits: Record<string, Record<string, AtpCellEdit>>
+  /** Changes with the template and the runs, not when an edit is saved. */
+  stamp: string
 }
 
 /** backend/reports/spectra.py: one point's traces, one per unit, and their
@@ -324,6 +338,11 @@ export const reportsApi = {
     }),
   removeAtpTemplate: () => http<{ ok: boolean }>('/reports/atp-template', { method: 'DELETE' }),
   atp: (id: string) => http<AtpView>(`/reports/${id}/atp`),
+  /** Keep cells edited in the ATP view. `outdated`: those not kept, the
+   *  cell having another reading by now. */
+  saveAtpEdits: (id: string, cells: AtpView['edits']) =>
+    http<{ edits: AtpView['edits']; outdated: string[] }>(`/reports/${id}/atp-edits`, json({ cells }, 'PUT')),
+  clearAtpEdits: (id: string) => http<{ ok: boolean }>(`/reports/${id}/atp-edits`, { method: 'DELETE' }),
   exportAtp: (id: string) => httpBlob(`/reports/${id}/atp.xlsx`),
   style: () => http<ReportStyle>('/reports/style'),
   setStyle: (style: ReportStyle) => http<ReportStyle>('/reports/style', json(style, 'PUT')),

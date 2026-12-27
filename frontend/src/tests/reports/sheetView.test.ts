@@ -40,7 +40,6 @@ describe('toWorkbook', () => {
 
   it('has the Summary then one sheet per test type, in order', () => {
     expect(wb.map((s) => s.name)).toEqual([SUMMARY, 'LoRa CW', 'LTE CW'])
-    expect(wb.map((s) => s.status)).toEqual([1, 0, 0])
   })
 
   it('puts the Summary table under its title and facts', () => {
@@ -55,7 +54,7 @@ describe('toWorkbook', () => {
 
   it('writes a test sheet header first and its rows under it', () => {
     expect(at(1, 0, 1)).toMatchObject({ v: 'Freq [MHz]', bl: 1 })
-    expect(at(1, 1, 1)).toMatchObject({ v: 902.3, m: '902.30', ct: { fa: '0.00##', t: 'n' } })
+    expect(at(1, 1, 1)).toMatchObject({ v: 902.3, m: '902.30', ct: { fa: '0.00##' } })
     expect(at(1, 2, 2)).toMatchObject({ v: 12, m: '12', ct: { fa: '0' } })
     expect(at(1, 2, 3)).toMatchObject({ v: 'fail', bg: BAD_BG })
     expect(wb[1].filter_select).toEqual({ row: [0, 2], column: [0, 3] })
@@ -85,13 +84,13 @@ describe('average-spectrum graphs', () => {
   it('sit under their heading, side by side, clear of the next', () => {
     const im = last.images!
     expect(im.map((i) => i.src)).toEqual(['/a.svg', '/b.svg', '/c.svg', '/d.svg'])
-    // Title 32 px, heading 22, three rows of 20, a line after each.
-    expect(im[0].top).toBe(33 + 23 + 3 * 21)
+    // Title 32 px, heading 22, three rows of 20.
+    expect(im[0].top).toBe(32 + 22 + 3 * 20)
     expect(im[1].top).toBe(im[0].top)
     expect(im[1].left).toBeGreaterThanOrEqual(im[0].left + im[0].width)
     expect(im[2].top).toBeGreaterThanOrEqual(im[0].top + im[0].height)
     expect(im[3].top).toBeGreaterThanOrEqual(im[2].top + im[2].height)
-    expect(last.row! * 21).toBeGreaterThan(im[3].top + im[3].height)
+    expect(last.row! * 20).toBeGreaterThan(im[3].top + im[3].height)
   })
   it('have headings as a table header is drawn', () => {
     expect(last.celldata!.find((x) => x.r === 3 && x.c === 0)?.v).toMatchObject({ v: 'LoRa CW', bl: 1, bg: HEADER_BG })

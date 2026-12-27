@@ -8,10 +8,10 @@
  * results, so rows from different units or settings sit side by side. The
  * first sheet is the Summary: the product's facts and one row per run.
  *
- * The grid is FortuneSheet: column letters, row numbers, the formula bar and
- * the sheet tabs along the bottom, because the operator asked for a page
- * that looks like Excel. What is edited in it is kept with the report and
- * exported as it is (sheetEdits.ts). Runs are removed from the report's menu.
+ * The grid (UniverGrid.tsx) has column letters, row numbers, the formula bar
+ * and the sheet tabs along the bottom, because the operator asked for a page
+ * that works like Excel. What is edited in it is kept with the report and
+ * exported as it is (sheetEdits.ts, and atpEdits.ts for the ATP view). Runs are removed from the report's menu.
  *
  * This replaced the Word document editor. A report's stored layout (its
  * blocks) is kept untouched in its file, so nothing an older report held is
@@ -19,7 +19,7 @@
  *
  * Runs still arrive from each test's "Add to report" (components/reports).
  */
-import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react'
+import { useMemo, useRef, useState, type MutableRefObject } from 'react'
 import {
   Box, Button, ButtonBase, Divider, IconButton, ListItemIcon, ListItemText, ListSubheader, Menu, MenuItem,
   Stack, Tooltip, Typography,
@@ -30,35 +30,33 @@ import ChevronIcon from '@mui/icons-material/ExpandMoreRounded'
 import CheckIcon from '@mui/icons-material/CheckRounded'
 import DeleteIcon from '@mui/icons-material/DeleteRounded'
 import RemoveRunIcon from '@mui/icons-material/PlaylistRemoveRounded'
+import EditIcon from '@mui/icons-material/EditNoteRounded'
 import UndoIcon from '@mui/icons-material/UndoRounded'
 import GridIcon from '@mui/icons-material/GridOnRounded'
 import SpectrumIcon from '@mui/icons-material/GraphicEqRounded'
 import CompareIcon from '@mui/icons-material/StackedLineChartRounded'
 import { ExcelIcon } from '../../ui/ExcelIcon'
-import { Workbook } from '@fortune-sheet/react'
-import '@fortune-sheet/react/dist/index.css'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { PageHeader } from '../../components/PageHeader'
 import { LabeledField } from '../../components/LabeledField'
-import { entryResult, reportsApi, type ReportEntry, type ReportSheets, type SheetEditIn } from '../../api/reports'
-import type { Sheet } from '@fortune-sheet/core'
+import { entryResult, reportsApi, type AtpView, type ReportEntry, type ReportSheets, type SheetEditIn } from '../../api/reports'
+import type { Sheet } from './sheetModel'
+import { atpEdited } from './atpEdits'
 import { editProjection, packSheet } from './sheetEdits'
 import { saveBlob } from '../../lib/download'
 import { useNotify } from '../../context/NotifyContext'
 import { usePersistedState } from '../../store/persistent'
 import { STORAGE_KEYS } from '../../store/keys'
-import { ACTION_W, KeySpinner, MiniAction, ModalShell, PageBody, PRESS_SX, TEXT, actionSx } from '../../ui'
+import { ACTION_W, KEY_WORDS_CLASS, KeySpinner, MiniAction, ModalShell, PageBody, PRESS_SX, TEXT, actionSx } from '../../ui'
 import type { TestPageProps } from '../types'
 import { differing, measured, runsByTest } from './runLabel'
-import { useSheetTab } from './sheetTab'
-import { SHEET_FONT_PT, toWorkbook } from './sheetView'
-import { EXCEL_SX } from './sheetChrome'
+import { GRAPHS, toWorkbook } from './sheetView'
+import { UniverGrid } from './UniverGrid'
 import { CompareDialog } from './CompareDialog'
 import { SpectrumDialog } from './SpectrumDialog'
-import { AtpGrid, AtpStrip, DetailsDialog, PlacementDialog, TemplateDialog } from './AtpPanel'
+import { AtpGrid, AtpKey, DetailsDialog, PlacementDialog, TemplateDialog } from './AtpPanel'
 import TemplateIcon from '@mui/icons-material/ArticleRounded'
 import { comparableTests } from './compareRuns'
-import { useSheetWheel } from './sheetWheel'
 
 type Dialog = null | 'new' | 'rename' | 'delete' | 'runs' | 'compare' | 'spectrum' | 'reset' | 'atp-template' | 'atp-placement'
   | 'atp-details' | { removeRun: ReportEntry }
@@ -69,7 +67,7 @@ type View = 'sheets' | 'atp'
 
 export function ReportsPage({ protocol, group }: TestPageProps) {
   const qc = useQueryClient()
-  const { success, error } = useNotify()
+  const { success, error, info } = useNotify()
   const [activeId, setActiveId] = usePersistedState<string>(STORAGE_KEYS.activeReport, '')
 
   const list = useQuery({ queryKey: ['reports'], queryFn: reportsApi.list })
@@ -152,8 +150,8 @@ export function ReportsPage({ protocol, group }: TestPageProps) {
   const flushEdits = useRef<(() => Promise<void>) | null>(null)
   const exportXlsx = useMutation({
     mutationFn: async () => {
-      if (view === 'atp') return reportsApi.exportAtp(selectedId)
       await flushEdits.current?.()
+      if (view === 'atp') return reportsApi.exportAtp(selectedId)
       return reportsApi.exportXlsx(selectedId)
     },
     onSuccess: async ({ blob, filename }) => {
@@ -163,9 +161,14 @@ export function ReportsPage({ protocol, group }: TestPageProps) {
   })
 
   const resetEdits = useMutation({
-    mutationFn: () => reportsApi.clearSheetEdits(selectedId),
-    onSuccess: (next) => {
-      qc.setQueryData(['report', selectedId, 'sheets'], next)
+    mutationFn: async () => {
+      // One still waiting would be saved after the rest were dropped.
+      await flushEdits.current?.()
+      if (view === 'atp') await reportsApi.clearAtpEdits(selectedId)
+      else qc.setQueryData(['report', selectedId, 'sheets'], await reportsApi.clearSheetEdits(selectedId))
+    },
+    onSuccess: () => {
+      if (view === 'atp') void qc.resetQueries({ queryKey: ['report', selectedId, 'atp'] })
       // Same data, so the grid's key would not change: drawn afresh by hand.
       setResets((n) => n + 1)
       setDialog(null)
@@ -173,7 +176,18 @@ export function ReportsPage({ protocol, group }: TestPageProps) {
     onError: (e: Error) => error(`Could not undo the edits: ${e.message}`),
   })
   const [resets, setResets] = useState(0)
-  const edited = rs ? Object.keys(rs.edits ?? {}).length > 0 : false
+  const edited = view === 'atp' ? atpEdited(atp.data) : rs ? Object.keys(rs.edits ?? {}).length > 0 : false
+
+  const onAtpSaved = (pid: string, edits: AtpView['edits']) =>
+    qc.setQueryData<AtpView>(['report', pid, 'atp'], (v) => v && { ...v, edits })
+  /** The cached view was filled before edits made in its grid: shown again
+   *  (another report looked at, and back) it would lack them. */
+  const onAtpOutdated = (pid: string, stamp: string, late: boolean) => {
+    const key = ['report', pid, 'atp']
+    if (!late && qc.getQueryData<AtpView>(key)?.stamp !== stamp) return
+    void qc.resetQueries({ queryKey: key })
+    setResets((n) => n + 1)
+  }
 
   const removing = typeof dialog === 'object' && dialog !== null ? dialog.removeRun : null
 
@@ -200,36 +214,49 @@ export function ReportsPage({ protocol, group }: TestPageProps) {
         {products.length === 0 && !list.isLoading ? (
           <EmptyState onNew={() => setDialog('new')} error={list.isError ? (list.error as Error).message : null} />
         ) : (
-          <Stack spacing={1.5} sx={{ flexGrow: 1, minHeight: 0 }}>
-            <Stack direction="row" alignItems="center" spacing={1.5} sx={{ flexShrink: 0 }}>
+          // Up against the toolbar: the page's gutter over one line of keys
+          // was a row of the sheet.
+          <Stack spacing={1} sx={{ flexGrow: 1, minHeight: 0, '&&&': { mt: '-20px' } }}>
+            {/* One line, so the sheet has the window. Short of room, the keys
+                keep their icons and drop their words. */}
+            <Stack direction="row" alignItems="center" spacing={0.5} sx={{
+              flexShrink: 0, height: 32, '& .MuiButton-root': { flexShrink: 0, whiteSpace: 'nowrap' },
+              [`@container (max-width: 640px)`]: {
+                [`& .${KEY_WORDS_CLASS}`]: { display: 'none' },
+                '& .MuiButton-startIcon': { mx: 0 },
+              },
+            }}>
               {/* The report's name is the switcher: the list of reports,
                   new, remove a run, rename and delete. */}
               <ButtonBase
                 onClick={(e) => setMenu(e.currentTarget)}
                 aria-label="Switch report"
                 sx={(t) => ({
-                  px: 1, py: 0.5, borderRadius: '8px', gap: 0.5, maxWidth: 420, minWidth: 0,
+                  px: 1, height: 32, borderRadius: '8px', gap: 1, minWidth: 0,
                   transition: 'background-color 120ms ease, transform 100ms ease-out',
                   '&:hover': { bgcolor: t.palette.action.hover },
                   ...PRESS_SX,
                 })}
               >
-                <Box sx={{ minWidth: 0, textAlign: 'left' }}>
-                  <Typography noWrap sx={{ fontSize: 15, fontWeight: 650, letterSpacing: '-0.01em', lineHeight: 1.2 }}>
-                    {prod?.name ?? 'Loading…'}
-                  </Typography>
-                  <Typography noWrap sx={{ ...TEXT.hint, color: 'text.secondary', lineHeight: 1.3 }}>
-                    {entries.length} run{entries.length === 1 ? '' : 's'}
-                    {' · '}{units} unit{units === 1 ? '' : 's'}
-                    {' · '}{testTypes} test type{testTypes === 1 ? '' : 's'}
-                    {edited ? ' · edited' : ''}
-                  </Typography>
-                </Box>
-                <ChevronIcon sx={{ fontSize: 20, color: 'text.secondary' }} />
+                <Typography noWrap sx={{ fontSize: 15, fontWeight: 650, letterSpacing: '-0.01em', minWidth: 48 }}>
+                  {prod?.name ?? 'Loading…'}
+                </Typography>
+                <ChevronIcon sx={{ fontSize: 18, color: 'text.secondary', ml: -0.75 }} />
+                <Typography noWrap sx={{ ...TEXT.hint, color: 'text.secondary', minWidth: 0 }}>
+                  {entries.length} run{entries.length === 1 ? '' : 's'}
+                  {' · '}{units} unit{units === 1 ? '' : 's'}
+                  {' · '}{testTypes} test type{testTypes === 1 ? '' : 's'}
+                  {/* Its room kept: the keys beside it moved as it came. */}
+                  <Box component="span" sx={{ visibility: edited ? 'visible' : 'hidden' }}> · edited</Box>
+                </Typography>
               </ButtonBase>
+              <Box sx={{ flexGrow: 1 }} />
+              {view === 'atp' && atp.data && (
+                <AtpKey view={atp.data} onPlacement={() => setDialog('atp-placement')} />
+              )}
               <Tooltip title={comparable ? 'Runs of one test from several units, point by point' : 'Needs two runs of the same test'}>
                 <span>
-                  <MiniAction startIcon={<CompareIcon />} disabled={!prod || !comparable}
+                  <MiniAction startIcon={<CompareIcon />} aria-label="Compare runs" disabled={!prod || !comparable}
                     onClick={() => setDialog('compare')}>
                     Compare runs
                   </MiniAction>
@@ -237,33 +264,13 @@ export function ReportsPage({ protocol, group }: TestPageProps) {
               </Tooltip>
               <Tooltip title="Spectra of points measured with the spectrum analyzer, averaged over the units">
                 <span>
-                  <MiniAction startIcon={<SpectrumIcon />} disabled={!prod || entries.length === 0}
+                  <MiniAction startIcon={<SpectrumIcon />} aria-label="Average spectrum" disabled={!prod || entries.length === 0}
                     onClick={() => setDialog('spectrum')}>
                     Average spectrum
                   </MiniAction>
                 </span>
               </Tooltip>
-              <MiniAction startIcon={<RemoveRunIcon />} disabled={!prod || entries.length === 0}
-                onClick={() => setDialog('runs')}>
-                Remove results
-              </MiniAction>
-              <Box sx={{ flexGrow: 1 }} />
-              {!hasAtp && (
-                <Tooltip title="Optional: view and export reports in the lab's ATP workbook">
-                  <span>
-                    <MiniAction startIcon={<TemplateIcon />} disabled={atpInfo.isLoading}
-                      onClick={() => setDialog('atp-template')}>
-                      Use ATP template…
-                    </MiniAction>
-                  </span>
-                </Tooltip>
-              )}
             </Stack>
-
-            {view === 'atp' && atp.data && (
-              <AtpStrip view={atp.data} onPlacement={() => setDialog('atp-placement')}
-                onDetails={() => setDialog('atp-details')} />
-            )}
 
             {view === 'atp' ? (
               atp.isError ? (
@@ -274,8 +281,11 @@ export function ReportsPage({ protocol, group }: TestPageProps) {
                 <Typography sx={{ ...TEXT.label, color: 'text.secondary' }}>Filling the ATP template…</Typography>
               ) : (
                 // A new grid for new data: a run added or removed, new details,
-                // another template.
-                <AtpGrid key={`${prod.id}:${atp.dataUpdatedAt}`} view={atp.data} tab={openTab} onTab={setOpenTab} stale={atpStale} />
+                // another template. Not for an edit, made in the grid itself.
+                <AtpGrid key={`${prod.id}:${atp.data.stamp}:${resets}`} pid={prod.id} view={atp.data}
+                  tab={openTab} onTab={setOpenTab} stale={atpStale} flushRef={flushEdits}
+                  onSaved={(edits) => onAtpSaved(prod.id, edits)}
+                  onOutdatedView={(stamp, late) => onAtpOutdated(prod.id, stamp, late)} />
               )
             ) : atpInfo.isPending ? (
               <Typography sx={{ ...TEXT.label, color: 'text.secondary' }}>Loading…</Typography>
@@ -293,6 +303,7 @@ export function ReportsPage({ protocol, group }: TestPageProps) {
                 pid={prod.id} rs={rs} tab={openTab} onTab={setOpenTab} flushRef={flushEdits}
                 onSaved={(next) => qc.setQueryData(['report', prod.id, 'sheets'], next)}
                 onSaveError={(m) => error(`Your edits could not be saved: ${m}`)}
+                onRefused={info}
               />
             )}
           </Stack>
@@ -317,6 +328,11 @@ export function ReportsPage({ protocol, group }: TestPageProps) {
         <MenuItem disabled={!prod || entries.length === 0} onClick={() => { setMenu(null); setDialog('runs') }}>
           <ListItemIcon><RemoveRunIcon fontSize="small" /></ListItemIcon>Remove results…
         </MenuItem>
+        {view === 'atp' && !!atp.data?.detail_labels.length && (
+          <MenuItem onClick={() => { setMenu(null); setDialog('atp-details') }}>
+            <ListItemIcon><EditIcon fontSize="small" /></ListItemIcon>Report details…
+          </MenuItem>
+        )}
         <MenuItem disabled={!prod} onClick={() => { setMenu(null); setDialog('rename') }}>
           <ListItemIcon><TitleIcon fontSize="small" /></ListItemIcon>Rename…
         </MenuItem>
@@ -371,8 +387,10 @@ export function ReportsPage({ protocol, group }: TestPageProps) {
         open={dialog === 'reset'} title="Undo all edits?" pending={resetEdits.isPending}
         onClose={() => setDialog(null)} onConfirm={() => resetEdits.mutate()}
       >
-        Every sheet goes back to the report's own tables: what was typed, coloured or inserted on
-        them is dropped. The runs themselves are not affected.
+        {view === 'atp'
+          ? 'Every cell goes back to the template and the report\'s readings: what was typed or coloured is dropped.'
+          : 'Every sheet goes back to the report\'s own tables: what was typed, coloured or inserted on them is dropped.'}
+        {' '}The runs themselves are not affected.
       </Confirm>
       <Confirm
         open={!!removing} title="Remove this run?" pending={removeRun.isPending}
@@ -395,33 +413,11 @@ export function ReportsPage({ protocol, group }: TestPageProps) {
 
 // --- the spreadsheet ---------------------------------------------------------
 
-/** FortuneSheet's toolbar, less what has no place in a test report (images,
- *  screenshots, links, data validation, the ¥ currency key). */
-const TOOLBAR = [
-  'undo', 'redo', 'format-painter', 'clear-format', '|',
-  'percentage-format', 'number-decrease', 'number-increase', 'format', '|',
-  'font', '|', 'font-size', '|', 'bold', 'italic', 'strike-through', 'underline', '|',
-  'font-color', 'background', 'border', 'merge-cell', '|',
-  'horizontal-align', 'vertical-align', 'text-wrap', '|',
-  'freeze', 'conditionFormat', 'filter', 'quick-formula', 'search',
-]
-const CELL_MENU = [
-  'copy', 'paste', '|', 'insert-row', 'insert-column', 'delete-row', 'delete-column', 'hide-row', 'hide-column',
-  'set-row-height', 'set-column-width', '|', 'clear', 'sort', 'orderAZ', 'orderZA', 'filter', 'cell-format',
-]
-const HEADER_MENU = [
-  'copy', 'paste', '|', 'insert-row', 'insert-column', 'delete-row', 'delete-column', 'hide-row', 'hide-column',
-  'set-row-height', 'set-column-width', '|', 'clear', 'sort', 'orderAZ', 'orderZA',
-]
-
-/** How long typing pauses before the sheet is saved. */
-const SAVE_AFTER_MS = 800
-
-/** The report's sheets as a spreadsheet. FortuneSheet takes its data once,
- *  when it mounts, so a new version of the report's data (a run added or
- *  removed, another report opened) mounts a fresh one (the caller's key).
- *  Edits are saved as they are made, a moment after typing pauses. */
-function SheetGrid({ pid, rs, tab, onTab, flushRef, onSaved, onSaveError }: {
+/** The report's sheets as a spreadsheet. The grid takes its data once, when it
+ *  mounts, so a new version of the report's data (a run added or removed,
+ *  another report opened) mounts a fresh one (the caller's key). A sheet
+ *  edited is kept whole, a moment after typing pauses. */
+function SheetGrid({ pid, rs, tab, onTab, flushRef, onSaved, onSaveError, onRefused }: {
   pid: string
   rs: ReportSheets
   tab: string
@@ -429,24 +425,16 @@ function SheetGrid({ pid, rs, tab, onTab, flushRef, onSaved, onSaveError }: {
   flushRef: MutableRefObject<(() => Promise<void>) | null>
   onSaved: (next: ReportSheets) => void
   onSaveError: (message: string) => void
+  onRefused: (why: string) => void
 }) {
-  // Once per mount: a save updates the cached sheets, and handing the grid
-  // new data then would reset it.
-  const { data, hooks } = useSheetTab(() => toWorkbook(rs), tab, onTab)
+  // Once per mount: a save updates the cached sheets, not the open grid.
+  const [data] = useState(() => toWorkbook(rs))
   const [bases] = useState(() => rs.bases ?? {})
   // What each sheet was last saved (or opened) as, so only a real change is
   // sent: opening a report and clicking around saves nothing.
-  const saved = useRef(new Map(data.map((s) => [s.name, editProjection(s)])))
-  const pending = useRef<Sheet[] | null>(null)
-  const timer = useRef<number | undefined>(undefined)
-  const cb = useRef({ onSaved, onSaveError })
-  useEffect(() => { cb.current = { onSaved, onSaveError } })
+  const saved = useRef(new Map<string, string>())
 
-  const flush = useCallback(async () => {
-    window.clearTimeout(timer.current)
-    const sheets = pending.current
-    pending.current = null
-    if (!sheets) return
+  const save = async (sheets: Sheet[]) => {
     const changed: SheetEditIn[] = []
     const marks: Array<[string, string]> = []
     for (const s of sheets) {
@@ -460,79 +448,23 @@ function SheetGrid({ pid, rs, tab, onTab, flushRef, onSaved, onSaveError }: {
     try {
       const next = await reportsApi.saveSheetEdits(pid, changed)
       for (const [n, p] of marks) saved.current.set(n, p)
-      cb.current.onSaved(next)
+      onSaved(next)
     } catch (e) {
-      cb.current.onSaveError(e instanceof Error ? e.message : String(e))
+      onSaveError(e instanceof Error ? e.message : String(e))
     }
-  }, [pid, bases])
+  }
 
-  useEffect(() => {
-    flushRef.current = flush
-    return () => {
-      // Leaving the report (or the page) with a save still waiting: made now.
-      if (flushRef.current === flush) flushRef.current = null
-      void flush()
-    }
-  }, [flush, flushRef])
-
-  const onChange = useCallback((sheets: Sheet[]) => {
-    pending.current = sheets
-    window.clearTimeout(timer.current)
-    timer.current = window.setTimeout(() => { void flush() }, SAVE_AFTER_MS)
-  }, [flush])
-  // FortuneSheet sizes its canvas from the window, on the window's resize
-  // event only: a pane opening beside the page, or the sidebar folding, left
-  // the grid drawn at its old width. Its box changing size is told to it as
-  // a window resize.
-  const box = useRef<HTMLDivElement>(null)
-  useSheetWheel(box)
-  useEffect(() => {
-    const el = box.current
-    if (!el || typeof ResizeObserver === 'undefined') return
-    let frame = 0
-    const ro = new ResizeObserver(() => {
-      cancelAnimationFrame(frame)
-      frame = requestAnimationFrame(() => window.dispatchEvent(new Event('resize')))
-    })
-    ro.observe(el)
-    return () => { cancelAnimationFrame(frame); ro.disconnect() }
-  }, [])
   return (
-    <Box ref={box} sx={{
-      flexGrow: 1, minHeight: 420, position: 'relative', borderRadius: '8px',
-      // Not clipped: the toolbar's tooltips, menus and colour pickers open
-      // past the box's edges, and were cut off.
-      overflow: 'visible',
-      border: 1, borderColor: 'divider',
-      // Excel's own face whatever the app's theme: FortuneSheet has no dark
-      // mode, and a spreadsheet is read on white.
-      bgcolor: '#FFFFFF', colorScheme: 'light',
-      ...EXCEL_SX,
-    }}>
-      <Workbook
-        data={data}
-        hooks={hooks}
-        onChange={onChange}
-        // Works like Excel: select, copy, sort, filter, type a formula,
-        // format, resize. Kept with the report and exported as edited; a
-        // sheet whose runs change is built afresh (backend/reports/sheets.py).
-        allowEdit
-        showToolbar
-        showFormulaBar
-        showSheetTabs
-        lang="en"
-        currency="$"
-        defaultFontSize={SHEET_FONT_PT}
-        defaultRowHeight={20}
-        toolbarItems={TOOLBAR}
-        cellContextMenu={CELL_MENU}
-        headerContextMenu={HEADER_MENU}
-        // Sheets are the test types: renaming, deleting or adding one here
-        // would only confuse what the export writes.
-        sheetTabContextMenu={[]}
-        filterContextMenu={['sort-by-asc', 'sort-by-desc', '|', 'filter-by-color', '|', 'filter-by-value']}
-      />
-    </Box>
+    <UniverGrid
+      sheets={data}
+      readOnly={[GRAPHS]}
+      tab={tab}
+      onTab={onTab}
+      onOpen={(sheets) => { saved.current = new Map(sheets.map((s) => [s.name, editProjection(s)])) }}
+      save={save}
+      flushRef={flushRef}
+      onRefused={onRefused}
+    />
   )
 }
 
@@ -640,8 +572,8 @@ function Confirm({ open, title, pending, onClose, onConfirm, children }: {
         secondary: <Button variant="outlined" color="inherit" onClick={onClose}>Cancel</Button>,
         primary: (
           <Button variant="contained" color="error" disabled={pending}
-            startIcon={pending ? <KeySpinner /> : <DeleteIcon />} onClick={onConfirm}>
-            {title.startsWith('Delete') ? 'Delete' : 'Remove'}
+            startIcon={pending ? <KeySpinner /> : title.startsWith('Undo') ? <UndoIcon /> : <DeleteIcon />} onClick={onConfirm}>
+            {title.split(' ')[0]}
           </Button>
         ),
       }}

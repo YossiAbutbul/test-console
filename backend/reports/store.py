@@ -17,7 +17,7 @@ from typing import Optional
 
 from ..paths import data_root
 from .models import (
-    Block, Entry, EntryIn, EntrySummary, Product, ProductIn, ProductListItem, ProductPatch, ReportStyle, SheetEdit,
+    AtpEdit, Block, Entry, EntryIn, EntrySummary, Product, ProductIn, ProductListItem, ProductPatch, ReportStyle, SheetEdit,
     Template, TemplateIn, default_blocks,
 )
 
@@ -123,6 +123,31 @@ class ReportStore:
         with _lock:
             prod = self._read(pid)
             prod.sheet_edits.update(edits)
+            self._write(prod)
+            return prod
+
+    def save_atp_edits(self, pid: str, changes: dict[str, dict[str, AtpEdit]]) -> Product:
+        """Merge changed ATP cells in; one back as the app has it is
+        forgotten. As save_sheet_edits, `updated_at` stays."""
+        with _lock:
+            prod = self._read(pid)
+            for sheet, cells in changes.items():
+                kept = prod.atp_edits.setdefault(sheet, {})
+                for ref, edit in cells.items():
+                    look = {**kept[ref].look, **edit.look} if ref in kept else edit.look
+                    if edit.value == edit.was and not look:
+                        kept.pop(ref, None)
+                    else:
+                        kept[ref] = edit.model_copy(update={"look": look})
+                if not kept:
+                    del prod.atp_edits[sheet]
+            self._write(prod)
+            return prod
+
+    def clear_atp_edits(self, pid: str) -> Product:
+        with _lock:
+            prod = self._read(pid)
+            prod.atp_edits = {}
             self._write(prod)
             return prod
 

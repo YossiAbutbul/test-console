@@ -1,5 +1,6 @@
 /**
- * A report's sheets as the in-app spreadsheet (FortuneSheet) draws them.
+ * A report's sheets as the in-app spreadsheet draws them
+ * (sheetModel.ts; UniverGrid.tsx is the grid).
  *
  * Laid out and styled as the exported workbook is (backend/reports/sheets.py
  * and backend/workbook.py): the Summary sheet's title and facts above its
@@ -8,8 +9,9 @@
  * (frequencies up to four), a verdict in Excel's light red or green, and no
  * gridlines. So the page and the .xlsx read alike.
  */
-import type { Cell, CellWithRowAndCol, Sheet } from '@fortune-sheet/core'
 import type { ReportCell, ReportGraphs, ReportSheets } from '../../api/reports'
+import type { Cell, CellAt, Sheet } from './sheetModel'
+import { SHEET_FONT, SHEET_FONT_PT } from './univerSheets'
 
 /** backend/workbook.py: HEADER_BG, BAND_FILL, INK, MUTED, BAD_*, GOOD_*. */
 export const HEADER_BG = '#2B3A4A'
@@ -25,13 +27,8 @@ const GOOD_FC = '#1E7B34'
 const CONTEXT = new Set(['MAC', 'Unit', 'Run', 'Added', 'Temp [°C]'])
 
 export const SUMMARY = 'Summary'
-
-/** Excel's long-standing default face and size. FortuneSheet's own default is
- *  the first of its font list, Times New Roman, which read as a document
- *  rather than a sheet. Calibri ships with Windows; elsewhere the canvas
- *  falls back to Helvetica / Arial. */
-export const SHEET_FONT = 'Calibri'
-export const SHEET_FONT_PT = 11
+/** backend/reports/spectrum_charts.py: GRAPHS_SHEET, in both views. */
+export const GRAPHS = 'Spectrum graphs'
 
 /** Every cell's face; text that would be cut at the next column flows over
  *  it while that cell is empty, as Excel does (`tb` 1: overflow). */
@@ -85,7 +82,7 @@ function valueCell(column: string, raw: ReportCell): Cell | null {
     return { ...BASE, v, m: cellText(column, v), ct: { fa: numberFormat(column, v), t: 'n' } }
   }
   const text = cellText(column, v)
-  return { ...BASE, v: text, m: text, ct: { fa: '@', t: 's' } }
+  return { ...BASE, v: text, m: text }
 }
 
 /** Pixel width of a column: its longest text, as a sheet autofits it. */
@@ -101,10 +98,10 @@ interface Table {
   top: number
 }
 
-function tableCells(t: Table): CellWithRowAndCol[] {
-  const out: CellWithRowAndCol[] = []
+function tableCells(t: Table): CellAt[] {
+  const out: CellAt[] = []
   t.columns.forEach((name, c) => {
-    out.push({ r: t.top, c, v: { ...BASE, v: name, m: name, bl: 1, bg: HEADER_BG, fc: HEADER_FC, ct: { fa: '@', t: 's' } } })
+    out.push({ r: t.top, c, v: { ...BASE, v: name, m: name, bl: 1, bg: HEADER_BG, fc: HEADER_FC } })
   })
   const verdictCol = t.columns.findIndex((c) => c === 'Verdict' || c === 'Result')
   t.rows.forEach((row, i) => {
@@ -133,7 +130,7 @@ function columnWidths(t: Table, extra: string[][] = []): Record<string, number> 
   return len
 }
 
-function sheetOf(name: string, order: number, t: Table, celldata: CellWithRowAndCol[],
+function sheetOf(name: string, order: number, t: Table, celldata: CellAt[],
   widths: Record<string, number>): Sheet {
   const lastRow = t.top + t.rows.length
   const lastCol = Math.max(t.columns.length - 1, 0)
@@ -141,10 +138,6 @@ function sheetOf(name: string, order: number, t: Table, celldata: CellWithRowAnd
     name,
     id: `s${order}`,
     order,
-    status: order === 0 ? 1 : 0,
-    // A1 selected, as a workbook opens; without one the name box read
-    // "A1:NaN".
-    luckysheet_select_save: [{ row: [0, 0], column: [0, 0], row_focus: 0, column_focus: 0 }],
     celldata,
     row: lastRow + 1 + SPARE_ROWS,
     column: Math.max(MIN_COLS, t.columns.length + 4),
@@ -167,10 +160,8 @@ function sheetOf(name: string, order: number, t: Table, celldata: CellWithRowAnd
 const CHART_W = 560
 const CHART_H = 320
 const CHART_GAP = 14
-/** The grid's row height (ReportsPage `defaultRowHeight`), and the line
- *  FortuneSheet draws after every row and column on top of its size. */
+/** The grid's row height (univerSheets.ts). */
 const ROW_PX = 20
-const LINE_PX = 1
 /** Row heights by the kind of line in them: the Summary title's, and a table
  *  header's. */
 const LINE_H: Record<string, number | undefined> = { title: 32, head: 22 }
@@ -179,25 +170,24 @@ const LINE_H: Record<string, number | undefined> = { title: 32, head: 22 }
  *  and the workbook agree on what is where. */
 function graphsSheet(g: ReportGraphs, order: number): Sheet {
   const rowlen: Record<string, number> = {}
-  const celldata: CellWithRowAndCol[] = []
+  const celldata: CellAt[] = []
   for (const { row, kind, text } of g.lines) {
     const h = LINE_H[kind]
     if (h) rowlen[String(row)] = h
     const look = kind === 'title' ? { bl: 1, fs: 18, fc: INK }
       : kind === 'head' ? { bl: 1, bg: HEADER_BG, fc: HEADER_FC } : { fc: MUTED }
-    celldata.push({ r: row, c: 0, v: { ...BASE, v: text, m: text, ...look, ct: { fa: '@', t: 's' } } })
+    celldata.push({ r: row, c: 0, v: { ...BASE, v: text, m: text, ...look } })
     // The heading's band spans both graphs.
     if (kind === 'head') celldata.push({ r: row, c: 1, v: { ...BASE, bg: HEADER_BG } })
   }
   const topOf = (row: number) => {
     let y = 0
-    for (let r = 0; r < row; r++) y += (rowlen[String(r)] ?? ROW_PX) + LINE_PX
+    for (let r = 0; r < row; r++) y += (rowlen[String(r)] ?? ROW_PX)
     return y
   }
   const last = Math.max(...g.pictures.map((p) => p.row))
   return {
-    name: g.name, id: `s${order}`, order, status: 0,
-    luckysheet_select_save: [{ row: [0, 0], column: [0, 0], row_focus: 0, column_focus: 0 }],
+    name: g.name, id: `s${order}`, order,
     celldata,
     row: last + Math.ceil(CHART_H / ROW_PX) + SPARE_ROWS,
     column: 6,
@@ -205,7 +195,7 @@ function graphsSheet(g: ReportGraphs, order: number): Sheet {
     showGridLines: 0,
     images: g.pictures.map((p, i) => ({
       id: `s${order}-graph${i}`, src: p.url, width: CHART_W, height: CHART_H,
-      left: p.col * (CHART_W + CHART_GAP + LINE_PX), top: topOf(p.row),
+      left: p.col * (CHART_W + CHART_GAP), top: topOf(p.row),
     })),
   }
 }
@@ -216,11 +206,11 @@ export function toWorkbook(rs: ReportSheets): Sheet[] {
   const facts = rs.facts
   const top = facts.length + 2
   const summary: Table = { columns: rs.summary_columns, rows: rs.summary_rows, top }
-  const head: CellWithRowAndCol[] = [
+  const head: CellAt[] = [
     { r: 0, c: 0, v: { ...BASE, v: `${rs.product} test report`, m: `${rs.product} test report`, bl: 1, fs: 18, fc: INK } },
-    ...facts.flatMap(([k, v], i): CellWithRowAndCol[] => [
-      { r: i + 1, c: 0, v: { ...BASE, v: k, m: k, fc: MUTED, ct: { fa: '@', t: 's' } } },
-      { r: i + 1, c: 1, v: { ...BASE, v, m: v, fc: INK, ct: { fa: '@', t: 's' } } },
+    ...facts.flatMap(([k, v], i): CellAt[] => [
+      { r: i + 1, c: 0, v: { ...BASE, v: k, m: k, fc: MUTED } },
+      { r: i + 1, c: 1, v: { ...BASE, v, m: v, fc: INK } },
     ]),
   ]
   const sheets = [sheetOf(SUMMARY, 0, summary, [...head, ...tableCells(summary)], columnWidths(summary))]
@@ -229,11 +219,10 @@ export function toWorkbook(rs: ReportSheets): Sheet[] {
     sheets.push(sheetOf(s.name, i + 1, t, tableCells(t), columnWidths(t)))
   })
   // A sheet the operator edited is drawn as they left it (sheetEdits.ts).
-  // Its place, id and the A1 selection stay the built sheet's.
+  // Its place and id stay the built sheet's.
   const shown = sheets.map((s) => {
-    const edited = rs.edits?.[s.name] as Partial<Sheet> | undefined
-    return edited ? { ...s, ...edited, name: s.name, id: s.id, order: s.order, status: s.status,
-      luckysheet_select_save: s.luckysheet_select_save } : s
+    const edited = rs.edits?.[s.name]
+    return edited ? { ...s, ...edited, name: s.name, id: s.id, order: s.order } : s
   })
   return rs.graphs ? [...shown, graphsSheet(rs.graphs, shown.length)] : shown
 }

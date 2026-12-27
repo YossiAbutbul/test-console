@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { ReportEntry } from '../../api/reports'
 import { differing, measured, runsByTest } from './runLabel'
-import { openAt } from './sheetTab'
 
 function run(id: string, over: Partial<ReportEntry> = {}): ReportEntry {
   return {
@@ -27,13 +26,5 @@ describe('what tells runs apart', () => {
   it('groups by test, named without the sheets', () => {
     const g = runsByTest([run('a'), run('b', { test: 'x', title: 'Other' }), run('c')])
     expect(g.map((x) => [x.title, x.runs.map((r) => r.id)])).toEqual([['LoRa CW automation', ['a', 'c']], ['Other', ['b']]])
-  })
-})
-
-describe('the open tab', () => {
-  const sheets = [{ name: 'A', status: 1 }, { name: 'B', status: 0 }]
-  it('is kept in a new grid, or the first when it is gone', () => {
-    expect(openAt(sheets, 'B').map((s) => s.status)).toEqual([0, 1])
-    expect(openAt(sheets, 'gone')).toBe(sheets)
   })
 })

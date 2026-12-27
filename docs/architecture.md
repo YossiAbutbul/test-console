@@ -201,7 +201,7 @@ frontend/
       lte/ lteCw/ lteModulated/   LTE modem hook, LTE CW, LTE Modulated
       ble/ bleCw/           BLE link hook, BLE CW
       fullRun/              Test Sequence (folder and key still `fullRun`)
-      reports/              Product Reports (FortuneSheet, lazy)
+      reports/              Product Reports (Univer, lazy)
       trombone/ switch/ networkAnalyzer/ powerMeter/ signalGenerator/
       dcAnalyzer/ spectrum/   Components pages
 
@@ -338,10 +338,10 @@ requirements.txt          Python deps. rf-instruments + dmx-j-sa come from
   `TestPageProps.active` is true only for the page on screen: anything that
   publishes app-wide (notices, chat sources) must be gated on it.
 - **Heavy pages and dialogs are lazy.** `lib/lazyNamed.ts` wraps `React.lazy`
-  for named exports; Product Reports (FortuneSheet, ~2.7 MB) and Spectrum
+  for named exports; Product Reports (Univer, ~7.8 MB) and Spectrum
   Analyzer (recharts) load that way, under the `<Suspense>` in `PageSlot`.
   The results graphs use `lib/lazyOnOpen.tsx` and load on first open. The
-  build's chunk-size warning sits at 3 MB, just above the Reports chunk.
+  build's chunk-size warning sits at 8.2 MB, just above the Reports chunk.
 - **One folder per test page** under `src/tests/<id>/`. Each exports a
   `module.ts` (id, label, protocol, group, `root`, Page,
   `requiresConnection`, `requiresInstruments`) and is registered in

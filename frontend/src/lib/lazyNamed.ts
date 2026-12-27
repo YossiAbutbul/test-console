@@ -5,7 +5,7 @@ import { lazy, type ComponentType, type LazyExoticComponent } from 'react'
  * by name, and `lazy` wants a default.
  *
  * Used to keep the heaviest dependencies out of the start-up bundle: before,
- * everything shipped as one 4.4 MB chunk, about 3.5 MB of it FortuneSheet
+ * everything shipped as one 4.4 MB chunk, about 3.5 MB of it the spreadsheet
  * (Reports page only) and recharts (Spectrum page and the results graphs),
  * all parsed before the first paint. A lazy component still has to sit under
  * a `<Suspense>`; pages get one in App's PageSlot.

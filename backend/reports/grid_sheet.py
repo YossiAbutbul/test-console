@@ -1,29 +1,35 @@
-"""A FortuneSheet sheet (the Reports page's grid) written into openpyxl.
+"""A sheet of the Reports page's grid, as it is kept, written into openpyxl.
 
-What the operator edits on the Reports page is kept as FortuneSheet's own
-sheet JSON (models.SheetEdit), and the export writes that sheet rather than
-rebuilding it from the report's data -- otherwise "Export Excel" handed back
+What the operator edits on the Reports page is kept as sheet JSON
+(models.SheetEdit; frontend/src/tests/reports/sheetModel.ts). Its shape is
+FortuneSheet's, the grid before Univer: kept, so sheets edited then still
+open and export. The export writes that sheet rather than rebuilding it from
+the report's data -- otherwise "Export Excel" handed back
 the original table and every edit on the page was lost.
 
 Covered: values, formulas, number formats, bold / italic / underline /
-strike, font size and colour, fill, alignment and wrap, merges, column
-widths, row heights, hidden rows and columns, frozen panes, the auto-filter,
-and grid lines. Not covered (FortuneSheet features the page offers that have
-no plain openpyxl twin): its own conditional-format rules and comments.
+strike, font face, size and colour, fill, borders, alignment and wrap,
+merges, column widths, row heights, hidden rows and columns (a filter's
+included), frozen panes, the auto-filter, and grid lines.
 """
 
 from __future__ import annotations
 
 from typing import Any
 
-from openpyxl.styles import Alignment, Font, PatternFill
+from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.utils import get_column_letter
 from openpyxl.worksheet.worksheet import Worksheet
 
-#: FortuneSheet's alignment codes.
+#: The kept sheet's alignment codes.
 _H = {0: "center", 1: "left", 2: "right", "0": "center", "1": "left", "2": "right"}
 _V = {0: "center", 1: "top", 2: "bottom", "0": "center", "1": "top", "2": "bottom"}
-#: FortuneSheet measures in pixels; Excel's column width is in characters
+#: Its border styles, by code; Excel's names for them.
+BORDER_NAMES = {
+    1: "thin", 2: "hair", 3: "dotted", 4: "dashed", 5: "dashDot", 6: "dashDotDot", 7: "double",
+    8: "medium", 9: "mediumDashed", 10: "mediumDashDot", 11: "mediumDashDotDot", 12: "slantDashDot", 13: "thick",
+}
+#: The page measures in pixels; Excel's column width is in characters
 #: of the default font (about 7 px) and its row height in points.
 _PX_PER_CHAR = 7.0
 _PT_PER_PX = 0.75
@@ -31,7 +37,7 @@ _PT_PER_PX = 0.75
 
 def cells_of(sheet: dict[str, Any]) -> list[tuple[int, int, dict[str, Any]]]:
     """Every non-empty cell as (row, col, cell), from `data` (the matrix
-    FortuneSheet hands back on a change) or `celldata` (what it was given)."""
+    FortuneSheet handed back on a change) or `celldata` (what it was given)."""
     out: list[tuple[int, int, dict[str, Any]]] = []
     data = sheet.get("data")
     if isinstance(data, list) and data:
@@ -47,7 +53,7 @@ def cells_of(sheet: dict[str, Any]) -> list[tuple[int, int, dict[str, Any]]]:
     return out
 
 
-def _hex(color: Any) -> str | None:
+def hex_color(color: Any) -> str | None:
     if not isinstance(color, str):
         return None
     c = color.strip().lstrip("#")
@@ -56,6 +62,14 @@ def _hex(color: Any) -> str | None:
     if len(c) == 6 and all(ch in "0123456789abcdefABCDEF" for ch in c):
         return c.upper()
     return None  # rgb(...) and names: left to Excel's default
+
+
+def _border(bd: dict[str, Any]) -> Border:
+    def side(k: str) -> Side:
+        s = bd.get(k)
+        name = BORDER_NAMES.get(s.get("style")) if isinstance(s, dict) else None
+        return Side(style=name, color=hex_color(s.get("color")) or "000000") if name else Side()
+    return Border(left=side("l"), right=side("r"), top=side("t"), bottom=side("b"))
 
 
 def _value(v: dict[str, Any]) -> Any:
@@ -83,15 +97,18 @@ def write_sheet(ws: Worksheet, sheet: dict[str, Any]) -> None:
         fa = ct.get("fa")
         if isinstance(fa, str) and fa not in ("", "General"):
             cell.number_format = fa
-        fc = _hex(v.get("fc"))
-        if any(k in v for k in ("bl", "it", "fs", "fc", "un", "cl")):
+        fc = hex_color(v.get("fc"))
+        if any(k in v for k in ("bl", "it", "fs", "ff", "fc", "un", "cl")):
             cell.font = Font(
+                name=v["ff"] if isinstance(v.get("ff"), str) else None,
                 bold=bool(v.get("bl")), italic=bool(v.get("it")),
                 underline="single" if v.get("un") else None, strike=bool(v.get("cl")),
                 size=float(v["fs"]) if isinstance(v.get("fs"), (int, float)) else None,
                 color=fc,
             )
-        bg = _hex(v.get("bg"))
+        if isinstance(v.get("bd"), dict):
+            cell.border = _border(v["bd"])
+        bg = hex_color(v.get("bg"))
         if bg:
             cell.fill = PatternFill("solid", fgColor=bg)
         ht, vt, tb = v.get("ht"), v.get("vt"), v.get("tb")
@@ -114,7 +131,8 @@ def write_sheet(ws: Worksheet, sheet: dict[str, Any]) -> None:
         ws.row_dimensions[int(r) + 1].height = round(float(px) * _PT_PER_PX, 1)
     for c in (config.get("colhidden") or {}):
         ws.column_dimensions[get_column_letter(int(c) + 1)].hidden = True
-    for r in (config.get("rowhidden") or {}):
+    # Rows the filter hides are kept apart from those hidden by hand.
+    for r in [*(config.get("rowhidden") or {}), *(sheet.get("filterHidden") or [])]:
         ws.row_dimensions[int(r) + 1].hidden = True
 
     frozen = sheet.get("frozen")
