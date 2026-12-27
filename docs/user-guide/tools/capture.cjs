@@ -106,7 +106,8 @@ const SHOTS = [
     { aria: "Each test's unit and temperature" }, { text: 'Add', inDialog: true }] },
   // The app's own sheets: without the template the ATP shot below needs.
   { name: 'reports', page: 'reports', wait: 5000, answers: { '/reports/atp-template': null }, marks: [
-    { aria: 'Switch report' }, { text: 'Compare runs' }, { text: 'Average spectrum' }, { anyText: ['Export Excel'] }] },
+    { aria: 'Switch report' }, { text: 'Compare runs' }, { text: 'Average spectrum' }, { anyText: ['Export Excel'] },
+    { aria: 'Expand report', badge: 'right' }] },
   { name: 'reports-atp', page: 'reports', wait: 7000, marks: [
     { aria: 'Switch report' }, { ariaStarts: 'Placement:' }, { anyText: ['Export ATP'] }] },
   { name: 'reports-spectrum', page: 'reports', wait: 5000, clicks: [{ text: 'Average spectrum' }], marks: [

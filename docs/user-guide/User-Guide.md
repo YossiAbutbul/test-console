@@ -76,12 +76,12 @@ that fails says why.
 
 | It says | Meaning |
 |---|---|
-| **Version 1.16.0** | The version running. Press **Check**. |
-| **1.16.0 is the latest** | Nothing to do. |
-| **1.17.0 is available** | Press **Update**, then **Install**. |
-| **1.17.0 available.** … with **View** | This copy cannot update itself, and it says why (for example, a folder it cannot write to). **View** opens the release page. |
+| **Version 1.17.0** | The version running. Press **Check**. |
+| **1.17.0 is the latest** | Nothing to do. |
+| **1.18.0 is available** | Press **Update**, then **Install**. |
+| **1.18.0 available.** … with **View** | This copy cannot update itself, and it says why (for example, a folder it cannot write to). **View** opens the release page. |
 | **Downloading…**, then **Installing…** | Wait. The app closes and opens again by itself. |
-| **Pulled 1.17.0. Restart the backend** | A copy run from the source: close the black window and start the app again. |
+| **Pulled 1.18.0. Restart the backend** | A copy run from the source: close the black window and start the app again. |
 | A message in amber, with **Retry** | No internet, GitHub did not answer, or a run is going. Fix it and press **Retry**. |
 
 The app also checks once after it starts. If there is a newer version, an
@@ -681,10 +681,12 @@ All runs of one product: a **Summary** tab and a tab per test.
 2. ② **Compare runs** puts the report's runs side by side, as in 7.8.
 3. ③ **Average spectrum** shows the units' spectra together (7.7).
 4. ④ **Export Excel** saves the whole report.
+5. ⑤ Expands the sheet over the menu and the Connection panel. The top bar and
+   **E-Stop** stay. Press it again to bring them back.
 
 The sheet works like Excel: type, use formulas (`=`), sort, filter, copy and
-undo. More keys are under **⋮**. What you type or colour is saved with the
-report and exported; the line at the top then says **edited**.
+undo. More columns and rows come as you scroll. More keys are under **⋮**. What you
+type or colour is saved and exported; the top line then says **edited**.
 
 > When runs are added to or removed from a test, its sheet is built again
 > without your edits. **Undo all edits…** drops the edits on every sheet.
@@ -706,8 +708,9 @@ exported in it, and its own formulas give Pass / Fail.
 4. ③ **Export ATP** saves the filled workbook.
 
 You can type in the cells. A reading measured later replaces what you typed.
-Rows, columns and merged cells stay as in the template. Spurious emissions are
-typed by hand.
+You can also type in the empty columns and rows after the template's own, but
+not insert, delete or merge any: change those in the template and upload it
+again. Spurious emissions are typed by hand.
 
 > A number typed over a reading is not marked as typed in the exported file.
 

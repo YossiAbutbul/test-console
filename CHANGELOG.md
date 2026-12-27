@@ -21,7 +21,7 @@ turns that heading into the version and date.
 
 ### Changed
 
-- User Guide for 1.16.0: new pages for LTE and BLE Occupied BW, BLE Modulated,
+- User Guide: the Expand key and the growing sheets, and new pages for LTE and BLE Occupied BW, BLE Modulated,
   results and reruns, Add to report, the ATP template and Average spectrum;
   updating, the Measure options and Product Reports brought up to date. BLE CW
   no longer says to press Stop, which that page cannot do.
