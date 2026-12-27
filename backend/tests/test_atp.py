@@ -98,7 +98,7 @@ def entry(i: int, test: str, columns: list[str], rows: list[list], mac: str = "A
                  rows=rows, dut=EntryDut(mac=mac), temperature=temp, operator="Noy")
 
 
-BLE_COLS = ["Channel", "Freq [MHz]", "Power param", "Measured [dBm]", "CC [mA]", "V [V]", "Verdict"]
+BLE_COLS = ["Channel", "Freq [MHz]", "Set [dBm]", "Measured [dBm]", "CC [mA]", "V [V]", "Verdict"]
 
 
 def product(*entries: Entry, **kw) -> Product:
@@ -206,6 +206,23 @@ def test_unplaced_runs_say_why():
     assert p[1].skipped == [("the ATP template has no sheet for this test", 1)]
     assert p[2].skipped == [("no 14 dBm power setting in the template", 1)]
     assert p[3].skipped == [("no DUT MAC on the run", 1)]
+
+
+@pytest.mark.parametrize("test, extra", [("ble-cw-automation", []), ("ble-voltage-sweep", ["Supply [V]"])])
+def test_ble_power_param_is_not_read_as_dbm(test, extra):
+    """The BLE pages write the firmware's param: 31 is the 6 dBm setting, 25 the
+    0 dBm one, and param 6 is neither."""
+    cols = extra + ["Channel", "Freq [MHz]", "Power param", "Measured [dBm]", "CC [mA]", "V [V]"]
+    lead = [3.6] * len(extra)
+    f = atp.fill_template(product(entry(1, test, cols, [
+        lead + [0, "2402", 31, "4.66", "18.01", "3.6"],
+        lead + [0, "2402", 25, "-0.6", "12.4", "3.6"],
+        lead + [0, "2402", 6, "-17.2", "9.5", "3.6"],
+    ])), make_template())
+    assert f.fill.cells[POWER] == {"E57": 4.66, "F57": 18.01, "E25": -0.6, "F25": 12.4}
+    p = f.fill.placements[0]
+    assert p.placed == 2
+    assert p.skipped == [("power param 6 is not known as one of the template's dBm settings", 1)]
 
 
 def test_units_past_the_templates_columns_are_left_out():

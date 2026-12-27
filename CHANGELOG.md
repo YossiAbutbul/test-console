@@ -14,6 +14,13 @@ turns that heading into the version and date.
 
 - The release page has the user guide's PDF among its downloads.
 
+### Fixed
+
+- Product Reports: BLE CW and BLE Voltage Sweep runs are placed in the
+  ATP: power param 25 in its 0 dBm table, 31 in its 6 dBm one. The param was
+  read as dBm, so they were left out, and a run at param 6 went into the
+  6 dBm table by mistake.
+
 ## [1.17.0] - 2026-12-27
 
 ### Added

@@ -400,7 +400,13 @@ SPECTRA_ONLY: dict[str, tuple[int, str]] = {
 }
 
 _FREQ_COLS = ("Freq [MHz]", "Frequency [MHz]")
-_SET_COLS = ("Set [dBm]", "Power param", "Power [dBm]")
+_SET_COLS = ("Set [dBm]", "Power [dBm]")
+#: BLE power is the firmware's own parameter, 6-31, not dBm: read as dBm, no
+#: full-power run found its block and param 6, the lowest, landed in the 6 dBm
+#: one. Only params whose setting is known are here; the rest are left out and
+#: say so, as a guess would put a reading against the wrong limits.
+_PARAM_COLS = ("Power param",)
+BLE_PARAM_DBM: dict[int, float] = {25: 0.0, 31: 6.0}
 #: Set before measured: a sweep's own step is what the template's row means.
 _VOLT_COLS = ("Supply [V]", "V [V]", "Voltage [V]")
 #: Matching a run's numbers to a row's labels.
@@ -466,11 +472,14 @@ def _readings(e: Entry, kind: int, radio: str) -> list[tuple[dict[str, Optional[
     row, values by quantity, and why it cannot be placed ("" if it can)."""
     cols = e.columns
     fi, si, vi = _col(cols, _FREQ_COLS), _col(cols, _SET_COLS), _col(cols, _VOLT_COLS)
-    di = _col(cols, ("SF",))
+    pi, di = _col(cols, _PARAM_COLS), _col(cols, ("SF",))
     out = []
     for row in e.rows:
         at = lambda i: row[i] if i is not None and i < len(row) else None  # noqa: E731
-        keys = {"freq": _f(at(fi)), "set": _f(at(si)), "volt": _f(at(vi)), "dr": _f(at(di))}
+        keys = {"freq": _f(at(fi)), "set": _f(at(si)), "volt": _f(at(vi)), "dr": _f(at(di)),
+                "param": _f(at(pi))}
+        if keys["set"] is None and keys["param"] is not None:
+            keys["set"] = BLE_PARAM_DBM.get(keys["param"])
         vals: dict[str, float] = {}
         if kind == 1:
             p, c = _f(at(_col(cols, ("Measured [dBm]",)))), _f(at(_col(cols, ("CC [mA]",))))
@@ -606,6 +615,8 @@ def _miss_reason(grids: list[Grid], keys: dict[str, Optional[float]], temp: floa
         _close(g.setting, keys["set"], 0.01) for g in grids if g.setting is not None
     ):
         s = keys["set"]
+        if s is None and keys["param"] is not None:
+            return f"power param {keys['param']:g} is not known as one of the template's dBm settings"
         return "no power setting given" if s is None else f"no {s:g} dBm power setting in the template"
     if any(g.has_volt for g in grids) and keys["volt"] is not None:
         return f"{keys['volt']:g} V is not one of the template's battery voltages"
