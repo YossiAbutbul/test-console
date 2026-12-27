@@ -43,7 +43,7 @@ export function TestLibrary({ disabled, onAdd, counts = {} }: Props) {
   return (
     <Box
       sx={{
-        display: 'grid', gap: 2.25, gridTemplateColumns: '1fr',
+        display: 'grid', gap: 2.25, gridTemplateColumns: 'minmax(0, 1fr)',
         [WIDE]: { gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))', alignItems: 'start' },
       }}
     >
@@ -154,15 +154,16 @@ function LibraryItem({ label, ariaLabel, first, color, count, disabled, onAdd, o
         sx={{ fontSize: 18, width: 22, flexShrink: 0, color: 'text.secondary', opacity: 0, transition: 'opacity 120ms' }}
       />
       <Typography noWrap sx={{ fontSize: 13, fontWeight: 500, minWidth: 0 }}>{label}</Typography>
-      {/* The count beside the name it counts, not beside the +: crowded
-          against the key, the two read as one control. */}
+      <Box sx={{ flexGrow: 1 }} />
+      {/* The counts in one column, to scan down. Kept 12 px off the +:
+          crowded against the key, the two read as one control. */}
       {count > 0 && (
         <Tooltip title={`${count} step${count === 1 ? '' : 's'} in the sequence`} enterDelay={400}>
           <Box
             component="span"
             aria-label={`${count} in the sequence`}
             sx={{
-              minWidth: 20, height: 18, px: 0.75, ml: 0.5, borderRadius: 9, flexShrink: 0,
+              minWidth: 20, height: 18, px: 0.75, ml: 0.5, mr: 0.75, borderRadius: 9, flexShrink: 0,
               display: 'inline-grid', placeItems: 'center',
               fontSize: 11, fontWeight: 600, fontVariantNumeric: 'tabular-nums',
               color, bgcolor: alpha(color, 0.14),
@@ -172,7 +173,6 @@ function LibraryItem({ label, ariaLabel, first, color, count, disabled, onAdd, o
           </Box>
         </Tooltip>
       )}
-      <Box sx={{ flexGrow: 1 }} />
       <Tooltip title="Add to the end" enterDelay={500}>
         <span>
           <IconButton

@@ -161,7 +161,9 @@ export function CheckStep({ state, label, summary, selected, onClick }: CheckSte
  */
 export function CheckRail({ children }: { children: ReactNode }) {
   return (
-    <Box sx={{ ...PANEL_SX, overflow: 'hidden', containerType: 'inline-size' }}>
+    // Never shrunk: clipping its overflow lets a flex column squeeze it to
+    // nothing, and a long Test Sequence below cut its summaries in half.
+    <Box sx={{ ...PANEL_SX, flexShrink: 0, overflow: 'hidden', containerType: 'inline-size' }}>
       {/* Same hairline trick as StatRow: every cell draws its own left and top
           rule and the grid is pulled one pixel outside the frame, so the
           dividers are right at any wrap point. */}

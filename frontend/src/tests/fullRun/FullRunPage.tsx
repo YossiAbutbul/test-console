@@ -94,7 +94,7 @@ function markRunStart(): void {
  *  (1366 px at 150 %), the library above and the sequence pushed below the
  *  fold, where the steps being edited and run were out of sight. */
 const LIBRARY_W = 264
-const LIBRARY_MIN_W = 212  // a library row's own floor, plus its scroll lane
+const LIBRARY_MIN_W = 256  // the longest library row with its count, plus its scroll lane
 const TWO_COL_MIN = 720
 /** The step rows' own floor, below which the list scrolls sideways. Room for
  *  the name, the status and the keys; it was 680, which with the library

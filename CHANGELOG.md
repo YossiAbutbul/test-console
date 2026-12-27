@@ -13,6 +13,7 @@ turns that heading into the version and date.
 ### Changed
 
 - The release page has the user guide's PDF among its downloads.
+- Test Sequence: the library's step counts line up at the right, before the +.
 
 ### Fixed
 
@@ -20,6 +21,8 @@ turns that heading into the version and date.
   ATP: power param 25 in its 0 dBm table, 31 in its 6 dBm one. The param was
   read as dBm, so they were left out, and a run at param 6 went into the
   6 dBm table by mistake.
+- Test Sequence: the status strip at the top keeps its height; a long list or
+  an open step squeezed it and cut its text.
 
 ## [1.17.0] - 2026-12-27
 
