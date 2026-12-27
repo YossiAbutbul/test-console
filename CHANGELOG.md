@@ -10,6 +10,10 @@ turns that heading into the version and date.
 
 ## [Unreleased]
 
+### Changed
+
+- The release page has the user guide's PDF among its downloads.
+
 ## [1.17.0] - 2026-12-27
 
 ### Added

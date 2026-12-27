@@ -17,6 +17,10 @@
     used to be called was taken for the full app and installed on a rig PC,
     which then had no instrument pages.
 
+    The user guide's PDF (docs/user-guide) is always attached. It is the one
+    in the working tree, so not for a tag of another version. It may be named
+    for an earlier version, when nothing in it needed changing since.
+
     The notes end with a Downloads section saying what each attached file is
     for, built from what is actually attached after the upload, so a later
     run without -Bundle, -RigBundle or -Installer still describes the files already there.
@@ -106,6 +110,16 @@ $notesFile = New-TemporaryFile
 [IO.File]::WriteAllText($notesFile, $m.Groups[1].Value.Trim() + "`n", [Text.UTF8Encoding]::new($false))
 
 $assets = @()
+$guide = Get-ChildItem (Join-Path $Root 'docs\user-guide') -Filter 'Test-Console-User-Guide-v*.pdf' |
+    Sort-Object LastWriteTime | Select-Object -Last 1
+if ((Get-Content (Join-Path $Root 'VERSION') -Raw).Trim() -ne $version) {
+    Write-Host "publish-release: the user guide here is not $version's; not attached." -ForegroundColor Yellow
+} elseif (-not $guide) {
+    # Said, not failed: the app's files are what installed copies wait for.
+    Write-Host 'publish-release: no user guide PDF in docs\user-guide; not attached.' -ForegroundColor Yellow
+} else {
+    $assets += $guide.FullName
+}
 if ($Bundle) {
     & (Join-Path $PSScriptRoot 'build-app.ps1') -Zip
     $zip = Join-Path $Root 'dist\TestConsole.zip'
@@ -147,7 +161,7 @@ try {
         if ($LASTEXITCODE) { Fail "could not update the $Tag release." }
         if ($assets) {
             & $gh release upload $Tag @assets --clobber
-            if ($LASTEXITCODE) { Fail 'could not attach the bundle.' }
+            if ($LASTEXITCODE) { Fail 'could not attach the files.' }
         }
         Write-Host "publish-release: updated the $Tag release." -ForegroundColor Green
     } else {
@@ -162,6 +176,9 @@ try {
     $names = & $gh release view $Tag --json assets --jq '.assets[].name'
     $lines = foreach ($n in $names) {
         switch -Regex ($n) {
+            '^Test-Console-User-Guide-.*\.pdf$' {
+                "- **$n**: the user guide."
+            }
             '^TestConsole-Update-.*\.exe$' {
                 "- **$n**: installs the full app, instrument support included, on a PC " +
                 "that already has the drivers (FTDI, Arcus, Keysight IO Libraries). " +
