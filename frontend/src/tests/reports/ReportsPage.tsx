@@ -34,6 +34,8 @@ import EditIcon from '@mui/icons-material/EditNoteRounded'
 import UndoIcon from '@mui/icons-material/UndoRounded'
 import GridIcon from '@mui/icons-material/GridOnRounded'
 import SpectrumIcon from '@mui/icons-material/GraphicEqRounded'
+import ExpandIcon from '@mui/icons-material/OpenInFullRounded'
+import ShrinkIcon from '@mui/icons-material/CloseFullscreenRounded'
 import CompareIcon from '@mui/icons-material/StackedLineChartRounded'
 import { ExcelIcon } from '../../ui/ExcelIcon'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -47,7 +49,7 @@ import { saveBlob } from '../../lib/download'
 import { useNotify } from '../../context/NotifyContext'
 import { usePersistedState } from '../../store/persistent'
 import { STORAGE_KEYS } from '../../store/keys'
-import { ACTION_W, KEY_WORDS_CLASS, KeySpinner, MiniAction, ModalShell, PageBody, PRESS_SX, TEXT, actionSx } from '../../ui'
+import { ACTION_W, KEY_WORDS_CLASS, KeySpinner, MiniAction, ModalShell, PageBody, PRESS_SX, TEXT, actionSx, usePageExpand, useShellLayout } from '../../ui'
 import type { TestPageProps } from '../types'
 import { differing, measured, runsByTest } from './runLabel'
 import { GRAPHS, toWorkbook } from './sheetView'
@@ -105,6 +107,8 @@ export function ReportsPage({ protocol, group }: TestPageProps) {
 
   const [dialog, setDialog] = useState<Dialog>(null)
   const [menu, setMenu] = useState<HTMLElement | null>(null)
+  const { expanded, setExpanded } = usePageExpand()
+  const { narrow } = useShellLayout()
 
   const refresh = (pid: string) => {
     void qc.invalidateQueries({ queryKey: ['reports'] })
@@ -270,6 +274,15 @@ export function ReportsPage({ protocol, group }: TestPageProps) {
                   </MiniAction>
                 </span>
               </Tooltip>
+              {/* On a narrow window the side panels float: nothing to gain. */}
+              {!narrow && (
+                <Tooltip title={expanded ? 'Show the side panels again' : 'Expand over the side panels'}>
+                  <IconButton size="small" aria-label={expanded ? 'Shrink report' : 'Expand report'} aria-pressed={expanded}
+                    onClick={() => setExpanded(!expanded)} sx={{ color: 'primary.main', flexShrink: 0 }}>
+                    {expanded ? <ShrinkIcon sx={{ fontSize: 16 }} /> : <ExpandIcon sx={{ fontSize: 16 }} />}
+                  </IconButton>
+                </Tooltip>
+              )}
             </Stack>
 
             {view === 'atp' ? (

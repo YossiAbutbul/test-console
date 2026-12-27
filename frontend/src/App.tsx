@@ -36,7 +36,7 @@ import { TabBadgesProvider } from './context/TabBadgesContext'
 import { PageIdContext } from './context/tabBadges'
 import { SHELL_NARROW_W } from './ui/tokens'
 import {
-  DutGateContext, ICON_ONLY_KEYS_SX, KEY_WORDS_CLASS, PageActiveContext, SegmentedChoice, ToolbarSlotContext, useShellLayout,
+  DutGateContext, ICON_ONLY_KEYS_SX, KEY_WORDS_CLASS, PageActiveContext, PageExpandContext, SegmentedChoice, ToolbarSlotContext, useShellLayout,
 } from './ui'
 import { STORAGE_KEYS, usePersistedState } from './store'
 
@@ -301,7 +301,10 @@ export default function App() {
    * would leave the app with no visible navigation and a logo that gives no
    * sign it is hiding any.
    */
-  const navVisible = narrow ? navOpen : true
+  // Set while a page is expanded over both side panels (Product Reports):
+  // which page, and whether the inspector was open, to put it back after.
+  const [expandedPage, setExpandedPage] = useState<{ id: string; pane: boolean } | null>(null)
+  const navVisible = narrow ? navOpen : !expandedPage
 
   /**
    * Dismiss the floating menu on a click anywhere else, and on Escape.
@@ -420,6 +423,22 @@ export default function App() {
   const activeId = testRegistry.some((m) => m.id === storedId)
     ? storedId
     : (testRegistry[0]?.id ?? '')
+  const shrinkPage = () => {
+    if (expandedPage?.pane && !narrow) setPaneOpen(true)
+    setExpandedPage(null)
+  }
+  // Another page opened (Go to page, a run's pill): its side panels come back,
+  // or it would have no menu and no key of its own to bring one.
+  if (expandedPage && expandedPage.id !== activeId) shrinkPage()
+  const pageExpand = {
+    expanded: !!expandedPage,
+    setExpanded: (on: boolean) => {
+      if (!on) return shrinkPage()
+      // Closed rather than hidden, so its toolbar key can still open it here.
+      setExpandedPage({ id: activeId, pane: paneOpen })
+      setPaneOpen(false)
+    },
+  }
   // Dragging the window down to half the screen with both panels open used to
   // leave ~300px for the page. Folding them away on the way in is the whole
   // point of the breakpoint; neither is reopened on the way back out, since by
@@ -757,7 +776,9 @@ export default function App() {
             pb: 3,
           }}
         >
-          <TestArea activeId={activeId} />
+          <PageExpandContext.Provider value={pageExpand}>
+            <TestArea activeId={activeId} />
+          </PageExpandContext.Provider>
         </Box>
       </Box>
 

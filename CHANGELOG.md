@@ -10,6 +10,12 @@ turns that heading into the version and date.
 
 ## [Unreleased]
 
+### Added
+
+- Expand key on Product Reports, at the right of the report's line: the sheet
+  takes the room of the menu and the Connection panel. The toolbar, E-Stop
+  included, stays. Press it again, or open another page, to bring them back.
+
 ### Changed
 
 - User Guide for 1.16.0: new pages for LTE and BLE Occupied BW, BLE Modulated,

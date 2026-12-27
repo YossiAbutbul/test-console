@@ -31,6 +31,7 @@ export {
   PANEL_SX, PAGE_W, RADIUS, RESULTS_H, RESULTS_MIN_H, TEXT, TILE_PAD, type TileAccent,
 } from './tokens'
 export { NumberField } from './NumberField'
+export { PageExpandContext, usePageExpand } from './pageExpand'
 export { useShellLayout, type ShellLayout } from './useShellLayout'
 export { InstrumentBar, type InstrumentBarStatus } from './InstrumentBar'
 export { RunTiming } from './RunTiming'
