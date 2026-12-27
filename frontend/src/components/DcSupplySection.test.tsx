@@ -21,7 +21,9 @@ describe('DC supply voltage', () => {
       'POST /instruments/dc-analyzer/supply': () => ({ ...command(), enabled: true }),
     })
   })
-  afterEach(() => { cleanup(); vi.unstubAllGlobals() })
+  // The applied voltage is kept in storage: left there, the next test
+  // switched on at the last one's 4.2 V.
+  afterEach(() => { cleanup(); vi.unstubAllGlobals(); localStorage.clear() })
 
   /** Rendered, with the analyzer up and the supply switched on at 3.6 V. */
   const renderOn = async () => {
