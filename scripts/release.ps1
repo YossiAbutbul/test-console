@@ -137,6 +137,11 @@ if ($Push) {
     Write-Host "release: pushed main and $tag." -ForegroundColor Green
     # A tag is not a GitHub Release; the Releases panel lists only these.
     & (Join-Path $PSScriptRoot 'publish-release.ps1') -Tag $tag -Bundle:$Bundle -RigBundle:$RigBundle -Installer:$Installer
+    # The tag is out by now, so the release itself cannot be cut again.
+    if ($LASTEXITCODE) {
+        $switches = @('Bundle', 'RigBundle', 'Installer') | Where-Object { (Get-Variable $_).Value } | ForEach-Object { " -$_" }
+        Fail "$tag is pushed, but its release page was not finished. Retry: .\scripts\publish-release.ps1 -Tag $tag$($switches -join '')"
+    }
 } else {
     Write-Host "release: not pushed. When ready: git push origin HEAD:main; git push origin $tag; .\scripts\publish-release.ps1 -Tag $tag"
 }

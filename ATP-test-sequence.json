@@ -1,0 +1,169 @@
+{
+  "kind": "test-console/test-sequence",
+  "version": 1,
+  "steps": [
+    {
+      "testId": "supply-cw",
+      "name": "ATP 1 Power & Current - LoRa",
+      "settings": {
+        "rows": [
+          {
+            "freq": "902.3,908.7,914.9",
+            "power": "0,14,30",
+            "paMode": 2,
+            "marginDb": ""
+          }
+        ],
+        "supply": {
+          "nominalV": "3.6",
+          "percent": "10"
+        }
+      }
+    },
+    {
+      "testId": "freq-accuracy",
+      "name": "ATP 2 Frequency - LoRa",
+      "settings": {
+        "rows": [
+          {
+            "freq": "908.7",
+            "power": "14",
+            "paMode": 2,
+            "tolPpm": "2.5"
+          }
+        ]
+      }
+    },
+    {
+      "testId": "lora-obw",
+      "name": "ATP 3 Bandwidth - LoRa",
+      "settings": {
+        "rows": [
+          {
+            "freq": "902.3,914.9",
+            "power": "14",
+            "bandwidth": 0,
+            "datarate": 7
+          },
+          {
+            "freq": "902.3,914.9",
+            "power": "14",
+            "bandwidth": 0,
+            "datarate": 10
+          }
+        ],
+        "limits": {
+          "profile": "custom",
+          "customPercent": "99",
+          "customObwMaxKhz": "250"
+        }
+      }
+    },
+    {
+      "testId": "lte-supply-cw",
+      "name": "ATP 1 Power & Current - Cat-M",
+      "settings": {
+        "rows": [
+          {
+            "earfcn": "707.5,1732.5,1880",
+            "power": "0,23",
+            "marginDb": ""
+          }
+        ],
+        "supply": {
+          "nominalV": "3.6",
+          "percent": "10"
+        },
+        "unit": "mhz",
+        "bands": [
+          2,
+          4,
+          12
+        ]
+      }
+    },
+    {
+      "testId": "lte-freq-accuracy",
+      "name": "ATP 2 Frequency - Cat-M",
+      "settings": {
+        "rows": [
+          {
+            "freq": "707.5,1732.5,1880",
+            "power": "23",
+            "paMode": 0,
+            "tolPpm": "2.5"
+          }
+        ],
+        "unit": "mhz",
+        "bands": [
+          2,
+          4,
+          12
+        ]
+      }
+    },
+    {
+      "testId": "lte-obw",
+      "name": "ATP 3 Bandwidth - Cat-M",
+      "settings": {
+        "rows": [
+          {
+            "earfcn": "707.5,1732.5,1880",
+            "power": "23",
+            "marginDb": ""
+          }
+        ],
+        "obw": {
+          "percent": "99",
+          "obwMinKhz": "",
+          "obwMaxKhz": "1200"
+        },
+        "unit": "mhz",
+        "bands": [
+          2,
+          4,
+          12
+        ]
+      }
+    },
+    {
+      "testId": "ble-supply-cw",
+      "name": "ATP 1 Power & Current - BLE",
+      "settings": {
+        "rows": [
+          {
+            "channel": "0,22,39",
+            "power": "25,31",
+            "minDbm": "",
+            "maxDbm": ""
+          }
+        ],
+        "supply": {
+          "nominalV": "3.6",
+          "percent": "10"
+        },
+        "unit": "channel"
+      }
+    },
+    {
+      "testId": "ble-obw",
+      "name": "ATP 3 Bandwidth - BLE",
+      "settings": {
+        "rows": [
+          {
+            "channel": "0,22,39",
+            "power": "31",
+            "minDbm": "",
+            "maxDbm": ""
+          }
+        ],
+        "obw": {
+          "percent": "99",
+          "obwMinKhz": "500",
+          "obwMaxKhz": ""
+        },
+        "unit": "channel"
+      }
+    }
+  ]
+}

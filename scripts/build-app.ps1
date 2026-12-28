@@ -72,6 +72,11 @@ function Step($msg) { Write-Host "`n  $msg" -ForegroundColor Cyan }
 
 Push-Location $Root
 try {
+    # Before anything can fail: a zip left from an earlier build would pass for
+    # this one's.
+    $zipPath = Join-Path $Root "dist\$Flavour.zip"
+    if ($Zip -and (Test-Path $zipPath)) { Remove-Item -Force $zipPath }
+
     # --- 1. the UI ------------------------------------------------------
     # Built first and unconditionally (unless waived): the spec refuses to run
     # without frontend\dist, and a stale dist is the one failure that yields a
@@ -160,8 +165,6 @@ try {
 
     if ($Zip) {
         Step 'Zipping...'
-        $zipPath = Join-Path $Root "dist\$Flavour.zip"
-        if (Test-Path $zipPath) { Remove-Item -Force $zipPath }
         Compress-Archive -Path $OutDir -DestinationPath $zipPath
         Write-Host "`n  $zipPath" -ForegroundColor Green
     }

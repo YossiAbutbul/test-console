@@ -10,6 +10,12 @@ turns that heading into the version and date.
 
 ## [Unreleased]
 
+### Fixed
+
+- Release script: the downloads are built from a clean copy of the tag outside
+  OneDrive, and a failed build stops the release. A locked file could leave an
+  older version's zip to be published under the new name.
+
 ## [1.17.1] - 2026-12-27
 
 ### Changed

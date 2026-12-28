@@ -37,6 +37,10 @@
     name to update themselves from Settings (backend/update.py), so a release
     published without it is one they report but cannot install. Takes minutes.
 
+    All three are built from a fresh clone of the tag in the temp folder, not
+    in this one, and nothing is published unless every build succeeded. The
+    clone is deleted afterwards; the files are on the release page.
+
     scripts/release.ps1 -Push calls this; run it alone for a tag that is
     already pushed.
 
@@ -120,41 +124,60 @@ if ((Get-Content (Join-Path $Root 'VERSION') -Raw).Trim() -ne $version) {
 } else {
     $assets += $guide.FullName
 }
-if ($Bundle) {
-    & (Join-Path $PSScriptRoot 'build-app.ps1') -Zip
-    $zip = Join-Path $Root 'dist\TestConsole.zip'
-    if (-not (Test-Path $zip)) { Fail 'the bundle build did not produce dist\TestConsole.zip.' }
-    $named = Join-Path $Root "dist\TestConsole-DUT-only-$version.zip"
-    Copy-Item $zip $named -Force
-    $assets += $named
-}
-if ($RigBundle) {
-    # Frozen from the working tree, like the installer below: refuse to attach
-    # another version's app under this tag.
-    $treeVersion = (Get-Content (Join-Path $Root 'VERSION') -Raw).Trim()
-    if ($treeVersion -ne $version) { Fail "VERSION says $treeVersion, not $version; check out $Tag to build its rig zip." }
-    & (Join-Path $PSScriptRoot 'build-app.ps1') -Rig -Zip
-    # The exit code as well as the file: a failed build leaves the previous
-    # run's dist\TestConsole-Rig.zip in place, which would ship stale.
-    if ($LASTEXITCODE) { Fail 'the rig bundle build failed.' }
-    $zip = Join-Path $Root 'dist\TestConsole-Rig.zip'
-    if (-not (Test-Path $zip)) { Fail 'the rig bundle build did not produce dist\TestConsole-Rig.zip.' }
-    $named = Join-Path $Root "dist\TestConsole-Rig-$version.zip"
-    Copy-Item $zip $named -Force
-    $assets += $named
-}
-if ($Installer) {
-    # Built from the working tree, which names its version in VERSION. For an
-    # older tag that would attach an installer of a different version under
-    # this one's release, which installed copies would then loop on.
-    $treeVersion = (Get-Content (Join-Path $Root 'VERSION') -Raw).Trim()
-    if ($treeVersion -ne $version) { Fail "VERSION says $treeVersion, not $version; check out $Tag to build its installer." }
-    & (Join-Path $PSScriptRoot 'build-installer.ps1') -AppOnly
-    if ($LASTEXITCODE) { Fail 'the update installer build failed.' }
-    $assets += Join-Path $Root "dist\installer\TestConsole-Update-$version.exe"
-}
-
+# Set once there is a build folder to clean up.
+$buildRoot = $null
 try {
+    if ($Bundle -or $RigBundle -or $Installer) {
+        # Built from a fresh clone of the pushed tag, outside this folder. The
+        # repo can sit in OneDrive, which locks files in dist\ while it syncs
+        # them; that broke the v1.17.1 build half way. A clean clone also has no
+        # earlier dist\ to pick up by mistake: that same failure left 1.13.0's
+        # zip in place, and it was copied to a 1.17.1 name. And it is the tag's
+        # code whatever is checked out here.
+        $buildRoot = Join-Path $env:LOCALAPPDATA "Temp\tc-release-$([guid]::NewGuid().ToString('N').Substring(0, 8))"
+        Write-Host "publish-release: building $Tag in $buildRoot" -ForegroundColor Cyan
+        git -c advice.detachedHead=false clone --quiet --depth 1 --branch $Tag (git remote get-url origin) $buildRoot
+        if ($LASTEXITCODE) { Fail "could not clone $Tag." }
+        # Installed copies would loop on an update that names another version.
+        $builtVersion = (Get-Content (Join-Path $buildRoot 'VERSION') -Raw).Trim()
+        if ($builtVersion -ne $version) { Fail "VERSION in $Tag says $builtVersion, not $version." }
+        # What the build scripts expect of a checkout: a .venv to make the
+        # build venvs from, and the UI's packages.
+        & (Join-Path $Root '.venv\Scripts\python.exe') -m venv (Join-Path $buildRoot '.venv')
+        if ($LASTEXITCODE) { Fail 'could not make the build checkout''s .venv.' }
+        Push-Location (Join-Path $buildRoot 'frontend')
+        try {
+            npm ci --no-audit --no-fund
+            if ($LASTEXITCODE) { Fail 'npm ci failed.' }
+        } finally { Pop-Location }
+    }
+    # Every build is checked by its exit code as well as by its file.
+    if ($Bundle) {
+        & (Join-Path $buildRoot 'scripts\build-app.ps1') -Zip
+        if ($LASTEXITCODE) { Fail 'the DUT-only bundle build failed.' }
+        $zip = Join-Path $buildRoot 'dist\TestConsole.zip'
+        if (-not (Test-Path $zip)) { Fail 'the bundle build did not produce dist\TestConsole.zip.' }
+        $named = Join-Path $buildRoot "dist\TestConsole-DUT-only-$version.zip"
+        Move-Item $zip $named
+        $assets += $named
+    }
+    if ($RigBundle) {
+        & (Join-Path $buildRoot 'scripts\build-app.ps1') -Rig -Zip
+        if ($LASTEXITCODE) { Fail 'the rig bundle build failed.' }
+        $zip = Join-Path $buildRoot 'dist\TestConsole-Rig.zip'
+        if (-not (Test-Path $zip)) { Fail 'the rig bundle build did not produce dist\TestConsole-Rig.zip.' }
+        $named = Join-Path $buildRoot "dist\TestConsole-Rig-$version.zip"
+        Move-Item $zip $named
+        $assets += $named
+    }
+    if ($Installer) {
+        & (Join-Path $buildRoot 'scripts\build-installer.ps1') -AppOnly
+        if ($LASTEXITCODE) { Fail 'the update installer build failed.' }
+        $exe = Join-Path $buildRoot "dist\installer\TestConsole-Update-$version.exe"
+        if (-not (Test-Path $exe)) { Fail "the installer build did not produce $(Split-Path -Leaf $exe)." }
+        $assets += $exe
+    }
+
     # "release not found" is the expected answer for a new tag; see Test-Native.
     if (Test-Native { & $gh release view $Tag }) {
         & $gh release edit $Tag --title $version --notes-file $notesFile
@@ -203,4 +226,6 @@ try {
     }
 } finally {
     Remove-Item $notesFile -ErrorAction SilentlyContinue
+    # rd, not Remove-Item: 5.1's stops at the long paths in node_modules.
+    if ($buildRoot -and (Test-Path $buildRoot)) { cmd /c rd /s /q "$buildRoot" }
 }
